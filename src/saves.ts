@@ -1,7 +1,7 @@
 import { dungeonXp, isSpecialization, masteryLevel, promotionLevel, levelFor, maxXp, noviceXpCap,
   specializationLevel, specializations, type ClassName, type Specialization } from './progression'
 import { inDungeon, regions, type Zone } from './world'
-import { gearSlots, isItemId, itemDefinition, rollDungeonLoot, type Equipment, type Inventory, type Loot } from './items'
+import { canEquipItem, gearSlots, isItemId, itemDefinition, rollDungeonLoot, type Equipment, type Inventory, type Loot } from './items'
 
 export const xpRates = [1, 2, 5, 10] as const
 export type XpRate = typeof xpRates[number]
@@ -34,7 +34,7 @@ export function readSnapshot(value: unknown): Snapshot | null {
   const data = value as Omit<Partial<Snapshot>, 'version'> & { version?: unknown }
   if ((data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4)
     || typeof data.zone !== 'string' || !Object.hasOwn(regions, data.zone)) return null
-  if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage') return null
+  if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage' && data.className !== 'Archer') return null
   if (typeof data.xp !== 'number' || !Number.isInteger(data.xp) || data.xp < 0 || data.xp > maxXp) return null
   if ((data.className !== 'Novice' && levelFor(data.xp) < promotionLevel)
     || (data.className === 'Novice' && inDungeon(data.zone))) return null
@@ -64,7 +64,7 @@ export function readSnapshot(value: unknown): Snapshot | null {
     for (const slot of gearSlots) {
       const id = data.equipment[slot]
       if (id === undefined) continue
-      if (!isItemId(id) || itemDefinition(id).slot !== slot || !inventory[id]) return null
+      if (!isItemId(id) || itemDefinition(id).slot !== slot || !inventory[id] || !canEquipItem(data.className, id)) return null
       equipment[slot] = id
     }
     const clears = new Set<number>()

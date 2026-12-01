@@ -12,10 +12,12 @@ const clearance = 0.66
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 export function createNavigation(blockers: Obstacle[]) {
-  const boxes = blockers.map(({ x, z, width, depth }) => ({
-    min: { x: x - width / 2 - clearance, z: z - depth / 2 - clearance },
-    max: { x: x + width / 2 + clearance, z: z + depth / 2 + clearance },
+  const collider = (margin: number) => blockers.map(({ x, z, width, depth }) => ({
+    min: { x: x - width / 2 - margin, z: z - depth / 2 - margin },
+    max: { x: x + width / 2 + margin, z: z + depth / 2 + margin },
   }))
+  const boxes = collider(clearance)
+  const shotBoxes = collider(0)
   const corners = boxes.flatMap(({ min, max }) =>
     [min.x - 0.04, max.x + 0.04].flatMap(x => [min.z - 0.04, max.z + 0.04].map(z => ({ x, z }))),
   )
@@ -36,8 +38,8 @@ export function createNavigation(blockers: Obstacle[]) {
     return result
   }
 
-  function clearLine(a: Point, b: Point) {
-    return boxes.every(({ min, max }) => {
+  function segmentClear(a: Point, b: Point, bounds: typeof boxes) {
+    return bounds.every(({ min, max }) => {
       let enter = 0
       let exit = 1
       for (const axis of ['x', 'z'] as const) {
@@ -55,6 +57,8 @@ export function createNavigation(blockers: Obstacle[]) {
       return false
     })
   }
+  const clearLine = (a: Point, b: Point) => segmentClear(a, b, boxes)
+  const clearShot = (a: Point, b: Point) => segmentClear(a, b, shotBoxes)
 
   function findPath(from: Point, destination: Point): Point[] {
     const to = walkablePoint(destination)
@@ -85,7 +89,7 @@ export function createNavigation(blockers: Obstacle[]) {
     }
     return []
   }
-  return { walkablePoint, clearLine, findPath }
+  return { walkablePoint, clearLine, clearShot, findPath }
 }
 
 export const yardNavigation = createNavigation(obstacles)

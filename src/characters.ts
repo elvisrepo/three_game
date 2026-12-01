@@ -6,7 +6,7 @@ import { attachGear } from './gear-view'
 import type { Equipment } from './items'
 
 type Pose = { clip: string; time: number }
-type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'stone-guardian' | 'furnace-warden'
+type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'archer' | 'stone-guardian' | 'furnace-warden'
 const loader = new GLTFLoader()
 const modelFiles = new Map<Kind, Promise<GLTF>>()
 
@@ -40,7 +40,7 @@ export function loadCharacter(kind: Kind, scout = false) {
       action.setEffectiveWeight(0)
       return [clip.name, action]
     }))
-    const playerModel = kind === 'mixamo-warrior' || kind === 'novice' || kind === 'mage'
+    const playerModel = kind === 'mixamo-warrior' || kind === 'novice' || kind === 'mage' || kind === 'archer'
     let equip: ((equipment: Equipment) => void) | null = null
     if (playerModel) {
       clips.get('Idle')?.setEffectiveWeight(1)

@@ -6,7 +6,7 @@ export type GearSlot = typeof gearSlots[number]
 export const statNames = ['Strength', 'Agility', 'Intelligence', 'Armor'] as const
 export type Stat = typeof statNames[number]
 export type Stats = Record<Stat, number>
-type Item = { name: string; slot: GearSlot; stats: Partial<Stats>; skill?: 'Tide Ward'; passive?: 'Counter' | 'Chill damage' }
+type Item = { name: string; slot: GearSlot; stats: Partial<Stats>; skill?: 'Tide Ward'; passive?: 'Counter' | 'Chill damage'; bow?: boolean }
 
 export const items = {
   'sluice-reaver': { name: 'Sluice Reaver', slot: 'weapon', stats: { Strength: 8, Agility: 3 } },
@@ -22,6 +22,8 @@ export const items = {
   'boiler-medallion': { name: 'Boiler Medallion', slot: 'trinket', stats: { Armor: 7, Strength: 2 }, passive: 'Counter' },
   'permafrost-seal': { name: 'Permafrost Seal', slot: 'trinket', stats: { Intelligence: 4, Agility: 3 }, passive: 'Chill damage' },
   'blacksteel-harness': { name: 'Blacksteel Harness', slot: 'armor', stats: { Armor: 8, Strength: 4 } },
+  'sluice-longbow': { name: 'Sluice Longbow', slot: 'weapon', bow: true, stats: { Strength: 6, Agility: 6 } },
+  'emberwood-bow': { name: 'Emberwood Bow', slot: 'weapon', bow: true, stats: { Strength: 10, Agility: 4 } },
 } satisfies Record<string, Item>
 
 export type ItemId = keyof typeof items
@@ -39,6 +41,7 @@ export const baseStats: Record<ClassName, Stats> = {
   Novice: { Strength: 4, Agility: 4, Intelligence: 4, Armor: 0 },
   Warrior: { Strength: 9, Agility: 5, Intelligence: 3, Armor: 0 },
   Mage: { Strength: 3, Agility: 4, Intelligence: 9, Armor: 0 },
+  Archer: { Strength: 6, Agility: 9, Intelligence: 3, Armor: 0 },
 }
 
 const guardianLoot: { item: ItemId; weight: number }[] = [
@@ -61,8 +64,13 @@ const heroicLoot: typeof guardianLoot = [
   { item: 'blacksteel-harness', weight: 34 },
 ]
 
-export function rollDungeonLoot(dungeon: DungeonId, sample = Math.random()) {
-  const table = dungeon === 'floodgate' ? guardianLoot : dungeon === 'heroic' ? heroicLoot : pumpworksLoot
+export function rollDungeonLoot(dungeon: DungeonId, sample = Math.random(), className?: ClassName) {
+  const source = dungeon === 'floodgate' ? guardianLoot : dungeon === 'heroic' ? heroicLoot : pumpworksLoot
+  const table = className === 'Archer' && dungeon !== 'heroic'
+    ? source.map(entry => entry.item === 'sluice-reaver' || entry.item === 'runecarved-focus' || entry.item === 'emberglass-focus'
+      ? { ...entry, item: dungeon === 'floodgate' ? 'sluice-longbow' as const : 'emberwood-bow' as const }
+      : entry)
+    : source
   let roll = sample * table.reduce((total, entry) => total + entry.weight, 0)
   for (const { item, weight } of table) {
     roll -= weight
@@ -77,6 +85,11 @@ export function isItemId(value: unknown): value is ItemId {
 
 export function itemDefinition(id: ItemId): Item {
   return items[id]
+}
+
+export function canEquipItem(className: ClassName, id: ItemId) {
+  const item = itemDefinition(id)
+  return item.slot !== 'weapon' || (className === 'Archer') === !!item.bow
 }
 
 export function gearStats(equipment: Equipment): Stats {

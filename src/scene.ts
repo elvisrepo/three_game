@@ -4,13 +4,14 @@ import { loadCharacter, type Character } from './characters'
 import { buildCourtyard } from './courtyard'
 import { buildCity, buildDungeon, buildField } from './regions-view'
 import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
+import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
 import { sweepHalfAngle } from './guardian'
 import { type Point } from './navigation'
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
 const dark = material(0x272e27)
-export type AimIndicator = { point: Point; valid: boolean; radius: number }
+export type AimIndicator = { point: Point; valid: boolean; radius: number; arrowEnd?: Point }
 
 const white = new THREE.Color(0xffe8c6)
 
@@ -94,7 +95,7 @@ function placeMarker(item: Marker, point: Point, radius: number, y = 0.024) {
   item.group.visible = true
 }
 
-function fighter(kind: 'player' | 'mage' | EnemyKind) {
+function fighter(kind: 'player' | 'mage' | 'archer' | EnemyKind) {
   const group = new THREE.Group()
   const rig = new THREE.Group()
   group.add(rig)
@@ -125,7 +126,7 @@ function fighter(kind: 'player' | 'mage' | EnemyKind) {
       console.warn('Could not load Mixamo warrior', error)
       return loadCharacter('novice')
     })
-    : loadCharacter(kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster' : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : 'gate-guard', kind === 'scout')
+    : loadCharacter(kind === 'archer' ? 'archer' : kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster' : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : 'gate-guard', kind === 'scout')
   load.then(character => {
     group.remove(rig)
     group.add(character.root)
@@ -142,6 +143,7 @@ export class ArenaView {
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   private novice = fighter('player')
   private mage = fighter('mage')
+  private archer = fighter('archer')
   private player = this.novice
   private enemyModels = new Map<string, ReturnType<typeof fighter>>()
   private enemies: ReturnType<typeof fighter>[] = []
@@ -172,6 +174,11 @@ export class ArenaView {
   private feet = marker(0xb8edaa)
   private destination = marker(0xb8edaa)
   private aimMarker = marker(0x9addf6)
+  private aimLine = new THREE.Mesh(streakShape, new THREE.MeshBasicMaterial({
+    color: 0xf5d18b, transparent: true, opacity: 0.62, depthWrite: false,
+  }))
+  private snareMark = marker(0xa9df9e)
+  private arrowModels: THREE.Group[] = []
   private rewardMarker = marker(0xf3bd65)
   private rewardChest = lootChest()
   private ward = marker(0x81e4e2)
@@ -216,7 +223,8 @@ export class ArenaView {
     this.charges = regions.field.enemies.map(() => runeCharge())
     this.scene.add(...this.charges, this.sweep.group, ...this.sigils.map(item => item.group), ...this.heatTiles.map(tile => tile.group))
     this.scene.add(this.player.group)
-    this.scene.add(...[this.selection, this.feet, this.destination, this.aimMarker, this.ward, ...this.strikes].map(item => item.group))
+    this.scene.add(this.aimLine)
+    this.scene.add(...[this.selection, this.feet, this.destination, this.aimMarker, this.ward, this.snareMark, ...this.strikes].map(item => item.group))
     this.syncWorld(game)
     new ResizeObserver(() => this.resize()).observe(host)
     this.resize()
@@ -237,7 +245,7 @@ export class ArenaView {
       }
       this.resetTracking()
     }
-    const player = game.className === 'Mage' ? this.mage : this.novice
+    const player = game.className === 'Mage' ? this.mage : game.className === 'Archer' ? this.archer : this.novice
     if (this.player !== player) {
       this.scene.remove(this.player.group)
       this.player = player
@@ -300,6 +308,32 @@ export class ArenaView {
     return { point: hit ? { x: hit.x, z: hit.z } : null, enemyIndex: root ? actors.indexOf(root as THREE.Group) : -1 }
   }
 
+  private renderArchery(game: Game, time: number) {
+    while (this.arrowModels.length < game.arrows.length) {
+      const arrow = new THREE.Group()
+      const shaft = new THREE.MeshBasicMaterial({ color: 0xf6ce88 })
+      const tip = new THREE.MeshBasicMaterial({ color: 0xffefb9 })
+      box(arrow, shaft, 0.031, 0.031, 0.66, 0, 0, -0.32)
+      box(arrow, tip, 0.067, 0.048, 0.11, 0, 0, -0.01)
+      box(arrow, tip, 0.10, 0.022, 0.12, 0, 0, -0.64)
+      this.scene.add(arrow)
+      this.arrowModels.push(arrow)
+    }
+    this.arrowModels.forEach((mesh, index) => {
+      const arrow = game.arrows[index]
+      mesh.visible = !!arrow
+      if (!arrow) return
+      mesh.position.set(arrow.position.x, 1.18, arrow.position.z)
+      mesh.rotation.y = Math.atan2(arrow.direction.x, arrow.direction.z)
+    })
+    this.snareMark.group.visible = !!game.trap
+    if (game.trap) {
+      this.snareMark.fill.material.opacity = 0.07 + 0.05 * Math.sin(time * 8)
+      this.snareMark.rim.material.opacity = 0.61
+      placeMarker(this.snareMark, game.trap.center, snare.radius, 0.046)
+    }
+  }
+
   private renderHeat(lanes: HeatLane[], warming: boolean, time: number) {
     this.heatTiles.forEach((tile, index) => {
       const lane = lanes[index]
@@ -323,6 +357,7 @@ export class ArenaView {
     this.camera.position.set(5 + this.cameraFocus.x, 25, 20 + this.cameraFocus.z)
     this.camera.lookAt(this.cameraFocus.x, 0, this.cameraFocus.z)
     this.maps[game.zone].update(time)
+    this.renderArchery(game, time)
     const trainer = this.trainer.character
     if (game.zone === 'city' && trainer) trainer.pose(trainer.loop('Idle', time), false)
     const actors = [game.player, ...game.enemies]
@@ -384,6 +419,15 @@ export class ArenaView {
     this.destination.group.visible = !!game.destination
     if (game.destination) placeMarker(this.destination, game.destination, 0.29)
     this.aimMarker.group.visible = !!aim
+    this.aimLine.visible = !!aim?.arrowEnd && !!aim.valid
+    if (aim?.arrowEnd && this.aimLine.visible) {
+      const origin = game.player.position
+      const dx = aim.arrowEnd.x - origin.x
+      const dz = aim.arrowEnd.z - origin.z
+      this.aimLine.position.set(origin.x + dx / 2, 0.042, origin.z + dz / 2)
+      this.aimLine.scale.set(0.065, 0.008, Math.hypot(dx, dz))
+      this.aimLine.rotation.y = Math.atan2(dx, dz)
+    }
     if (aim) {
       const color = aim.valid ? 0x9addf6 : 0xf87d6c
       this.aimMarker.fill.material.color.setHex(color)

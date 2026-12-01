@@ -1,4 +1,4 @@
-export type ClassName = 'Novice' | 'Warrior' | 'Mage'
+export type ClassName = 'Novice' | 'Warrior' | 'Mage' | 'Archer'
 export type Promotion = Exclude<ClassName, 'Novice'>
 export const promotionLevel = 10
 export const masteryLevel = 12
@@ -10,12 +10,15 @@ export const dungeonXp = { floodgate: 280, pumpworks: 430, heroic: 0 } as const
 export const mastery = {
   Warrior: { name: 'Seismic Slam', description: 'Damage nearby enemies and stagger regular foes for 1.5 seconds.', radius: 3.5, damage: 58, cooldown: 8 },
   Mage: { name: 'Blink', description: 'Teleport to a walkable location. Use it to cross hazards and obstacles.', radius: 0.65, range: 6.2, cooldown: 7 },
+  Archer: { name: 'Backstep', description: 'Step away from your target up to 3.8 units and keep it selected.', range: 3.8, cooldown: 7 },
 } as const
 export const specializations = {
   Vanguard: { className: 'Warrior', skill: 'Riposte', description: 'Block up to 48 damage for four seconds. The first hit triggers a counterattack.', cooldown: 12 },
   Berserker: { className: 'Warrior', skill: 'Blood Fury', description: 'Strike nearby enemies. The less health you have, the harder it hits.', cooldown: 9 },
   Frostweaver: { className: 'Mage', skill: 'Deep Freeze', description: 'Freeze regular enemies and slow bosses around your target or yourself.', cooldown: 10 },
   Pyromancer: { className: 'Mage', skill: 'Wildfire', description: 'Ignite enemies around your target or yourself for four seconds.', cooldown: 10 },
+  Marksman: { className: 'Archer', skill: 'Deadeye', description: 'Fire a heavy arrow at the selected enemy.', cooldown: 10 },
+  Warden: { className: 'Archer', skill: 'Snare Trap', description: 'Place a trap that damages and slows nearby enemies when triggered.', cooldown: 11 },
 } as const
 export type Specialization = keyof typeof specializations
 export function isSpecialization(value: unknown): value is Specialization {
@@ -52,5 +55,10 @@ export const kits: Record<ClassName, Kit> = {
     maxHp: 90, attackRange: 5.25, attackDamage: 19,
     cleave: { name: 'Arcane Bolt', description: 'Strike your selected enemy from range.', cooldown: 2.8, radius: 0.75, range: 8.5, damage: 43 },
     burst: { name: 'Frost Field', description: 'Damage and slow enemies in a marked area.', cooldown: 5.5, radius: 3.0, range: 10, damage: 37 },
+  },
+  Archer: {
+    maxHp: 106, attackRange: 6.75, attackDamage: 22,
+    cleave: { name: 'Piercing Shot', description: 'Fire through enemies lined up with your selected target.', cooldown: 3.2, radius: 0.64, range: 9.5, damage: 47 },
+    burst: { name: 'Hamstring Shot', description: 'Aim an arrow that slows the first enemy it hits.', cooldown: 5, radius: 0.48, range: 9, damage: 34 },
   },
 }

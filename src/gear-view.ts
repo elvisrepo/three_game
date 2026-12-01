@@ -15,6 +15,8 @@ const colors: Record<ItemId, [number, number]> = {
   'boiler-medallion': [0x674f42, 0xffb16b],
   'permafrost-seal': [0x7f9cae, 0xb3ecff],
   'blacksteel-harness': [0x424b59, 0xe58165],
+  'sluice-longbow': [0x745440, 0x86d9bb],
+  'emberwood-bow': [0x543b38, 0xf7a274],
 }
 const cube = new THREE.BoxGeometry(1, 1, 1)
 const diamond = new THREE.OctahedronGeometry(1)
@@ -47,7 +49,13 @@ function modelFor(id: ItemId) {
   const { slot } = itemDefinition(id)
   switch (slot) {
     case 'weapon': {
-      if (id === 'sluice-reaver') {
+      if (itemDefinition(id).bow) {
+        const limb = outline([[-0.23, -0.74], [0.01, -0.43], [0.09, -0.19], [0.10, 0.19], [0, 0.44],
+          [-0.25, 0.74], [-0.32, 0.72], [-0.08, 0.39], [0.02, 0.16], [0.01, -0.16], [-0.10, -0.39], [-0.32, -0.72]])
+        part(group, limb, metal, 1, 1, 0.8, 0, 0, -0.027)
+        part(group, shaft, gem, 0.024, 1.43, 0.024, -0.27, 0, -0.014)
+        part(group, cube, gem, 0.14, 0.19, 0.11, 0.036, 0, 0)
+      } else if (id === 'sluice-reaver') {
         part(group, shaft, metal, 0.082, 0.26, 0.082, 0, 0.02, 0)
         part(group, cube, gem, 0.36, 0.07, 0.11, 0, 0.17, 0)
         const blade = outline([[-0.11, 0.17], [0.11, 0.17], [0.083, 0.78], [0, 0.98], [-0.083, 0.78]])

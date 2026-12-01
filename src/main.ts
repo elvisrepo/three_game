@@ -4,6 +4,7 @@ import { ArenaView } from './scene'
 import { createMenu } from './menu'
 import { createInventory } from './inventory'
 import { mastery, specializations, xpProgress, type Specialization } from './progression'
+import { snare } from './archery'
 import { inDungeon, isBossRoom, type Zone } from './world'
 import './style.css'
 
@@ -27,7 +28,7 @@ const hud = {
   landmarks: html('landmarks'), trainerNote: html('trainer-note'), classOptions: html('class-options'),
 }
 const game = new Game()
-let aiming: 'burst' | 'blink' | null = null
+let aiming: 'burst' | 'blink' | 'trap' | null = null
 let pointer: MouseEvent | null = null
 let view: ArenaView
 let zone: Zone | null = null
@@ -46,7 +47,8 @@ function reset() {
 
 function cancelAim() {
   if (!aiming) return
-  game.notice = (aiming === 'blink' ? 'Blink' : game.kit.burst.name) + ' canceled.'
+  const name = aiming === 'blink' ? 'Blink' : aiming === 'trap' ? 'Snare Trap' : game.kit.burst.name
+  game.notice = name + ' canceled.'
   aiming = null
 }
 
@@ -69,6 +71,20 @@ function useMastery() {
   } else {
     aiming = null
     game.useMastery()
+  }
+}
+
+function useSpecialization() {
+  if (!game.canUseSpecialization) return
+  if (game.specialization === 'Warden') {
+    if (aiming === 'trap') cancelAim()
+    else {
+      aiming = 'trap'
+      game.notice = 'Choose open ground for Snare Trap. Esc cancels.'
+    }
+  } else {
+    aiming = null
+    game.useSpecialization()
   }
 }
 
@@ -169,8 +185,9 @@ function updateHud() {
   hud.specialization.disabled = !game.canUseSpecialization
   if (advanced) {
     hud.specialization.title = advanced.description
+    hud.specialization.setAttribute('aria-pressed', String(aiming === 'trap'))
     setText(hud.specializationName, advanced.skill)
-    setText(hud.specializationState, game.riposteHealth ? game.riposteHealth + ' shield'
+    setText(hud.specializationState, aiming === 'trap' ? 'Choose a spot' : game.riposteHealth ? game.riposteHealth + ' shield'
       : game.specializationCooldown > 0 ? game.specializationCooldown.toFixed(1) + 's' : 'Ready')
   }
   const justEnded = defeated && hud.end.hidden
@@ -220,7 +237,8 @@ async function start() {
       if (enemy?.hp) game.select(enemy)
       else if (inArena(point)) game.move(point)
     } else if (event.button === 0 && aiming && inArena(point)) {
-      const cast = aiming === 'blink' ? game.useMastery(point) : game.castBurst(point)
+      const cast = aiming === 'blink' ? game.useMastery(point)
+        : aiming === 'trap' ? game.useSpecialization(point) : game.castBurst(point)
       if (cast) aiming = null
     }
   })
@@ -236,7 +254,7 @@ async function start() {
   hud.burst.addEventListener('click', toggleAim)
   hud.trinket.addEventListener('click', () => game.useTrinket())
   hud.mastery.addEventListener('click', useMastery)
-  hud.specialization.addEventListener('click', () => game.useSpecialization())
+  hud.specialization.addEventListener('click', useSpecialization)
   for (const [choice, detail] of Object.entries(specializations)) {
     const control = document.createElement('button')
     control.className = 'class-option ' + detail.className.toLowerCase()
@@ -255,6 +273,7 @@ async function start() {
   button('close-trainer').addEventListener('click', () => game.closeTrainer())
   button('choose-warrior').addEventListener('click', () => game.promote('Warrior'))
   button('choose-mage').addEventListener('click', () => game.promote('Mage'))
+  button('choose-archer').addEventListener('click', () => game.promote('Archer'))
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
     if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open || menu.paused || inventory.paused) return
@@ -264,7 +283,7 @@ async function start() {
       case 'f': game.useTrinket(); break
       case 'i': aiming = null; inventory.open(); break
       case '3': useMastery(); break
-      case '4': game.useSpecialization(); break
+      case '4': useSpecialization(); break
       case 'escape': cancelAim(); break
       case 'r': reset(); break
     }
@@ -285,7 +304,9 @@ async function start() {
     const point = aiming && pointer ? view.pick(pointer, game, false).point : null
     const indicator = inArena(point) ? aiming === 'blink'
       ? { point, radius: mastery.Mage.radius, valid: game.canBlinkTo(point) }
-      : { point, radius: game.kit.burst.radius, valid: game.canAimAt(point) } : null
+      : aiming === 'trap' ? { point, radius: snare.radius, valid: game.canPlaceSnare(point) }
+        : { point, radius: game.kit.burst.radius, valid: game.canAimAt(point),
+          arrowEnd: game.className === 'Archer' ? game.arrowAimEnd(point) : undefined } : null
     view.render(game, indicator, now / 1000)
     updateLandmarks()
     requestAnimationFrame(frame)

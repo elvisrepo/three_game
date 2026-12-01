@@ -8,8 +8,8 @@ export class CharacterPreview {
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-1.4, 1.4, 1.4, -1.4, 0.1, 30)
   private wearer: Character | null = null
-  private models = new Map<'warrior' | 'mage', Promise<Character>>()
-  private model: 'warrior' | 'mage' | null = null
+  private models = new Map<'warrior' | 'mage' | 'archer', Promise<Character>>()
+  private model: 'warrior' | 'mage' | 'archer' | null = null
   private equipment: Equipment = {}
   private angle = -0.25
   private unavailable = false
@@ -44,12 +44,12 @@ export class CharacterPreview {
     this.equipment = { ...equipment }
     this.initialize()
     if (!this.renderer) return
-    const next = className === 'Mage' ? 'mage' : 'warrior'
+    const next = className === 'Mage' ? 'mage' : className === 'Archer' ? 'archer' : 'warrior'
     if (this.model !== next) {
       this.model = next
       let request = this.models.get(next)
       if (!request) {
-        request = next === 'mage' ? loadCharacter('mage') : loadCharacter('mixamo-warrior').catch(() => loadCharacter('novice'))
+        request = next === 'warrior' ? loadCharacter('mixamo-warrior').catch(() => loadCharacter('novice')) : loadCharacter(next)
         this.models.set(next, request)
       }
       request.then(character => {

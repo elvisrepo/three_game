@@ -3,8 +3,9 @@ import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, noviceXpCap, p
   specializationLevel, specializations, type ClassName, type Promotion, type Specialization } from './progression'
 import { bossDungeons, inDungeon, isBossRoom, regions, type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
-import { gearStats, itemDefinition, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
+import { canEquipItem, gearStats, itemDefinition, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
+import { arrowSpeed, contactDistance, direction, project, snare, travelDistance, type Arrow, type Trap } from './archery'
 import type { Snapshot, XpRate } from './saves'
 
 type Actor = { position: Point; hp: number; maxHp: number; facing: number; flash: number; swing: number; moving: boolean }
@@ -30,11 +31,13 @@ export const playerMoves = {
   attack: { clip: 'Attack', impact: 0.20, duration: 0.44 },
   cleave: { clip: 'Cleave', impact: 0.25, duration: 0.55 },
   burst: { clip: 'Cast', impact: 0.28, duration: 0.49 },
+  deadeye: { clip: 'Cleave', impact: 0.25, duration: 0.55 },
 } as const
 type PlayerMove =
   | { kind: 'attack'; target: Enemy }
   | { kind: 'cleave'; target?: Enemy }
   | { kind: 'burst'; center: Point }
+  | { kind: 'deadeye'; target: Enemy }
 type PlayerAction = PlayerMove & { elapsed: number }
 
 function walk(actor: Actor, path: Point[], travel: number) {
@@ -72,6 +75,8 @@ export class Game {
   destination: Point | null = null
   path: Point[] = []
   effects: Effect[] = []
+  arrows: Arrow[] = []
+  trap: Trap | null = null
   cooldowns = { attack: 0, cleave: 0, burst: 0 }
   playerAction: PlayerAction | null = null
   notice = 'Follow the Briarfields Gate to start earning XP.'
@@ -99,6 +104,7 @@ export class Game {
   wardHealth = 0
   wardRemaining = 0
   private chaseRefresh = 0
+  private retreatHold = 0
   private guardianSequence = 0
   private defeatedField = new Set<string>()
 
@@ -172,7 +178,7 @@ export class Game {
 
   equip(id: ItemId) {
     const { slot } = itemDefinition(id)
-    if (!this.inventory[id] || this.equipment[slot] === id) return
+    if (!this.inventory[id] || this.equipment[slot] === id || !canEquipItem(this.className, id)) return
     if (slot === 'trinket') this.wardHealth = this.wardRemaining = 0
     this.equipment[slot] = id
     this.gearRevision++
@@ -201,16 +207,33 @@ export class Game {
       + (this.pumpworksClears ? ' The Heroic Furnace is open.' : '')
   }
 
-  useSpecialization() {
+  useSpecialization(point?: Point) {
     const skill = this.specializationSkill
-    if (!skill || !this.canUseSpecialization) return
+    if (!skill || !this.canUseSpecialization) return false
+    if (this.specialization === 'Warden') {
+      if (!point || !this.canPlaceSnare(point)) {
+        this.notice = 'Choose open ground within Snare Trap range.'
+        return false
+      }
+      this.trap = { center: { ...point }, remaining: snare.duration }
+    }
+    if (this.specialization === 'Marksman') {
+      const target = this.target
+      if (!target || !this.reachableEnemy(target, 10.5)) {
+        this.notice = 'Right-click a visible enemy before using Deadeye.'
+        return false
+      }
+      face(this.player, target.position)
+      this.playerAction = { kind: 'deadeye', target, elapsed: 0 }
+    }
     this.specializationCooldown = skill.cooldown
     this.notice = skill.skill + '.'
+    if (this.className === 'Archer') return true
     if (this.specialization === 'Vanguard') {
       this.riposteHealth = 48
       this.riposteTime = 4
       this.counterReady = true
-      return
+      return true
     }
     const melee = this.specialization === 'Berserker'
     const target = !melee && this.target && this.reachableEnemy(this.target, 8.5) ? this.target : null
@@ -237,6 +260,13 @@ export class Game {
         this.hurtEnemy(enemy, 20 + this.damageBonus(true))
       }
     }
+    return true
+  }
+
+  canPlaceSnare(point: Point) {
+    return distance(this.player.position, point) <= snare.range
+      && distance(point, this.region.navigation.walkablePoint(point)) < 0.05
+      && this.region.navigation.clearLine(this.player.position, point)
   }
 
   canBlinkTo(point: Point) {
@@ -247,6 +277,28 @@ export class Game {
   useMastery(point?: Point) {
     if (!this.canUseMastery) return false
     const origin = { ...this.player.position }
+    if (this.className === 'Archer') {
+      const away = this.target ? direction(this.target.position, origin) : null
+      const vector = away ?? { x: -Math.sin(this.player.facing), z: -Math.cos(this.player.facing) }
+      const { walkablePoint, clearLine } = this.region.navigation
+      for (let length = mastery.Archer.range; length >= 0.45; length -= 0.25) {
+        const end = project(origin, vector, length)
+        if (distance(end, walkablePoint(end)) > 0.03 || !clearLine(origin, end)) continue
+        this.masteryCooldown = mastery.Archer.cooldown
+        this.cancelBasicWindup()
+        this.player.position = end
+        this.pendingLandmark = null
+        this.destination = null
+        this.path = []
+        this.retreatHold = 0.7
+        this.chaseRefresh = 0
+        this.effect(end, 0.55, 'rush', origin)
+        this.notice = 'Backstep.'
+        return true
+      }
+      this.notice = 'There is no room to Backstep.'
+      return false
+    }
     if (this.className === 'Mage') {
       if (!point || !this.canBlinkTo(point)) {
         this.notice = 'Choose open ground within Blink range.'
@@ -289,7 +341,7 @@ export class Game {
   }
 
   landmarkLock(id: LandmarkId) {
-    if (id === 'sluice' && this.className === 'Novice') return 'Choose Warrior or Mage before entering the Ruined Floodgate.'
+    if (id === 'sluice' && this.className === 'Novice') return 'Choose Warrior, Mage, or Archer before entering the Ruined Floodgate.'
     if (id === 'intake' && (this.className === 'Novice' || this.dungeonClears <= this.pumpworksClears + this.heroicClears || this.level < masteryLevel)) {
       return 'Defeat the Stone Guardian and reach level 12 to enter the Ashen Pumpworks.'
     }
@@ -301,6 +353,7 @@ export class Game {
   promote(className: Promotion) {
     if (!this.trainerOpen || !this.canPromote || this.zone !== 'city') return
     this.className = className
+    if (this.equipment.weapon && !canEquipItem(className, this.equipment.weapon)) this.unequip('weapon')
     this.player.maxHp = this.kit.maxHp
     this.player.hp = this.kit.maxHp
     this.closeTrainer()
@@ -340,6 +393,9 @@ export class Game {
     this.destination = null
     this.path = []
     this.effects = []
+    this.arrows = []
+    this.trap = null
+    this.retreatHold = 0
     this.playerAction = null
     this.cooldowns = { attack: 0, cleave: 0, burst: 0 }
     this.trinketCooldown = this.wardRemaining = this.wardHealth = 0
@@ -374,13 +430,15 @@ export class Game {
     this.destination = null
     this.path = []
     this.chaseRefresh = 0
+    this.retreatHold = 0
   }
 
   castCleave() {
     if (!this.canCast('cleave')) return
-    const target = this.className === 'Mage' ? this.target : null
-    if (this.className === 'Mage' && (!target || !this.reachableEnemy(target, this.kit.cleave.range!))) {
-      this.notice = 'Right-click an enemy in range before using Arcane Bolt.'
+    const targeted = this.className === 'Mage' || this.className === 'Archer'
+    const target = targeted ? this.target : null
+    if (targeted && (!target || !this.reachableEnemy(target, this.kit.cleave.range!))) {
+      this.notice = 'Right-click a visible enemy in range before using ' + this.kit.cleave.name + '.'
       return
     }
     if (target) face(this.player, target.position)
@@ -408,14 +466,25 @@ export class Game {
 
   canAimAt(point: Point) {
     const target = this.region.navigation.walkablePoint(point)
-    return distance(this.player.position, point) <= this.kit.burst.range!
+    const gap = distance(this.player.position, point)
+    return gap <= this.kit.burst.range! && (this.className !== 'Archer' || gap > 0.1)
       && (this.className !== 'Warrior' || (distance(point, target) < 0.05
         && this.region.navigation.clearLine(this.player.position, target)))
   }
 
+  arrowAimEnd(point: Point) {
+    const origin = this.player.position
+    const vector = direction(origin, point)
+    if (!vector) return origin
+    const length = travelDistance({ position: origin, direction: vector }, this.kit.burst.range!, this.region.navigation.clearShot)
+    return project(origin, vector, length)
+  }
+
   private reachableEnemy(enemy: Enemy, range: number) {
+    const { clearLine, clearShot } = this.region.navigation
+    const clear = this.className === 'Archer' ? clearShot : clearLine
     return enemy.hp > 0 && distance(this.player.position, enemy.position) <= range
-      && this.region.navigation.clearLine(this.player.position, enemy.position)
+      && clear(this.player.position, enemy.position)
   }
 
   private cancelBasicWindup() {
@@ -431,7 +500,8 @@ export class Game {
     const { impact, duration } = playerMoves[action.kind]
     action.elapsed += dt
     if (previous < impact && action.elapsed >= impact) {
-      if (action.kind === 'attack') {
+      if (this.className === 'Archer') this.releaseArrow(action)
+      else if (action.kind === 'attack') {
         const target = action.target
         if (this.reachableEnemy(target, this.kit.attackRange + 0.25)) {
           const ranged = this.className === 'Mage'
@@ -453,12 +523,76 @@ export class Game {
           this.destination = null
           this.areaHit(action.center, 'burst', from)
         }
-      } else {
+      } else if (action.kind === 'burst' || action.kind === 'cleave') {
         const center = action.kind === 'burst' ? action.center : this.player.position
         this.areaHit(center, action.kind)
       }
     }
     if (action.elapsed >= duration) this.playerAction = null
+  }
+
+  private releaseArrow(action: PlayerAction) {
+    const center = action.kind === 'burst' ? action.center : action.target?.position
+    if (!center) return
+    const vector = direction(this.player.position, center)
+    if (!vector) return
+    face(this.player, center)
+    const shot = action.kind === 'attack' ? { radius: 0.48, range: this.kit.attackRange + 0.8, damage: this.kit.attackDamage }
+      : action.kind === 'deadeye' ? { radius: 0.60, range: 10.5, damage: 83 } : this.kit[action.kind]
+    this.arrows.push({
+      position: { ...this.player.position }, direction: vector, remaining: shot.range!,
+      radius: shot.radius, damage: shot.damage + this.damageBonus(false), pierce: action.kind === 'cleave',
+      slow: action.kind === 'burst' ? 3.6 : 0, hit: new Set(),
+    })
+  }
+
+  private updateArrows(dt: number) {
+    if (!this.arrows.length) return
+    const { clearShot } = this.region.navigation
+    this.arrows = this.arrows.filter(arrow => {
+      const requested = Math.min(arrowSpeed * dt, arrow.remaining)
+      const length = travelDistance(arrow, requested, clearShot)
+      const targets = this.enemies.flatMap(enemy => {
+        if (!enemy.hp || arrow.hit.has(enemy.id)) return []
+        const radius = enemy.kind === 'guardian' || enemy.kind === 'warden' ? 1.12 : arrow.radius
+        const contact = contactDistance(arrow, enemy.position, length, radius)
+        return contact === null || !clearShot(arrow.position, enemy.position) ? [] : [{ enemy, contact }]
+      }).sort((a, b) => a.contact - b.contact)
+      for (const { enemy } of targets) {
+        this.effect(enemy.position, 0.57, 'attack')
+        this.hurtEnemy(enemy, arrow.damage)
+        if (arrow.slow) enemy.slowed = Math.max(enemy.slowed, arrow.slow)
+        if (!arrow.pierce) return false
+        arrow.hit.add(enemy.id)
+      }
+      arrow.position = project(arrow.position, arrow.direction, length)
+      arrow.remaining -= length
+      return length === requested && arrow.remaining > 0
+    })
+  }
+
+  private updateTrap(dt: number) {
+    const trap = this.trap
+    if (!trap) return
+    trap.remaining -= dt
+    if (trap.remaining <= 0) {
+      this.trap = null
+      return
+    }
+    const victims = this.enemies.filter(enemy => enemy.hp && distance(enemy.position, trap.center) <= snare.radius
+      && this.region.navigation.clearLine(trap.center, enemy.position))
+    if (!victims.length) return
+    this.trap = null
+    this.effect(trap.center, snare.radius, 'slam')
+    this.notice = 'Snare Trap triggered.'
+    for (const enemy of victims) {
+      this.hurtEnemy(enemy, snare.damage + this.damageBonus(false))
+      enemy.slowed = Math.max(enemy.slowed, snare.slow)
+      if (enemy.hp && enemy.kind !== 'guardian' && enemy.kind !== 'warden') {
+        enemy.stagger = 1.35
+        enemy.strike = null
+      }
+    }
   }
 
   private areaHit(center: Point, skill: 'cleave' | 'burst', from?: Point) {
@@ -526,7 +660,7 @@ export class Game {
         this.dungeonClears++
         if (dungeon === 'pumpworks') this.pumpworksClears++
         if (dungeon === 'heroic') this.heroicClears++
-        this.unclaimedLoot.push({ clear: this.dungeonClears, item: rollDungeonLoot(dungeon), dungeon })
+        this.unclaimedLoot.push({ clear: this.dungeonClears, item: rollDungeonLoot(dungeon, Math.random(), this.className), dungeon })
         this.gearRevision++
         const learned = this.masterySkill
         this.notice = 'Dungeon cleared' + (earned ? ' · +' + earned + ' XP.' : '.')
@@ -622,6 +756,7 @@ export class Game {
       actor.moving = false
     }
     if (!this.player.hp) return
+    this.retreatHold = Math.max(0, this.retreatHold - dt)
     this.specializationCooldown = Math.max(0, this.specializationCooldown - dt)
     this.riposteTime = Math.max(0, this.riposteTime - dt)
     if (!this.riposteTime) this.riposteHealth = 0
@@ -644,12 +779,14 @@ export class Game {
           this.cooldowns.attack = Math.max(0.55, 0.82 - this.gearBonuses.Agility * 0.015)
           this.playerAction = { kind: 'attack', target, elapsed: 0 }
         }
-      } else if ((this.chaseRefresh -= dt) <= 0) {
+      } else if (this.retreatHold === 0 && (this.chaseRefresh -= dt) <= 0) {
         this.path = navigation.findPath(player.position, target.position)
         this.chaseRefresh = 0.2
       }
     }
     walk(player, this.path, 6.1 * dt)
+    this.updateArrows(dt)
+    this.updateTrap(dt)
     this.updateHeat(dt)
     if (!player.hp) return
     const landmark = this.pendingLandmark ? this.landmarks.find(item => item.id === this.pendingLandmark) : undefined

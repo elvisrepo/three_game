@@ -1,5 +1,5 @@
 import type { Game } from './game'
-import { baseStats, dungeonNames, gearSlots, isItemId, itemDefinition, passiveText, statNames, ward, type Stats } from './items'
+import { baseStats, canEquipItem, dungeonNames, gearSlots, isItemId, itemDefinition, passiveText, statNames, ward, type Stats } from './items'
 import { CharacterPreview } from './character-preview'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -93,20 +93,22 @@ export function createInventory(game: Game, onChange: () => void) {
       if (!isItemId(id) || !count) return []
       const item = itemDefinition(id)
       const equipped = game.equipment[item.slot]
+      const canEquip = canEquipItem(game.className, id)
       const current = equipped && itemDefinition(equipped)
       const comparison = Object.fromEntries(statNames.map(stat => {
         return [stat, (item.stats[stat] ?? 0) - ((current && current.stats[stat]) || 0)]
       }))
       const delta = statsText(comparison)
-      const summary = current && equipped !== id ? 'vs ' + current.name + ' · ' + (delta || 'Same stats') : undefined
+      const summary = current && equipped !== id && canEquip ? 'vs ' + current.name + ' · ' + (delta || 'Same stats') : undefined
       const node = row(item.name + (count > 1 ? ' ×' + count : ''), [
         titleCase(item.slot) + (equipped === id ? ' · Equipped' : ''),
         statsText(item.stats),
         item.skill ? ward.name + ' · Absorbs up to ' + ward.capacity + ' damage for ' + ward.duration + ' s' : undefined,
         item.passive ? passiveText[item.passive] : undefined,
+        canEquip ? undefined : item.bow ? 'Archer weapon' : 'Archers equip bows',
         summary,
       ])
-      if (equipped !== id) node.append(action('Equip', item.name, () => {
+      if (equipped !== id && canEquip) node.append(action('Equip', item.name, () => {
         game.equip(id)
         status.textContent = 'Equipped ' + item.name + '.'
       }))

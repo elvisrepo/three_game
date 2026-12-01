@@ -209,3 +209,7 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
   .gear-columns { grid-template-columns: 1fr; }
   .gear-columns .wearer { grid-column: auto; }
 }
+.class-option.archer { border-color: #68754c; background: #2b3422; }
+@media (min-width: 500px) {
+  #class-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
