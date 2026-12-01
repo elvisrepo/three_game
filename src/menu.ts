@@ -24,6 +24,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   rate.replaceChildren(...xpRates.map(value => new Option(value === 1 ? '×1 · Standard' : '×' + value, String(value))))
   let storage: Awaited<ReturnType<typeof openSaves>> | null = null
   let lastKey = ''
+  let retryAt = 0
   let savePending = false
 
   try {
@@ -40,10 +41,16 @@ export async function createMenu(game: Game, resetView: () => void) {
   const unavailable = 'Browser storage is unavailable. Named checkpoints cannot be saved here.'
   function keepProgress() {
     if (!store) return
-    const key = [game.zone, game.phase, game.className, game.xp, game.defeats, game.dungeonClears].join('|')
-    if (key === lastKey) return
+    const key = [game.zone, game.phase, game.className, game.xp, game.defeats, game.dungeonClears, game.gearRevision].join('|')
+    if (key === lastKey || performance.now() < retryAt) return
     lastKey = key
-    store.keep(game.snapshot()).catch(() => { saveStatus.textContent = 'Your automatic checkpoint could not be saved.' })
+    store.keep(game.snapshot()).catch(() => {
+      if (lastKey === key) {
+        lastKey = ''
+        retryAt = performance.now() + 1500
+      }
+      saveStatus.textContent = 'Your automatic checkpoint could not be saved. Retrying.'
+    })
   }
 
   function closeOverwrite(restoreFocus = false) {
@@ -82,6 +89,7 @@ export async function createMenu(game: Game, resetView: () => void) {
         game.restore(snapshot)
         resetView()
         lastKey = ''
+        retryAt = 0
         keepProgress()
         saves.close()
       })

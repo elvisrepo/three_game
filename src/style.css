@@ -152,3 +152,34 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 }
 .import-save input { display: block; margin-top: 6px; max-width: 100%; }
 .landmark[aria-disabled="true"] { color: #c1c2b5; border-color: #6a6455; background: #282820ed; }
+
+#open-inventory[data-pending]::after {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; background: #e9bc75; flex: none;
+}
+.inventory-dialog { width: min(660px, calc(100% - 32px)); }
+.inventory-dialog h3 { margin: 0 0 8px; font-size: .86rem; color: #e6e8dc; }
+.gear-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin: 15px 0 0; }
+.gear-stats div, .gear-list li { border: 1px solid #394a3a; border-radius: 6px; padding: 9px; background: #19221a; }
+.gear-stats dt { color: #becbbd; font-size: .72rem; overflow-wrap: anywhere; }
+.gear-stats dd { margin: 5px 0 0; display: flex; gap: 6px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.gear-stats small { color: #c1de9f; }
+.gear-columns { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 12px; margin-top: 14px; }
+.gear-list { padding: 0; list-style: none; margin: 0; display: grid; gap: 6px; }
+.gear-list li { display: flex; gap: 7px; align-items: start; justify-content: space-between; }
+.gear-info { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.gear-info strong { font-size: .85rem; }
+.gear-info small { color: #bbcabd; font-size: .72rem; line-height: 1.35; }
+.gear-info .gear-compare { color: #e5cc93; }
+.gear-list .reset { max-width: 100%; font-size: .72rem; padding: 5px 8px; flex: none; }
+#reward-section { margin-top: 14px; }
+#pending-loot li { border-color: #6d6244; }
+.trinket-ability .ability-icon { color: #c9f5f2; background: #305756; }
+@media (max-width: 620px) {
+  .abilities { flex-wrap: wrap; }
+  .gear-columns { grid-template-columns: 1fr; }
+  .top-actions { gap: 4px; }
+  .top-actions .reset { gap: 4px; padding-inline: 6px; font-size: .72rem; }
+}
+@media (max-width: 800px) {
+  .combat-bar:has(#trinket-skill:not([hidden])) .abilities { flex-wrap: wrap; justify-content: end; }
+}

@@ -2,6 +2,7 @@ import { Game } from './game'
 import { arena, type Point } from './navigation'
 import { ArenaView } from './scene'
 import { createMenu } from './menu'
+import { createInventory } from './inventory'
 import { xpProgress } from './progression'
 import { inDungeon, type Zone } from './world'
 import './style.css'
@@ -19,6 +20,7 @@ const hud = {
   end: html('end'), endTitle: html('end-title'), endMessage: html('end-message'),
   retry: button('retry'), cleave: button('cleave'), cleaveState: html('cleave-state'), cleaveName: html('cleave-name'),
   burst: button('burst'), burstState: html('burst-state'), burstName: html('burst-name'),
+  trinket: button('trinket-skill'), trinketState: html('trinket-state'),
   landmarks: html('landmarks'), trainerNote: html('trainer-note'), classOptions: html('class-options'),
 }
 const game = new Game()
@@ -26,6 +28,7 @@ let aiming = false
 let pointer: MouseEvent | null = null
 let view: ArenaView
 let zone: Zone | null = null
+let landmarkKey = ''
 let landmarkButtons: HTMLButtonElement[] = []
 
 function setText(element: HTMLElement, value: string) {
@@ -53,9 +56,11 @@ function inArena(point: Point | null): point is Point {
 }
 
 function updateLandmarks() {
-  const sites = game.region.landmarks
-  if (zone !== game.zone) {
+  const sites = game.landmarks
+  const key = sites.map(site => site.id).join('|')
+  if (zone !== game.zone || key !== landmarkKey) {
     zone = game.zone
+    landmarkKey = key
     landmarkButtons = sites.map(site => {
       const node = document.createElement('button')
       node.type = 'button'
@@ -72,7 +77,7 @@ function updateLandmarks() {
   }
   sites.forEach((site, index) => {
     const node = landmarkButtons[index]
-    const { left, top } = view.project(site.position, site.id === 'trainer' ? 1.6 : 0.55)
+    const { left, top } = view.project(site.position, site.id === 'trainer' ? 1.6 : site.id === 'loot' ? 0.86 : 0.55)
     node.style.left = Math.max(9, Math.min(91, left)) + '%'
     node.style.top = Math.max(7, Math.min(86, top)) + '%'
     node.setAttribute('aria-current', String(game.pendingLandmark === site.id))
@@ -93,7 +98,8 @@ function updateHud() {
   hud.encounter.hidden = game.zone === 'city'
   setText(hud.title, game.region.name)
   setText(hud.subtitle, game.region.subtitle)
-  setText(hud.resetLabel, inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
+  setText(hud.resetLabel, game.zone === 'guardian' && phase === 'cleared' ? 'Return to entrance'
+    : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + game.region.enemies.length)
   setText(hud.notice, game.notice)
   setText(hud.character, game.className)
@@ -123,6 +129,10 @@ function updateHud() {
   setText(hud.burstName, game.kit.burst.name)
   setText(hud.cleaveState, cooldowns.cleave > 0 ? cooldowns.cleave.toFixed(1) + 's' : 'Ready')
   setText(hud.burstState, aiming ? 'Choose a spot' : cooldowns.burst > 0 ? cooldowns.burst.toFixed(1) + 's' : 'Ready')
+  hud.trinket.hidden = !game.trinketSkill
+  hud.trinket.disabled = !game.canUseTrinket
+  setText(hud.trinketState, game.wardHealth ? game.wardHealth + ' shield'
+    : game.trinketCooldown > 0 ? game.trinketCooldown.toFixed(1) + 's' : 'Ready')
   const justEnded = defeated && hud.end.hidden
   hud.end.hidden = !defeated
   if (defeated) {
@@ -147,6 +157,7 @@ async function start() {
     aiming = false
     view?.resetTracking()
   })
+  const inventory = createInventory(game, menu.keepProgress)
   view = new ArenaView(world, game)
   const canvas = view.canvas
   canvas.addEventListener('contextmenu', event => event.preventDefault())
@@ -173,15 +184,18 @@ async function start() {
   hud.retry.addEventListener('click', reset)
   hud.cleave.addEventListener('click', () => game.castCleave())
   hud.burst.addEventListener('click', toggleAim)
+  hud.trinket.addEventListener('click', () => game.useTrinket())
   button('close-trainer').addEventListener('click', () => game.closeTrainer())
   button('choose-warrior').addEventListener('click', () => game.promote('Warrior'))
   button('choose-mage').addEventListener('click', () => game.promote('Mage'))
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
-    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open || menu.paused) return
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open || menu.paused || inventory.paused) return
     switch (event.key.toLowerCase()) {
       case 'q': game.castCleave(); break
       case 'e': toggleAim(); break
+      case 'f': game.useTrinket(); break
+      case 'i': aiming = false; inventory.open(); break
       case 'escape': if (aiming) toggleAim(); break
       case 'r': reset(); break
     }
@@ -190,7 +204,7 @@ async function start() {
   let last = performance.now()
   let accumulator = 0
   function frame(now: number) {
-    accumulator = menu.paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
+    accumulator = menu.paused || inventory.paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
     last = now
     while (accumulator >= tick) {
       game.step(tick)
@@ -198,6 +212,7 @@ async function start() {
     }
     updateHud()
     menu.keepProgress()
+    inventory.updateBadge()
     const point = aiming && pointer ? view.pick(pointer, game, false).point : null
     view.render(game, inArena(point) ? point : null, now / 1000)
     updateLandmarks()

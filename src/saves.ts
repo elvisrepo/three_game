@@ -1,16 +1,20 @@
 import { promotionLevel, levelFor, maxXp, type ClassName } from './progression'
 import { inDungeon, regions, type Zone } from './world'
+import { gearSlots, isItemId, itemDefinition, rollGuardianLoot, type Equipment, type Inventory, type Loot } from './items'
 
 export const xpRates = [1, 2, 5, 10] as const
 export type XpRate = typeof xpRates[number]
 export type Snapshot = {
-  version: 1
+  version: 2
   zone: Zone
   className: ClassName
   xp: number
   fieldDefeats: string[]
   roomCleared: boolean
   dungeonClears: number
+  inventory: Inventory
+  equipment: Equipment
+  unclaimedLoot: Loot[]
 }
 export type SaveSlot = { kind: 'manual'; id: string; label: string; updated: number; snapshot: Snapshot }
 type RecordData = SaveSlot
@@ -23,18 +27,48 @@ export function readRate(value: unknown): XpRate {
 
 export function readSnapshot(value: unknown): Snapshot | null {
   if (!value || typeof value !== 'object') return null
-  const data = value as Partial<Snapshot>
-  if (data.version !== 1 || typeof data.zone !== 'string' || !Object.hasOwn(regions, data.zone)) return null
+  const data = value as Omit<Partial<Snapshot>, 'version'> & { version?: unknown }
+  if ((data.version !== 1 && data.version !== 2) || typeof data.zone !== 'string' || !Object.hasOwn(regions, data.zone)) return null
   if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage') return null
   if (typeof data.xp !== 'number' || !Number.isInteger(data.xp) || data.xp < 0 || data.xp > maxXp) return null
   if ((data.className !== 'Novice' && levelFor(data.xp) < promotionLevel)
     || (data.className === 'Novice' && inDungeon(data.zone))) return null
   if (!Array.isArray(data.fieldDefeats) || typeof data.roomCleared !== 'boolean'
     || typeof data.dungeonClears !== 'number' || !Number.isSafeInteger(data.dungeonClears) || data.dungeonClears < 0) return null
+  const inventory: Inventory = {}
+  const equipment: Equipment = {}
+  const unclaimedLoot: Loot[] = []
+  if (data.version === 2) {
+    if (!data.inventory || typeof data.inventory !== 'object' || Array.isArray(data.inventory)
+      || !data.equipment || typeof data.equipment !== 'object' || Array.isArray(data.equipment)
+      || !Array.isArray(data.unclaimedLoot)) return null
+    for (const [id, count] of Object.entries(data.inventory)) {
+      if (!isItemId(id) || !Number.isSafeInteger(count) || count <= 0) return null
+      inventory[id] = count
+    }
+    for (const slot of gearSlots) {
+      const id = data.equipment[slot]
+      if (id === undefined) continue
+      if (!isItemId(id) || itemDefinition(id).slot !== slot || !inventory[id]) return null
+      equipment[slot] = id
+    }
+    const clears = new Set<number>()
+    for (const reward of data.unclaimedLoot) {
+      if (!reward || !isItemId(reward.item) || !Number.isSafeInteger(reward.clear)
+        || reward.clear <= 0 || reward.clear > data.dungeonClears || clears.has(reward.clear)) return null
+      clears.add(reward.clear)
+      unclaimedLoot.push({ clear: reward.clear, item: reward.item })
+    }
+  } else if (data.zone === 'guardian' && data.roomCleared && data.dungeonClears > 0) {
+    // A cleared legacy chamber had one unpaid reward. The same checkpoint always gets the same item.
+    const seed = Math.imul(data.dungeonClears, 0x9e3779b9) >>> 0
+    unclaimedLoot.push({ clear: data.dungeonClears, item: rollGuardianLoot(seed / 0x100000000) })
+  }
   const defeats = new Set(regions.field.enemies.map(enemy => enemy.id))
-  return { version: 1, zone: data.zone, className: data.className, xp: data.xp,
+  return { version: 2, zone: data.zone, className: data.className, xp: data.xp,
     fieldDefeats: [...new Set(data.fieldDefeats.filter(id => defeats.has(id)))],
-    roomCleared: data.roomCleared && inDungeon(data.zone), dungeonClears: data.dungeonClears }
+    roomCleared: data.roomCleared && inDungeon(data.zone), dungeonClears: data.dungeonClears,
+    inventory, equipment, unclaimedLoot }
 }
 
 function database(): Promise<IDBDatabase> {
@@ -70,8 +104,11 @@ export async function openSaves() {
   return {
     async list() {
       const records = await read(db.transaction('saves').objectStore('saves').getAll()) as RecordData[]
-      return records.filter((entry): entry is SaveSlot => entry.kind === 'manual' && !!readSnapshot(entry.snapshot))
-        .sort((a, b) => b.updated - a.updated)
+      return records.flatMap(entry => {
+        if (entry.kind !== 'manual') return []
+        const snapshot = readSnapshot(entry.snapshot)
+        return snapshot ? [{ ...entry, snapshot }] : []
+      }).sort((a, b) => b.updated - a.updated)
     },
     async readStartup() {
       const store = db.transaction('saves').objectStore('saves')

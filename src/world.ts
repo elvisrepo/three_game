@@ -2,7 +2,7 @@ import { createNavigation, yardNavigation, type Obstacle, type Point } from './n
 
 export type DungeonRoom = 'sluice' | 'cistern' | 'guardian'
 export type Zone = 'city' | 'field' | 'yard' | DungeonRoom
-export type LandmarkId = Zone | 'trainer'
+export type LandmarkId = Zone | 'trainer' | 'loot'
 export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian'
 export function inDungeon(zone: Zone): zone is DungeonRoom {
   return zone === 'sluice' || zone === 'cistern' || zone === 'guardian'
@@ -101,7 +101,7 @@ export const regions: Record<Zone, Region> = {
   guardian: {
     name: 'Ruined Floodgate · Guardian', subtitle: 'Flank the hammer sweep and leave the marked rune circles.',
     spawn: { x: 0, z: 6.15 }, navigation: createNavigation(dungeonObstacles.guardian),
-    landmarks: [returnGate],
+    landmarks: [returnGate, { id: 'loot', label: 'Collect Guardian Loot', position: { x: 0, z: -2.65 } }],
     enemies: [
       { id: 'stone-guardian', name: 'Stone Guardian', kind: 'guardian', position: { x: 0, z: -3.8 }, maxHp: 310, xp: 0 },
     ],

@@ -52,6 +52,22 @@ function runeCharge() {
   return group
 }
 
+function lootChest() {
+  const chest = new THREE.Group()
+  const oak = material(0x745136)
+  const brass = material(0xc7a562)
+  const lit = new THREE.MeshBasicMaterial({ color: 0xffdb8c })
+  box(chest, oak, 1.02, 0.51, 0.72, 0, 0.29, 0)
+  box(chest, oak, 1.12, 0.17, 0.78, 0, 0.61, 0)
+  for (const x of [-0.32, 0.32]) {
+    box(chest, brass, 0.085, 0.61, 0.76, x, 0.36, 0)
+    box(chest, brass, 0.094, 0.042, 0.81, x, 0.70, 0)
+  }
+  box(chest, lit, 0.14, 0.13, 0.042, 0, 0.48, 0.393)
+  chest.rotation.y = 0.13
+  return chest
+}
+
 function impactEffect() {
   const circle = marker(0xffffff)
   const group = new THREE.Group()
@@ -139,6 +155,9 @@ export class ArenaView {
   private feet = marker(0xb8edaa)
   private destination = marker(0xb8edaa)
   private aimMarker = marker(0x9addf6)
+  private rewardMarker = marker(0xf3bd65)
+  private rewardChest = lootChest()
+  private ward = marker(0x81e4e2)
   private effects: ReturnType<typeof impactEffect>[] = []
   private zoomLevel = 1
   private resetView = true
@@ -165,6 +184,12 @@ export class ArenaView {
     for (const map of Object.values(this.maps)) this.scene.add(map.room)
     for (const [zone, region] of Object.entries(regions)) {
       for (const landmark of region.landmarks) {
+        if (landmark.id === 'loot') {
+          placeMarker(this.rewardMarker, landmark.position, 0.98, 0.018)
+          this.rewardChest.position.set(landmark.position.x, 0, landmark.position.z)
+          this.maps.guardian.room.add(this.rewardMarker.group, this.rewardChest)
+          continue
+        }
         const site = marker(landmark.id === 'trainer' ? 0xffd289 : 0x9adbc0)
         site.fill.material.opacity = 0.10
         site.rim.material.opacity = 0.74
@@ -179,7 +204,7 @@ export class ArenaView {
     this.charges = regions.field.enemies.map(() => runeCharge())
     this.scene.add(...this.charges, this.sweep.group, ...this.sigils.map(item => item.group))
     this.scene.add(this.player.group)
-    this.scene.add(...[this.selection, this.feet, this.destination, this.aimMarker, ...this.strikes].map(item => item.group))
+    this.scene.add(...[this.selection, this.feet, this.destination, this.aimMarker, this.ward, ...this.strikes].map(item => item.group))
     this.syncWorld(game)
     new ResizeObserver(() => this.resize()).observe(host)
     this.resize()
@@ -302,6 +327,14 @@ export class ArenaView {
       model.cloth.color.setHex(model.palette).lerp(white, actor.flash ? 0.75 : 0)
     })
     this.feet.group.visible = game.player.hp > 0
+    this.rewardMarker.group.visible = this.rewardChest.visible = !!game.lootAtChest
+    if (this.rewardChest.visible) this.rewardMarker.fill.material.opacity = 0.14 + Math.sin(time * 4.5) * 0.06
+    this.ward.group.visible = game.wardHealth > 0 && game.player.hp > 0
+    if (this.ward.group.visible) {
+      this.ward.fill.material.opacity = 0.12
+      this.ward.rim.material.opacity = 0.74
+      placeMarker(this.ward, game.player.position, 0.82 + Math.sin(time * 7) * 0.06, 0.035)
+    }
     if (game.player.hp) {
       const tint = game.className === 'Mage' ? 0xa9d8ff : game.className === 'Warrior' ? 0xffd298 : 0xb8edaa
       this.feet.fill.material.color.setHex(tint)
