@@ -156,20 +156,26 @@ export class Game {
       && this.abilityBook.cooldown(id) === 0
   }
 
-  useAbility(id: AbilityId, cursor?: Point) {
+  useAbility(id: AbilityId, cursor?: Point, targetId?: string) {
     if (!this.canUseAbility(id)) return false
+    const skill = abilities[id]
+    if (skill.shape === 'cinematic' && !this.spellLab) return false
     this.stopChannel()
     if (this.spellLab) {
       this.stopPlayerMovement()
       if (cursor && distance(this.player.position, cursor) > 0.08) face(this.player, cursor)
     }
-    if (!this.abilityBook.cast(id, this.player.position, this.player.facing, cursor, this.abilityWorld)) return false
-    this.notice = abilities[id].name + '.'
-    if (abilities[id].shape === 'beam') {
+    if (!this.abilityBook.cast(id, this.player.position, this.player.facing, cursor, this.abilityWorld, targetId)) return false
+    this.notice = skill.name + '.'
+    if (skill.shape === 'beam') {
       this.stopPlayerMovement()
       this.playerAction = { kind: 'channel', elapsed: 0 }
-    } else this.beginMageCast(abilities[id].animation)
+    } else this.beginMageCast(skill.animation)
     return true
+  }
+
+  hitCinematicTarget(enemy: Game['enemies'][number]) {
+    if (this.spellLab && this.enemies.includes(enemy) && enemy.hp) this.hurtEnemy(enemy, enemy.hp, false)
   }
 
   private stopChannel() {

@@ -1,3 +1,4 @@
+import { cinematicSpells, cinematicSpellIds } from './cinematic-spells'
 import { direction, project, travelDistance } from './archery'
 import { heading } from './mage'
 import { distance, type Point } from './navigation'
@@ -8,9 +9,10 @@ type Definition = { name: string; description: string; icon: string; color: numb
 type Line = { shape: 'line'; aim: 'facing'; width: number; speed: number }
 type Meteor = { shape: 'meteor'; aim: 'cursor'; radius: number; flight: number; pulse: number; pulseDamage: number }
 type Beam = { shape: 'beam'; aim: 'facing'; width: number; pulse: number }
+type Cinematic = { shape: 'cinematic'; aim: 'cursor' | 'target'; element: string }
 type Field = { shape: 'field'; aim: 'cursor'; radius: number; innerRadius: number }
 
-export const abilities = {
+const combatAbilities = {
   frostLance: { name: 'Frost Lance', description: 'Ice erupts in a line ahead and slows enemies it hits.',
     icon: '❄', color: 0x6ddaff, shape: 'line', aim: 'facing', range: 8.5, width: 0.82, speed: 18,
     damage: 28, status: { slow: 2.6 }, cooldown: 3.5, duration: 0.94, animation: 'QuickCast' },
@@ -31,6 +33,14 @@ export const abilities = {
     damage: 31, status: { slow: 2.8 }, cooldown: 7, duration: 3.6, animation: 'GroundCast' },
 } as const satisfies Record<string, Definition & (Line | Meteor | Beam | Field)>
 
+type CombatAbilityId = keyof typeof combatAbilities
+type CinematicId = keyof typeof cinematicSpells
+const cinema = Object.fromEntries(cinematicSpellIds.map(id => [id, {
+  ...cinematicSpells[id], shape: 'cinematic', animation: 'GroundCast', duration: 30, damage: 0,
+}])) as Record<CinematicId, Definition & Cinematic>
+export const abilities = { ...combatAbilities, ...cinema }
+export const combatAbilityIds = Object.keys(combatAbilities) as CombatAbilityId[]
+
 export type AbilityId = keyof typeof abilities
 export const abilityIds = Object.keys(abilities) as AbilityId[]
 type Enemy = { id: string; position: Point; hp: number; radius: number }
@@ -48,6 +58,7 @@ export type AbilityCast = {
   length: number
   age: number
   lifetime: number
+  targetId?: string
   nextPulse: number
   touched: Set<string>
 }
@@ -99,19 +110,24 @@ export class AbilityBook {
     this.cooldowns.clear()
   }
 
-  cast(id: AbilityId, origin: Point, facing: number, cursor: Point | undefined, world: World) {
+  cast(id: AbilityId, origin: Point, facing: number, cursor: Point | undefined, world: World, targetId?: string) {
     if (this.cooldown(id) > 0) return false
     const skill = abilities[id]
     if (skill.shape === 'beam' && this.channeling) return false
     const forward = heading(facing)
-    const vector = skill.aim === 'cursor' && cursor ? direction(origin, cursor) ?? forward : forward
-    const reach = skill.aim === 'cursor' && cursor ? Math.min(skill.range, distance(origin, cursor)) : skill.range
+    const candidate = skill.aim === 'target'
+      ? world.enemies().find(unit => unit.id === targetId && unit.hp > 0 && distance(origin, unit.position) <= skill.range
+        && world.clearShot(origin, unit.position))
+      : undefined
+    const point = candidate?.position ?? cursor
+    const vector = skill.aim !== 'facing' && point ? direction(origin, point) ?? forward : forward
+    const reach = skill.aim !== 'facing' && point ? Math.min(skill.range, distance(origin, point)) : skill.range
     const end = skill.aim === 'facing'
       ? project(origin, vector, travelDistance({ position: origin, direction: vector }, reach, world.clearShot))
-      : groundPoint(origin, vector, reach, world.walkablePoint)
+      : candidate ? { ...candidate.position } : groundPoint(origin, vector, reach, world.walkablePoint)
     const length = distance(origin, end)
     const lifetime = skill.duration + (skill.shape === 'line' ? length / skill.speed : 0)
-    const cast: AbilityCast = { id, origin: { ...origin }, direction: vector, end, length, age: 0, lifetime,
+    const cast: AbilityCast = { id, origin: { ...origin }, direction: vector, end, length, age: 0, lifetime, targetId: candidate?.id,
       nextPulse: skill.shape === 'meteor' ? skill.flight : 0, touched: new Set() }
     // Each spell owns one effect per caster, including when lab cooldowns are shorter than its lifetime.
     this.casts = this.casts.filter(active => active.id !== id)
@@ -135,8 +151,13 @@ export class AbilityBook {
     this.casts = this.casts.filter(cast => cast.age < cast.lifetime)
   }
 
+  finish(cast: AbilityCast) {
+    this.casts = this.casts.filter(active => active !== cast)
+  }
+
   private resolve(cast: AbilityCast, world: World, previousAge = 0) {
-    const skill: Definition & (Line | Meteor | Beam | Field) = abilities[cast.id]
+    const skill: Definition & (Line | Meteor | Beam | Field | Cinematic) = abilities[cast.id]
+    if (skill.shape === 'cinematic') return
     if (skill.shape === 'meteor' || skill.shape === 'beam') {
       while (cast.nextPulse <= cast.age + 0.00001 && cast.nextPulse < cast.lifetime - 0.00001) {
         if (skill.shape === 'beam') {

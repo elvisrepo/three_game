@@ -7,7 +7,8 @@ import { createPortalMenu } from './portal-menu'
 import { specializations, xpProgress, type Specialization } from './progression'
 import { snare } from './archery'
 import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
-import { abilities, abilityIds, type AbilityId } from './abilities'
+import { abilities, abilityIds, combatAbilityIds, type AbilityId } from './abilities'
+import { cinematicSpellIds, isCinematicSpell } from './cinematic-spells'
 import './style.css'
 
 const html = (id: string) => document.getElementById(id)!
@@ -32,9 +33,11 @@ const hud = {
 }
 const labAvailable = import.meta.env.DEV
 const game = new Game(labAvailable && new URLSearchParams(location.search).has('spell-lab'))
+let labBank: 'combat' | 'cinematic' = new URLSearchParams(location.search).get('spell-lab') === 'cinematic' ? 'cinematic' : 'combat'
 let aiming: 'burst' | 'trap' | null = null
 let pointer: MouseEvent | null = null
 let labCursor: Point | undefined
+let labTarget: string | undefined
 let view: ArenaView
 let zone: Zone | null = null
 let landmarkKey = ''
@@ -47,6 +50,7 @@ function setText(element: HTMLElement, value: string) {
 function reset() {
   game.returnToSpawn()
   labCursor = undefined
+  labTarget = undefined
   aiming = null
   view.resetTracking()
 }
@@ -138,7 +142,9 @@ function updateHud() {
   world.classList.toggle('aiming', !!aiming || game.spellLab && !defeated)
   hud.encounter.hidden = game.zone === 'city'
   setText(hud.title, game.spellLab ? 'Training Yard · Spell Lab' : game.region.name)
-  setText(hud.subtitle, game.spellLab ? 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.' : game.region.subtitle)
+  setText(hud.subtitle, game.spellLab ? (labBank === 'cinematic'
+    ? 'Aim an area spell at the ground or hover a foe for a targeted spell. Press 1–9 to cast.'
+    : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.') : game.region.subtitle)
   setText(hud.resetLabel, game.spellLab ? 'Reset encounter' : isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + Math.max(game.region.enemies.length, game.enemies.length))
@@ -244,7 +250,7 @@ async function start() {
     world.classList.toggle('portal-hover', game.zone === 'city' && view.hitsPortal(event))
   })
   canvas.addEventListener('pointerleave', () => {
-    if (game.spellLab && pointer) labCursor = view.pick(pointer, game, false).point ?? labCursor
+    if (game.spellLab && pointer) rememberLabAim(pointer, labBank === 'cinematic')
     pointer = null
     world.classList.remove('portal-hover')
   })
@@ -310,7 +316,7 @@ async function start() {
     if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open
       || game.portalOpen || menu.paused || inventory.paused || cooldownDialog?.open) return
     if (game.spellLab) {
-      const id = abilityIds[Number(event.key) - 1]
+      const id = (labBank === 'cinematic' ? cinematicSpellIds : combatAbilityIds)[Number(event.key) - 1]
       if (id) castLabAbility(id)
       else if (event.key.toLowerCase() === 'r') reset()
       return
@@ -333,15 +339,19 @@ async function start() {
     accumulator = menu.paused || inventory.paused || game.portalOpen || cooldownDialog?.open
       ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
     last = now
+    let simulationDelta = 0
     while (accumulator >= tick) {
       game.step(tick)
       accumulator -= tick
+      simulationDelta += tick
     }
     updateHud()
     for (const { id, control, status } of labControls) {
       const remaining = game.abilityBook.cooldown(id)
-      control.disabled = !game.canUseAbility(id)
-      setText(status, remaining > 0 ? remaining.toFixed(1) + 's' : abilities[id].aim === 'facing' ? 'Line shot' : 'Ground target')
+      const loading = isCinematicSpell(id) && !view.cinematicsReady
+      control.disabled = loading || !game.canUseAbility(id)
+      setText(status, loading ? 'Loading…' : remaining > 0 ? remaining.toFixed(1) + 's'
+        : abilities[id].aim === 'facing' ? 'Line shot' : abilities[id].aim === 'target' ? 'Enemy target' : 'Ground target')
     }
     portal.update()
     menu.keepProgress()
@@ -351,7 +361,7 @@ async function start() {
       ? { point, radius: snare.radius, valid: game.canPlaceSnare(point) }
         : { point, radius: game.kit.burst.radius, valid: game.canAimAt(point),
           arrowEnd: game.className === 'Archer' ? game.arrowAimEnd(point) : undefined } : null
-    view.render(game, indicator, now / 1000)
+    view.render(game, indicator, now / 1000, simulationDelta)
     updateLandmarks()
     requestAnimationFrame(frame)
   }
@@ -359,8 +369,16 @@ async function start() {
 }
 
 function castLabAbility(id: AbilityId) {
-  if (pointer) labCursor = view.pick(pointer, game, false).point ?? labCursor
-  game.useAbility(id, labCursor)
+  const targeted = abilities[id].aim === 'target'
+  if (isCinematicSpell(id) && !view.cinematicsReady) return
+  if (pointer) rememberLabAim(pointer, targeted)
+  game.useAbility(id, labCursor, targeted ? labTarget : undefined)
+}
+
+function rememberLabAim(event: MouseEvent, pickEnemy: boolean) {
+  const { point, enemyIndex } = view.pick(event, game, pickEnemy)
+  labCursor = point ?? labCursor
+  labTarget = game.enemies[enemyIndex]?.id
 }
 
 function createLabCooldownDialog() {
@@ -407,15 +425,19 @@ function createSpellLab(link: HTMLAnchorElement) {
   for (const id of ['level-label', 'xp-value', 'xp-progress']) html(id).parentElement!.hidden = true
   document.querySelector<HTMLElement>('.controls')!.hidden = true
   const bar = html('spell-lab-bar')
+  const combatBank = button('spell-lab-combat')
+  const cinematicBank = button('spell-lab-cinematic')
+  html('spell-lab-banks').hidden = false
   bar.hidden = false
-  return abilityIds.map((id, index) => {
+  const controls = abilityIds.map(id => {
     const { name, icon, color, description, range } = abilities[id]
+    const hotkey = isCinematicSpell(id) ? cinematicSpellIds.indexOf(id) + 1 : combatAbilityIds.indexOf(id) + 1
     const control = document.createElement('button')
     control.type = 'button'
     control.className = 'ability'
     control.style.setProperty('--spell', '#' + color.toString(16).padStart(6, '0'))
     control.title = description + ' Range ' + range + '.'
-    control.setAttribute('aria-keyshortcuts', String(index + 1))
+    control.setAttribute('aria-keyshortcuts', String(hotkey))
     const symbol = document.createElement('span')
     symbol.className = 'ability-icon'
     symbol.setAttribute('aria-hidden', 'true')
@@ -426,13 +448,34 @@ function createSpellLab(link: HTMLAnchorElement) {
     title.textContent = name
     const status = document.createElement('small')
     const key = document.createElement('kbd')
-    key.textContent = String(index + 1)
+    key.textContent = String(hotkey)
     label.append(title, status)
     control.append(symbol, label, key)
     control.addEventListener('click', () => castLabAbility(id))
     bar.append(control)
     return { id, control, status }
   })
+  function selectBank(bank: typeof labBank) {
+    labBank = bank
+    const cinematic = bank === 'cinematic'
+    combatBank.setAttribute('aria-pressed', String(!cinematic))
+    cinematicBank.setAttribute('aria-pressed', String(cinematic))
+    bar.classList.toggle('cinematic', cinematic)
+    for (const { id, control } of controls) control.hidden = isCinematicSpell(id) !== cinematic
+    if (cinematic && !view.cinematicsReady) {
+      game.notice = 'Loading cinematic effects…'
+      view.loadCinematics().then(() => {
+        if (game.notice === 'Loading cinematic effects…') game.notice = 'Cinematic spells ready.'
+      }).catch(error => {
+        console.error(error)
+        game.notice = 'Could not load cinematic effects. Select Cinematic to retry.'
+      })
+    }
+  }
+  combatBank.addEventListener('click', () => selectBank('combat'))
+  cinematicBank.addEventListener('click', () => selectBank('cinematic'))
+  selectBank(labBank)
+  return controls
 }
 
 start().catch(error => {

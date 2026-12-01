@@ -6,6 +6,7 @@ import { buildCity, buildDungeon, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
 import { AbilityEffects } from './ability-effects'
+import type { CinematicRuntime } from './cinematic-vfx/runtime.js'
 import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
@@ -215,6 +216,8 @@ export class ArenaView {
   private resetView = true
   private cameraFocus = new THREE.Vector3()
   private priorViewTime: number | undefined
+  private cinematics: CinematicRuntime | undefined
+  private loadingCinematics: Promise<void> | undefined
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game) {
@@ -312,6 +315,27 @@ export class ArenaView {
     Object.assign(this.camera, { left: -vertical * aspect, right: vertical * aspect, top: vertical, bottom: -vertical })
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height)
+    this.cinematics?.setSize(width, height, this.renderer.getPixelRatio())
+  }
+
+  get cinematicsReady() { return !!this.cinematics }
+
+  loadCinematics() {
+    if (!import.meta.env.DEV) return Promise.resolve()
+    this.loadingCinematics ??= import('./cinematic-vfx/runtime.js').then(async ({ createCinematicRuntime }) => {
+      this.cinematics = await createCinematicRuntime({
+        renderer: this.renderer, scene: this.scene, camera: this.camera, yard: this.maps.yard.room,
+        handsPoint: out => {
+          const hand = this.player.character?.root.getObjectByName('HandR')
+          if (hand) return hand.getWorldPosition(out)
+          return this.player.group.getWorldPosition(out).add(new THREE.Vector3(0, 1.12, 0))
+        },
+      })
+    }).catch(error => {
+      this.loadingCinematics = undefined
+      throw error
+    })
+    return this.loadingCinematics
   }
 
   zoom(delta: number) {
@@ -388,7 +412,7 @@ export class ArenaView {
     })
   }
 
-  render(game: Game, aim: AimIndicator | null, time: number) {
+  render(game: Game, aim: AimIndicator | null, time: number, simulationDelta = 0) {
     this.syncWorld(game)
     const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
     const elapsed = THREE.MathUtils.clamp(time - (this.priorViewTime ?? time), 0, 0.1)
@@ -592,6 +616,12 @@ export class ArenaView {
         spark.scale.set(0.125 * alpha * scale, 0.035 * alpha * scale, 0.04 * alpha * scale)
       })
     })
-    this.renderer.render(this.scene, this.camera)
+    if (this.cinematics) {
+      this.cinematics.update(game, simulationDelta)
+      this.enemies.forEach((view, index) => {
+        view.group.visible = !this.cinematics!.hidesEnemy(game.enemies[index].id)
+      })
+    }
+    if (!this.cinematics?.render()) this.renderer.render(this.scene, this.camera)
   }
 }
