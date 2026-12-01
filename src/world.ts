@@ -1,0 +1,109 @@
+import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
+
+export type DungeonRoom = 'sluice' | 'cistern' | 'guardian'
+export type Zone = 'city' | 'field' | 'yard' | DungeonRoom
+export type LandmarkId = Zone | 'trainer'
+export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian'
+export function inDungeon(zone: Zone): zone is DungeonRoom {
+  return zone === 'sluice' || zone === 'cistern' || zone === 'guardian'
+}
+
+type EnemyDefinition = {
+  id: string; name: string; kind: EnemyKind; position: Point; maxHp: number; xp: number
+}
+
+type Landmark = { id: LandmarkId; label: string; position: Point }
+const returnGate: Landmark = { id: 'city', label: 'Return to City', position: { x: 0, z: 8.15 } }
+const northGate = { x: 0, z: -8.15 }
+
+export const fieldObstacles: Obstacle[] = [
+  { x: -4.3, z: -0.8, width: 2.65, depth: 2.1 },
+  { x: 5.0, z: 1.2, width: 2.7, depth: 2.05 },
+  { x: 0.85, z: -5.0, width: 2.3, depth: 1.6 },
+]
+export const cityObstacles: Obstacle[] = [
+  { x: -3.6, z: -1.1, width: 3.9, depth: 3.0 },
+  { x: 5.7, z: -2.5, width: 3.6, depth: 3.3 },
+  { x: 4.1, z: 4.0, width: 2, depth: 1.6 },
+]
+export const dungeonObstacles: Record<DungeonRoom, Obstacle[]> = {
+  sluice: [
+    { x: -5.1, z: -0.6, width: 3.1, depth: 2.5 },
+    { x: 4.9, z: -0.6, width: 3.1, depth: 2.5 },
+  ],
+  cistern: [
+    { x: -4.65, z: -2.35, width: 3.3, depth: 2.5 },
+    { x: 4.65, z: 1.45, width: 3.3, depth: 2.5 },
+  ],
+  guardian: [
+    { x: -8.6, z: -4.1, width: 2.5, depth: 2.5 },
+    { x: 8.6, z: -4.1, width: 2.5, depth: 2.5 },
+  ],
+}
+
+type Region = {
+  name: string; subtitle: string; spawn: Point; landmarks: Landmark[]
+  navigation: ReturnType<typeof createNavigation>; enemies: EnemyDefinition[]
+}
+export const regions: Record<Zone, Region> = {
+  city: {
+    name: 'Floodgate City', subtitle: 'The road north leads to the Briarfields.',
+    spawn: { x: 0, z: 6.7 }, navigation: createNavigation(cityObstacles), enemies: [],
+    landmarks: [
+      { id: 'trainer', label: 'Class Trainer', position: { x: -7.9, z: 2.0 } },
+      { id: 'field', label: 'Briarfields Gate', position: { x: 0, z: -8.2 } },
+      { id: 'yard', label: 'Training Yard', position: { x: 8.7, z: 5.6 } },
+      { id: 'sluice', label: 'Ruined Floodgate', position: { x: 9.65, z: -6.9 } },
+    ],
+  },
+  field: {
+    name: 'Briarfields', subtitle: 'Clear the three camps to earn your promotion.',
+    spawn: { x: 0, z: 5.95 }, navigation: createNavigation(fieldObstacles), landmarks: [returnGate],
+    enemies: [
+      { id: 'scout-a', name: 'Briar Scout', kind: 'scout', position: { x: -2.5, z: 2.4 }, maxHp: 44, xp: 45 },
+      { id: 'scout-b', name: 'Briar Scout', kind: 'scout', position: { x: -6.8, z: 3.8 }, maxHp: 44, xp: 45 },
+      { id: 'caster-a', name: 'Briar Hexer', kind: 'caster', position: { x: -8.3, z: -2.8 }, maxHp: 53, xp: 55 },
+      { id: 'guard-a', name: 'Briar Bruiser', kind: 'guard', position: { x: 6.9, z: -1.55 }, maxHp: 72, xp: 65 },
+      { id: 'scout-c', name: 'Briar Scout', kind: 'scout', position: { x: 8.3, z: 0.8 }, maxHp: 46, xp: 45 },
+      { id: 'caster-b', name: 'Briar Hexer', kind: 'caster', position: { x: 6.5, z: -6 }, maxHp: 56, xp: 60 },
+      { id: 'guard-b', name: 'Briar Bruiser', kind: 'guard', position: { x: -3.3, z: -6.1 }, maxHp: 77, xp: 70 },
+      { id: 'caster-c', name: 'Briar Hexer', kind: 'caster', position: { x: -0.65, z: -7.8 }, maxHp: 61, xp: 65 },
+    ],
+  },
+  yard: {
+    name: 'Training Yard', subtitle: 'Practice on the Gate Guards and Rune Casters.',
+    spawn: { x: 0, z: 5.95 }, navigation: yardNavigation, landmarks: [returnGate],
+    enemies: [
+      { id: 'guard-a', name: 'Gate Guard', kind: 'guard', position: { x: -0.9, z: -2.3 }, maxHp: 76, xp: 0 },
+      { id: 'caster-a', name: 'Rune Caster', kind: 'caster', position: { x: -7.5, z: -4.4 }, maxHp: 54, xp: 0 },
+      { id: 'guard-b', name: 'Gate Guard', kind: 'guard', position: { x: 1.6, z: -6.1 }, maxHp: 76, xp: 0 },
+      { id: 'caster-b', name: 'Rune Caster', kind: 'caster', position: { x: 7.2, z: -6.2 }, maxHp: 54, xp: 0 },
+    ],
+  },
+  sluice: {
+    name: 'Ruined Floodgate · Sluice', subtitle: 'Clear the sluice to open the lower passage.',
+    spawn: { x: 0, z: 5.95 }, navigation: createNavigation(dungeonObstacles.sluice),
+    landmarks: [returnGate, { id: 'cistern', label: 'Lower Cistern', position: northGate }],
+    enemies: [
+      { id: 'sluice-guard', name: 'Sluice Keeper', kind: 'guard', position: { x: 0.2, z: -1.65 }, maxHp: 79, xp: 0 },
+      { id: 'sluice-scout', name: 'Sluice Lurker', kind: 'scout', position: { x: -1.6, z: -5.4 }, maxHp: 54, xp: 0 },
+    ],
+  },
+  cistern: {
+    name: 'Ruined Floodgate · Cistern', subtitle: 'Watch for runes around the cistern pillars.',
+    spawn: { x: 0, z: 5.95 }, navigation: createNavigation(dungeonObstacles.cistern),
+    landmarks: [returnGate, { id: 'guardian', label: 'Guardian Chamber', position: northGate }],
+    enemies: [
+      { id: 'cistern-caster', name: 'Cistern Hexer', kind: 'caster', position: { x: -1.75, z: -2.78 }, maxHp: 68, xp: 0 },
+      { id: 'cistern-guard', name: 'Cistern Sentinel', kind: 'guard', position: { x: 3.3, z: -5.45 }, maxHp: 86, xp: 0 },
+    ],
+  },
+  guardian: {
+    name: 'Ruined Floodgate · Guardian', subtitle: 'Flank the hammer sweep and leave the marked rune circles.',
+    spawn: { x: 0, z: 6.15 }, navigation: createNavigation(dungeonObstacles.guardian),
+    landmarks: [returnGate],
+    enemies: [
+      { id: 'stone-guardian', name: 'Stone Guardian', kind: 'guardian', position: { x: 0, z: -3.8 }, maxHp: 310, xp: 0 },
+    ],
+  },
+}

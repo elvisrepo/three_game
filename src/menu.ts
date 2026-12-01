@@ -1,0 +1,202 @@
+import type { Game } from './game'
+import { levelFor } from './progression'
+import { openSaves, readRate, readSnapshot, xpRates, type SaveSlot, type Snapshot } from './saves'
+import { regions } from './world'
+
+const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+const describe = (snapshot: Snapshot) =>
+  'Lv. ' + levelFor(snapshot.xp) + ' ' + snapshot.className + ' · ' + regions[snapshot.zone].name
+
+export async function createMenu(game: Game, resetView: () => void) {
+  const saves = element<HTMLDialogElement>('saves')
+  const settings = element<HTMLDialogElement>('settings')
+  const rate = element<HTMLSelectElement>('xp-rate')
+  const saveStatus = element('save-status')
+  const settingsStatus = element('settings-status')
+  const list = element('save-list')
+  const form = element<HTMLFormElement>('save-form')
+  const name = element<HTMLInputElement>('save-name')
+  const upload = element<HTMLInputElement>('import-save')
+  const overwritePanel = element('overwrite-confirmation')
+  const overwriteMessage = element('overwrite-message')
+  const replace = element<HTMLButtonElement>('confirm-overwrite')
+  let selected: { slot: SaveSlot; trigger: HTMLButtonElement; snapshot: Snapshot } | null = null
+  rate.replaceChildren(...xpRates.map(value => new Option(value === 1 ? '×1 · Standard' : '×' + value, String(value))))
+  let storage: Awaited<ReturnType<typeof openSaves>> | null = null
+  let lastKey = ''
+  let savePending = false
+
+  try {
+    storage = await openSaves()
+    const { snapshot, xpRate } = await storage.readStartup()
+    game.xpRate = xpRate
+    if (snapshot) game.restore(snapshot)
+  } catch {
+    storage = null
+  }
+  rate.value = String(game.xpRate)
+
+  const store = storage
+  const unavailable = 'Browser storage is unavailable. Named checkpoints cannot be saved here.'
+  function keepProgress() {
+    if (!store) return
+    const key = [game.zone, game.phase, game.className, game.xp, game.defeats, game.dungeonClears].join('|')
+    if (key === lastKey) return
+    lastKey = key
+    store.keep(game.snapshot()).catch(() => { saveStatus.textContent = 'Your automatic checkpoint could not be saved.' })
+  }
+
+  function closeOverwrite(restoreFocus = false) {
+    if (restoreFocus) selected?.trigger.focus()
+    selected = null
+    overwritePanel.hidden = true
+  }
+
+  async function refreshSlots() {
+    if (!store) return
+    const slots = await store.list()
+    list.replaceChildren()
+    for (const slot of slots) {
+      const item = document.createElement('li')
+      const info = document.createElement('div')
+      info.className = 'slot-info'
+      const title = document.createElement('strong')
+      title.textContent = slot.label
+      const detail = document.createElement('small')
+      detail.textContent = describe(slot.snapshot)
+      info.append(title, detail)
+      const buttons = document.createElement('div')
+      buttons.className = 'slot-actions'
+      const load = document.createElement('button')
+      load.className = 'reset'
+      load.type = 'button'
+      load.textContent = 'Load'
+      load.setAttribute('aria-label', 'Load ' + slot.label)
+      load.addEventListener('click', () => {
+        if (savePending) return
+        const snapshot = readSnapshot(slot.snapshot)
+        if (!snapshot) {
+          saveStatus.textContent = 'This checkpoint could not be read.'
+          return
+        }
+        game.restore(snapshot)
+        resetView()
+        lastKey = ''
+        keepProgress()
+        saves.close()
+      })
+      const overwrite = document.createElement('button')
+      overwrite.className = 'reset'
+      overwrite.type = 'button'
+      overwrite.textContent = 'Overwrite'
+      overwrite.setAttribute('aria-label', 'Overwrite ' + slot.label)
+      overwrite.addEventListener('click', () => {
+        if (savePending) return
+        const snapshot = game.snapshot()
+        selected = { slot, trigger: overwrite, snapshot }
+        overwriteMessage.textContent = 'Replace “' + slot.label + '” (' + describe(slot.snapshot)
+          + ') with your current checkpoint (' + describe(snapshot) + ')?'
+        overwritePanel.hidden = false
+        element('cancel-overwrite').focus()
+      })
+      const download = document.createElement('button')
+      download.className = 'reset'
+      download.type = 'button'
+      download.textContent = 'Export'
+      download.setAttribute('aria-label', 'Export ' + slot.label)
+      download.addEventListener('click', () => {
+        const file = new Blob([JSON.stringify({ label: slot.label, snapshot: slot.snapshot }, null, 2)], { type: 'application/json' })
+        const url = URL.createObjectURL(file)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = 'floodgate-checkpoint.json'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      })
+      buttons.append(load, overwrite, download)
+      item.append(info, buttons)
+      list.append(item)
+    }
+  }
+
+  element('cancel-overwrite').addEventListener('click', () => closeOverwrite(true))
+  replace.addEventListener('click', async () => {
+    if (!store || !selected || savePending) return
+    const { slot, snapshot } = selected
+    savePending = true
+    replace.disabled = true
+    try {
+      const replaced = await store.overwrite(slot, snapshot)
+      closeOverwrite()
+      saveStatus.textContent = replaced ? 'Overwrote ' + slot.label + '.' : 'This slot changed. Review it before replacing it.'
+      await refreshSlots().catch(() => { saveStatus.textContent += ' Reopen Save & Load to refresh the list.' })
+    } catch {
+      saveStatus.textContent = 'Could not overwrite this checkpoint.'
+    } finally {
+      savePending = false
+      replace.disabled = false
+    }
+  })
+  saves.addEventListener('cancel', event => {
+    if (!selected) return
+    event.preventDefault()
+    closeOverwrite(true)
+  })
+  saves.addEventListener('close', () => closeOverwrite())
+
+  element('open-saves').addEventListener('click', () => {
+    name.value = 'Lv. ' + game.level + ' ' + game.className
+    saveStatus.textContent = store ? '' : unavailable
+    form.querySelector('button')!.disabled = !store
+    upload.disabled = !store
+    refreshSlots().catch(() => { saveStatus.textContent = 'Could not read the saved checkpoints.' })
+    saves.showModal()
+  })
+  element('open-settings').addEventListener('click', () => {
+    settingsStatus.textContent = store ? '' : 'Settings will apply until this page is closed.'
+    settings.showModal()
+  })
+  for (const dialog of [saves, settings]) {
+    dialog.querySelector('button[data-close]')!.addEventListener('click', () => dialog.close())
+  }
+  rate.addEventListener('change', () => {
+    game.xpRate = readRate(Number(rate.value))
+    settingsStatus.textContent = 'New XP is earned at ×' + game.xpRate + '.'
+    store?.setRate(game.xpRate).catch(() => { settingsStatus.textContent = 'Could not keep this setting after reload.' })
+  })
+  form.addEventListener('submit', async event => {
+    event.preventDefault()
+    if (!store || savePending) return
+    closeOverwrite()
+    const label = name.value.trim() || 'Lv. ' + game.level + ' ' + game.className
+    savePending = true
+    try {
+      await store.save(label, game.snapshot())
+      await refreshSlots()
+      saveStatus.textContent = 'Saved ' + label + '.'
+    } catch {
+      saveStatus.textContent = 'Could not save this checkpoint.'
+    } finally {
+      savePending = false
+    }
+  })
+  upload.addEventListener('change', async () => {
+    const file = upload.files?.[0]
+    if (!file || !store) return
+    try {
+      if (file.size > 50000) throw new Error('Invalid checkpoint file.')
+      const payload = JSON.parse(await file.text())
+      const snapshot = readSnapshot(payload?.snapshot)
+      if (!snapshot) throw new Error('Invalid checkpoint format.')
+      const label = String(payload?.label ?? '').trim().slice(0, 64) || 'Imported checkpoint'
+      await store.save(label, snapshot)
+      await refreshSlots()
+      saveStatus.textContent = 'Imported ' + label + '.'
+    } catch {
+      saveStatus.textContent = 'Could not import this checkpoint.'
+    } finally {
+      upload.value = ''
+    }
+  })
+  return { get paused() { return saves.open || settings.open }, keepProgress }
+}

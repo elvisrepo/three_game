@@ -16,7 +16,7 @@ const water = new THREE.MeshStandardMaterial({ color: 0x244f56, roughness: 0.34,
 const ripple = new THREE.MeshBasicMaterial({ color: 0x82bdaf, transparent: true, opacity: 0.19 })
 const unitBox = new THREE.BoxGeometry(1, 1, 1)
 
-export function buildCourtyard() {
+export function buildCourtyard(blockers = obstacles) {
   const room = new THREE.Group()
   const pieces = new Map<THREE.Material, Map<boolean, THREE.Matrix4[]>>()
   const pose = new THREE.Object3D()
@@ -136,7 +136,7 @@ export function buildCourtyard() {
     block(trim, 0.92, 0.14, 0.98, x, 0.89, arena.z)
   }
 
-  for (const [index, { x, z, width, depth }] of obstacles.entries()) {
+  for (const [index, { x, z, width, depth }] of blockers.entries()) {
     block(mortar, width, 0.84, depth - 0.042, x, 0.42, z)
     for (let section = 0; section < 3; section++) {
       const faceX = x + (section - 1) * width / 3

@@ -1,8 +1,11 @@
 import * as THREE from 'three'
-import { Game, playerMoves, skills } from './game'
+import { Game, playerMoves } from './game'
 import { loadCharacter, type Character } from './characters'
 import { buildCourtyard } from './courtyard'
-import { distance, type Point } from './navigation'
+import { buildCity, buildDungeon, buildField } from './regions-view'
+import { inDungeon, regions, type EnemyKind, type Zone } from './world'
+import { sweepHalfAngle } from './guardian'
+import { type Point } from './navigation'
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
 const dark = material(0x272e27)
@@ -17,12 +20,12 @@ function box(parent: THREE.Object3D, surface: THREE.Material, width: number, hei
   return mesh
 }
 
-function marker(color: number) {
+function marker(color: number, width = Math.PI * 2) {
   const group = new THREE.Group()
-  const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48, -width / 2, width), new THREE.MeshBasicMaterial({
     color, transparent: true, opacity: 0.17, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
   }))
-  const rim = new THREE.Mesh(new THREE.RingGeometry(0.945, 1, 48), new THREE.MeshBasicMaterial({
+  const rim = new THREE.Mesh(new THREE.RingGeometry(0.945, 1, 48, 1, -width / 2, width), new THREE.MeshBasicMaterial({
     color, transparent: true, opacity: 0.92, depthWrite: false,
   }))
   for (const mesh of [fill, rim]) {
@@ -35,6 +38,7 @@ function marker(color: number) {
 type Marker = ReturnType<typeof marker>
 
 const sparkShape = new THREE.OctahedronGeometry(1)
+const streakShape = new THREE.BoxGeometry(1, 1, 1)
 const chargeSurface = new THREE.MeshBasicMaterial({ color: 0xf7acff })
 
 function runeCharge() {
@@ -51,14 +55,18 @@ function runeCharge() {
 function impactEffect() {
   const circle = marker(0xffffff)
   const group = new THREE.Group()
-  group.add(circle.group)
+  const fan = marker(0xffae78, sweepHalfAngle * 2)
+  group.add(circle.group, fan.group)
   const surface = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })
+  const streakSurface = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })
+  const streak = new THREE.Mesh(streakShape, streakSurface)
+  group.add(streak)
   const sparks = Array.from({ length: 10 }, (_, index) => {
     const spark = new THREE.Mesh(sparkShape, surface)
     group.add(spark)
     return { spark, angle: index * 2.39996 }
   })
-  return { group, circle, surface, sparks }
+  return { group, circle, fan, surface, sparks, streak, streakSurface }
 }
 
 function placeMarker(item: Marker, point: Point, radius: number, y = 0.024) {
@@ -67,7 +75,7 @@ function placeMarker(item: Marker, point: Point, radius: number, y = 0.024) {
   item.group.visible = true
 }
 
-function fighter(kind: 'player' | 'guard' | 'caster') {
+function fighter(kind: 'player' | 'mage' | EnemyKind) {
   const group = new THREE.Group()
   const rig = new THREE.Group()
   group.add(rig)
@@ -98,7 +106,7 @@ function fighter(kind: 'player' | 'guard' | 'caster') {
       console.warn('Could not load Mixamo warrior', error)
       return loadCharacter('novice')
     })
-    : loadCharacter(kind === 'guard' ? 'gate-guard' : 'rune-caster')
+    : loadCharacter(kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster' : kind === 'guardian' ? 'stone-guardian' : 'gate-guard', kind === 'scout')
   load.then(character => {
     group.remove(rig)
     group.add(character.root)
@@ -113,11 +121,20 @@ export class ArenaView {
   private renderer: THREE.WebGLRenderer
   private ray = new THREE.Raycaster()
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
-  private player = fighter('player')
-  private enemies: ReturnType<typeof fighter>[]
+  private novice = fighter('player')
+  private mage = fighter('mage')
+  private player = this.novice
+  private enemyModels = new Map<string, ReturnType<typeof fighter>>()
+  private enemies: ReturnType<typeof fighter>[] = []
+  private priorEnemies: Game['enemies'] | null = null
+  private zone: Zone | null = null
   private strikes: Marker[]
-  private charges: (THREE.Group | null)[]
-  private courtyard = buildCourtyard()
+  private sweep = marker(0xff7548, sweepHalfAngle * 2)
+  private sigils = [marker(0xff7548), marker(0xff7548)]
+  private charges: THREE.Group[]
+  private maps = { city: buildCity(), field: buildField(), yard: buildCourtyard(),
+    sluice: buildDungeon('sluice'), cistern: buildDungeon('cistern'), guardian: buildDungeon('guardian') }
+  private trainer = fighter('guard')
   private selection = marker(0xf4bb7f)
   private feet = marker(0xb8edaa)
   private destination = marker(0xb8edaa)
@@ -145,28 +162,61 @@ export class ArenaView {
     sun.shadow.mapSize.set(1024, 1024)
     sun.shadow.normalBias = 0.035
     this.scene.add(sun, new THREE.HemisphereLight(0xe5f1ff, 0x343f44, 1.75))
-    this.scene.add(this.courtyard.room)
-    const spawnSeal = marker(0xa4dfae)
-    spawnSeal.fill.material.opacity = 0.065
-    spawnSeal.rim.material.opacity = 0.42
-    placeMarker(spawnSeal, { x: 0, z: 6.7 }, 1.3, 0.011)
-    this.scene.add(spawnSeal.group)
-    this.enemies = game.enemies.map(enemy => fighter(enemy.kind))
-    this.strikes = game.enemies.map(enemy => {
-      const warning = marker(0xff7548)
-      if (enemy.kind === 'caster') warning.fill.material.color.setHex(0xeb749d)
-      return warning
-    })
-    this.charges = game.enemies.map(enemy => {
-      if (enemy.kind !== 'caster') return null
-      const charge = runeCharge()
-      this.scene.add(charge)
-      return charge
-    })
-    this.scene.add(this.player.group, ...this.enemies.map(enemy => enemy.group))
+    for (const map of Object.values(this.maps)) this.scene.add(map.room)
+    for (const [zone, region] of Object.entries(regions)) {
+      for (const landmark of region.landmarks) {
+        const site = marker(landmark.id === 'trainer' ? 0xffd289 : 0x9adbc0)
+        site.fill.material.opacity = 0.10
+        site.rim.material.opacity = 0.74
+        placeMarker(site, landmark.position, landmark.id === 'trainer' ? 0.75 : 0.98, 0.018)
+        this.maps[zone as Zone].room.add(site.group)
+      }
+    }
+    this.trainer.group.position.set(-7.9, 0, 1.05)
+    this.trainer.group.rotation.y = 0.30
+    this.maps.city.room.add(this.trainer.group)
+    this.strikes = regions.field.enemies.map(() => marker(0xff7548))
+    this.charges = regions.field.enemies.map(() => runeCharge())
+    this.scene.add(...this.charges, this.sweep.group, ...this.sigils.map(item => item.group))
+    this.scene.add(this.player.group)
     this.scene.add(...[this.selection, this.feet, this.destination, this.aimMarker, ...this.strikes].map(item => item.group))
+    this.syncWorld(game)
     new ResizeObserver(() => this.resize()).observe(host)
     this.resize()
+  }
+
+  private syncWorld(game: Game) {
+    if (this.zone !== game.zone) {
+      this.zone = game.zone
+      for (const [zone, map] of Object.entries(this.maps)) map.room.visible = zone === game.zone
+      this.scene.background = new THREE.Color(game.zone === 'field' ? 0x252f27 : inDungeon(game.zone) ? 0x121a20 : 0x182025)
+      this.resetTracking()
+    }
+    const player = game.className === 'Mage' ? this.mage : this.novice
+    if (this.player !== player) {
+      this.scene.remove(this.player.group)
+      this.player = player
+      this.scene.add(player.group)
+    }
+    if (this.priorEnemies === game.enemies) return
+    this.priorEnemies = game.enemies
+    for (const model of this.enemies) this.scene.remove(model.group)
+    for (const item of this.strikes) item.group.visible = false
+    for (const charge of this.charges) if (charge) charge.visible = false
+    this.enemies = game.enemies.map(enemy => {
+      const key = game.zone + '/' + enemy.id
+      const model = this.enemyModels.get(key) ?? fighter(enemy.kind)
+      this.enemyModels.set(key, model)
+      model.fellAt = null
+      model.group.position.set(enemy.position.x, 0, enemy.position.z)
+      this.scene.add(model.group)
+      return model
+    })
+  }
+
+  project(point: Point, height = 0.1) {
+    const screen = new THREE.Vector3(point.x, height, point.z).project(this.camera)
+    return { left: (screen.x + 1) * 50, top: (1 - screen.y) * 50 }
   }
 
   private resize() {
@@ -205,6 +255,7 @@ export class ArenaView {
   }
 
   render(game: Game, aim: Point | null, time: number) {
+    this.syncWorld(game)
     const focus = this.zoomLevel > 1 ? 0.52 * (this.zoomLevel - 1) / 0.7 : 0
     const blend = this.resetView ? 1 : 0.11
     this.cameraFocus.x += (game.player.position.x * focus - this.cameraFocus.x) * blend
@@ -212,7 +263,9 @@ export class ArenaView {
     this.resetView = false
     this.camera.position.set(5 + this.cameraFocus.x, 25, 20 + this.cameraFocus.z)
     this.camera.lookAt(this.cameraFocus.x, 0, this.cameraFocus.z)
-    this.courtyard.update(time)
+    this.maps[game.zone].update(time)
+    const trainer = this.trainer.character
+    if (game.zone === 'city' && trainer) trainer.pose(trainer.loop('Idle', time), false)
     const actors = [game.player, ...game.enemies]
     const models = [this.player, ...this.enemies]
     models.forEach((model, index) => {
@@ -227,9 +280,17 @@ export class ArenaView {
         const action = index === 0 ? game.playerAction : null
         let pose = character.loop(actor.moving ? 'Run' : 'Idle', time + index * 0.17)
         if (model.fellAt !== null) pose = { clip: 'Die', time: time - model.fellAt }
-        else if (strike) pose = { clip: 'Windup', time: strike.duration - strike.remaining }
+        else if (strike) {
+          const sourceTime = game.enemies[index - 1].kind === 'scout' ? 1.05 : strike.duration
+          const clip = strike.pattern === 'sweep' ? 'SweepWindup' : strike.pattern === 'sigils' ? 'SigilWindup' : 'Windup'
+          pose = { clip, time: sourceTime * (1 - strike.remaining / strike.duration) }
+        }
         else if (action) pose = { clip: playerMoves[action.kind].clip, time: action.elapsed }
-        else if (actor.swing) pose = { clip: character.runeGem ? 'Release' : 'Slam', time: 0.32 - actor.swing }
+        else if (actor.swing) {
+          const pattern = game.enemies[index - 1]?.lastPattern
+          const clip = pattern === 'sweep' ? 'SweepRelease' : pattern === 'sigils' ? 'SigilRelease' : character.runeGem ? 'Release' : 'Slam'
+          pose = { clip, time: 0.32 - actor.swing }
+        }
         else if (actor.flash) pose = { clip: 'Hit', time: Math.max(0, 0.17 - actor.flash) }
         character.pose(pose, actor.flash > 0)
         return
@@ -241,27 +302,49 @@ export class ArenaView {
       model.cloth.color.setHex(model.palette).lerp(white, actor.flash ? 0.75 : 0)
     })
     this.feet.group.visible = game.player.hp > 0
-    if (game.player.hp) placeMarker(this.feet, game.player.position, 0.57)
+    if (game.player.hp) {
+      const tint = game.className === 'Mage' ? 0xa9d8ff : game.className === 'Warrior' ? 0xffd298 : 0xb8edaa
+      this.feet.fill.material.color.setHex(tint)
+      this.feet.rim.material.color.setHex(tint)
+      placeMarker(this.feet, game.player.position, 0.57)
+    }
     this.selection.group.visible = !!game.target
     if (game.target) placeMarker(this.selection, game.target.position, 0.87)
     this.destination.group.visible = !!game.destination
     if (game.destination) placeMarker(this.destination, game.destination, 0.29)
     this.aimMarker.group.visible = !!aim
     if (aim) {
-      const color = distance(aim, game.player.position) <= skills.burst.range ? 0x9addf6 : 0xf87d6c
+      const color = game.canAimAt(aim) ? 0x9addf6 : 0xf87d6c
       this.aimMarker.fill.material.color.setHex(color)
       this.aimMarker.rim.material.color.setHex(color)
-      placeMarker(this.aimMarker, aim, skills.burst.radius, 0.08)
+      placeMarker(this.aimMarker, aim, game.kit.burst.radius, 0.08)
     }
-    game.enemies.forEach(({ strike }, index) => {
+    this.sweep.group.visible = false
+    this.sigils.forEach(item => { item.group.visible = false })
+    game.enemies.forEach(({ strike, kind }, index) => {
       const item = this.strikes[index]
       item.group.visible = !!strike
       const charge = this.charges[index]
       if (charge) charge.visible = false
       if (!strike) return
       const progress = 1 - strike.remaining / strike.duration
-      item.fill.material.opacity = 0.12 + progress * 0.34
-      placeMarker(item, strike.center, strike.radius, 0.048 + index * 0.002)
+      const opacity = 0.13 + progress * 0.35
+      if (strike.pattern === 'sweep') {
+        item.group.visible = false
+        this.sweep.group.rotation.y = strike.facing! - Math.PI / 2
+        this.sweep.fill.material.opacity = opacity
+        placeMarker(this.sweep, strike.center, strike.radius, 0.049)
+      } else {
+        item.fill.material.color.setHex(kind === 'caster' || kind === 'guardian' ? 0xeb749d : 0xff7548)
+        item.fill.material.opacity = opacity
+        placeMarker(item, strike.center, strike.radius, 0.048 + index * 0.002)
+        strike.extra?.forEach((center, index) => {
+          const sigil = this.sigils[index]
+          sigil.fill.material.color.setHex(0xeb749d)
+          sigil.fill.material.opacity = opacity
+          placeMarker(sigil, center, strike.radius, 0.050)
+        })
+      }
       const gem = this.enemies[index].character?.runeGem
       if (charge && gem) {
         charge.visible = true
@@ -285,9 +368,17 @@ export class ArenaView {
       if (!effect) return
       const alpha = effect.life / effect.duration
       const progress = 1 - alpha
-      const color = { attack: 0xffdf9a, cleave: 0xd7f6af, burst: 0xacdefe, enemy: 0xffa273, rune: 0xf3a6ff }[effect.kind]
+      const color = { attack: 0xffdf9a, cleave: 0xd7f6af, burst: 0xacdefe, enemy: 0xffa273, rune: 0xf3a6ff, frost: 0x8adaff, rush: 0xffdc92, arcane: 0xcbadff, sweep: 0xffae78 }[effect.kind]
       const { circle } = item
-      circle.group.visible = effect.kind !== 'attack'
+      const fan = item.fan
+      fan.group.visible = effect.kind === 'sweep'
+      if (fan.group.visible) {
+        fan.fill.material.opacity = alpha * 0.31
+        fan.rim.material.opacity = alpha
+        fan.group.rotation.y = effect.facing! - Math.PI / 2
+        placeMarker(fan, effect.center, effect.radius, 0.064)
+      }
+      circle.group.visible = effect.kind !== 'attack' && effect.kind !== 'sweep'
       if (circle.group.visible) {
         circle.fill.material.color.setHex(color)
         circle.rim.material.color.setHex(color)
@@ -297,12 +388,27 @@ export class ArenaView {
       }
       item.surface.color.setHex(color)
       item.surface.opacity = Math.min(1, alpha * 1.65)
+      const from = effect.from
+      item.streak.visible = !!from && alpha > 0.48
+      if (from && item.streak.visible) {
+        const dx = effect.center.x - from.x
+        const dz = effect.center.z - from.z
+        const rush = effect.kind === 'rush'
+        item.streak.position.set(from.x + dx / 2, rush ? 0.16 : 0.99, from.z + dz / 2)
+        item.streak.rotation.y = Math.atan2(dx, dz)
+        const width = (rush ? 0.6 : 0.12) * alpha
+        item.streak.scale.set(width, rush ? 0.04 : width, Math.hypot(dx, dz))
+        item.streakSurface.color.setHex(color)
+        item.streakSurface.opacity = (alpha - 0.48) * 1.35
+      }
       item.sparks.forEach(({ spark, angle }, sparkIndex) => {
+        const scatter = effect.kind === 'sweep'
+          ? Math.PI / 2 - effect.facing! - sweepHalfAngle + sparkIndex * 2 * sweepHalfAngle / 9 : angle
         const reach = effect.radius * (0.18 + progress * (0.64 + sparkIndex % 3 * 0.14))
         const height = effect.kind === 'rune' ? 0.8 : 0.33
         const rise = Math.sin(Math.PI * progress) * (height + sparkIndex % 4 * 0.13)
         const originY = effect.kind === 'attack' ? 0.95 : 0.14
-        spark.position.set(effect.center.x + Math.cos(angle) * reach, originY + rise, effect.center.z + Math.sin(angle) * reach)
+        spark.position.set(effect.center.x + Math.cos(scatter) * reach, originY + rise, effect.center.z + Math.sin(scatter) * reach)
         spark.rotation.set(angle, -angle, progress * 4 + angle)
         spark.scale.set(0.125 * alpha, 0.035 * alpha, 0.04 * alpha)
       })

@@ -4,11 +4,11 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 type Pose = { clip: string; time: number }
-type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster'
+type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'stone-guardian'
 const loader = new GLTFLoader()
 const modelFiles = new Map<Kind, Promise<GLTF>>()
 
-export function loadCharacter(kind: Kind) {
+export function loadCharacter(kind: Kind, scout = false) {
   let model = modelFiles.get(kind)
   if (!model) {
     model = loader.loadAsync(import.meta.env.BASE_URL + 'models/' + kind + '.glb')
@@ -16,6 +16,7 @@ export function loadCharacter(kind: Kind) {
   }
   return model.then(asset => {
     const root = clone(asset.scene)
+    if (scout) root.scale.setScalar(0.80)
     root.traverse(node => {
       if (node instanceof THREE.SkinnedMesh) node.frustumCulled = false
     })
@@ -27,6 +28,7 @@ export function loadCharacter(kind: Kind) {
       const source = node.material
       if (!surfaces.has(source)) surfaces.set(source, source.clone())
       node.material = surfaces.get(source)!
+      if (scout && source.name === 'rust') node.material.color.setHex(0xb68e52)
     })
     const runeGem = root.getObjectByName('RuneGem') ?? null
     const mixer = new THREE.AnimationMixer(root)

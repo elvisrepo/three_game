@@ -15,12 +15,16 @@ const palette = {
   green: 0x527d63, mint: 0xa7cb96, gold: 0xd7a153, steel: 0xa7b9bd,
   iron: 0x525e68, silver: 0x81919a, shadow: 0x272d35, rust: 0xa53f34, orange: 0xd98959,
   violet: 0x68488a, plum: 0x322443, lilac: 0xb789c9, rune: 0xf9a6ff,
+  blue: 0x3d688d, navy: 0x223a57, ice: 0xa9cfdf,
+  granite: 0x626967, basalt: 0x343c41, jade: 0x75c3af,
 }
 const surfaces = Object.fromEntries(Object.entries(palette).map(([name, color]) => [
   name, new THREE.MeshStandardMaterial({ name, color, flatShading: true, roughness: 0.76 }),
 ]))
 surfaces.rune.emissive.setHex(0xca55d5)
 surfaces.rune.emissiveIntensity = 0.75
+surfaces.jade.emissive.setHex(0x25604f)
+surfaces.jade.emissiveIntensity = 0.9
 
 function mesh(parent, geometry, surface, position) {
   const part = new THREE.Mesh(geometry, surfaces[surface])
@@ -62,10 +66,12 @@ function block(parent, surface, position, width, height, depth, corner = 0.035) 
 }
 
 function buildCharacter(kind) {
-  const guard = kind === 'gate-guard'
-  const caster = kind === 'rune-caster'
+  const guardian = kind === 'stone-guardian'
+  const guard = kind === 'gate-guard' || guardian
+  const mage = kind === 'mage'
+  const caster = kind === 'rune-caster' || mage
   const root = new THREE.Group()
-  root.name = guard ? 'GateGuard' : caster ? 'RuneCaster' : 'Novice'
+  root.name = guardian ? 'StoneGuardian' : guard ? 'GateGuard' : mage ? 'Mage' : caster ? 'RuneCaster' : 'Novice'
   const joints = {}
 
   function joint(name, parent, position) {
@@ -81,28 +87,30 @@ function buildCharacter(kind) {
   const hips = joint('Hips', stance, [0, 0.99, 0])
   const chest = joint('Chest', hips, [0, 0.16, 0])
   const head = joint('Head', chest, [0, 0.64, 0])
-  const cloth = guard ? 'rust' : caster ? 'violet' : 'green'
+  const cloth = guardian ? 'basalt' : guard ? 'rust' : mage ? 'blue' : caster ? 'violet' : 'green'
+  const lining = mage ? 'navy' : 'plum'
+  const accent = mage ? 'ice' : 'lilac'
   tapered(hips, 'leather', [0, 0.09, 0], 0.27, 0.36, 0.38, 0.71)
   tapered(chest, guard ? 'shadow' : cloth, [0, 0.23, 0], 0.53, guard ? 0.54 : 0.44, 0.31, 0.62)
   tapered(chest, 'leather', [0, -0.04, 0], 0.11, 0.37, 0.37, 0.78)
   block(chest, 'gold', [0, -0.04, 0.283], 0.16, 0.13, 0.065)
   if (guard) {
-    plate(chest, 'iron', [0, 0.25, 0.245], [
+    plate(chest, guardian ? 'granite' : 'iron', [0, 0.25, 0.245], [
       [-0.28, -0.23], [0.28, -0.23], [0.41, 0.05], [0.43, 0.23], [0.29, 0.28], [-0.29, 0.28], [-0.43, 0.23], [-0.41, 0.05],
     ], 0.15)
     plate(chest, cloth, [0, 0.23, 0.355], [[-0.11, 0.28], [0.11, 0.28], [0.11, -0.35], [0, -0.46], [-0.11, -0.35]], 0.018)
-    block(chest, 'silver', [0, 0.28, 0.387], 0.12, 0.12, 0.018).rotation.z = Math.PI / 4
-    crystal(head, 'iron', [0, 0.20, 0], [0.39, 0.43, 0.35], 1)
+    block(chest, guardian ? 'jade' : 'silver', [0, 0.28, guardian ? 0.409 : 0.387], guardian ? 0.29 : 0.12, guardian ? 0.29 : 0.12, 0.018).rotation.z = Math.PI / 4
+    crystal(head, guardian ? 'granite' : 'iron', [0, 0.20, 0], [0.39, 0.43, 0.35], 1)
     block(head, 'shadow', [0, 0.19, 0.30], 0.43, 0.12, 0.048)
-    block(head, 'orange', [0, 0.19, 0.334], 0.32, 0.036, 0.025, 0.011)
-    plate(head, 'rust', [0, 0.48, -0.03], [[-0.19, -0.06], [-0.16, 0.12], [0.07, 0.15], [0.21, 0.02], [0.17, -0.11]], 0.16).rotation.y = Math.PI / 2
+    block(head, guardian ? 'jade' : 'orange', [0, 0.19, 0.334], 0.32, 0.036, 0.025, 0.011)
+    if (!guardian) plate(head, 'rust', [0, 0.48, -0.03], [[-0.19, -0.06], [-0.16, 0.12], [0.07, 0.15], [0.21, 0.02], [0.17, -0.11]], 0.16).rotation.y = Math.PI / 2
   } else if (caster) {
-    tapered(hips, 'plum', [0, -0.16, 0], 0.47, 0.29, 0.43, 0.70)
-    plate(hips, 'lilac', [0, 0.02, 0.22], [[-0.10, 0], [0.10, 0], [0.09, -0.49], [0, -0.59], [-0.09, -0.49]], 0.035)
-    crystal(head, 'violet', [0, 0.25, -0.04], [0.38, 0.51, 0.34], 1)
-    plate(head, 'plum', [0, 0.19, 0.25], [[-0.23, 0.15], [0, 0.29], [0.23, 0.15], [0.15, -0.15], [-0.15, -0.15]], 0.07)
-    for (const x of [-0.094, 0.094]) block(head, 'rune', [x, 0.20, 0.31], 0.07, 0.05, 0.018, 0.014)
-    tapered(chest, 'lilac', [0, 0.46, 0], 0.16, 0.32, 0.39, 0.84)
+    tapered(hips, lining, [0, -0.16, 0], 0.47, 0.29, 0.43, 0.70)
+    plate(hips, accent, [0, 0.02, 0.22], [[-0.10, 0], [0.10, 0], [0.09, -0.49], [0, -0.59], [-0.09, -0.49]], 0.035)
+    crystal(head, cloth, [0, 0.25, -0.04], [0.38, 0.51, 0.34], 1)
+    plate(head, lining, [0, 0.19, 0.25], [[-0.23, 0.15], [0, 0.29], [0.23, 0.15], [0.15, -0.15], [-0.15, -0.15]], 0.07)
+    for (const x of [-0.094, 0.094]) block(head, mage ? accent : 'rune', [x, 0.20, 0.31], 0.07, 0.05, 0.018, 0.014)
+    tapered(chest, accent, [0, 0.46, 0], 0.16, 0.32, 0.39, 0.84)
   } else {
     const strap = block(chest, 'linen', [0.035, 0.25, 0.26], 0.11, 0.56, 0.035)
     strap.rotation.z = -0.57
@@ -116,15 +124,16 @@ function buildCharacter(kind) {
   plate(cape, cloth, [0, 0, 0], [
     [-0.36, 0], [0.36, 0], [0.42, -0.66], [0.25, caster ? -1.11 : -0.83], [-0.30, caster ? -1.11 : -0.85], [-0.44, -0.71],
   ], 0.055).rotation.x = 0.16
-  plate(cape, guard ? 'orange' : caster ? 'lilac' : 'mint', [0, -0.12, -0.045], [[-0.07, 0], [0.07, 0], [0.07, -0.49], [0, -0.59], [-0.07, -0.49]], 0.012).rotation.x = 0.16
+  plate(cape, guard ? 'orange' : caster ? accent : 'mint', [0, -0.12, -0.045], [[-0.07, 0], [0.07, 0], [0.07, -0.49], [0, -0.59], [-0.07, -0.49]], 0.012).rotation.x = 0.16
 
   for (const [side, sign] of [['R', 1], ['L', -1]]) {
     const shoulder = joint('Arm' + side, chest, [(guard ? 0.53 : 0.41) * sign, 0.40, 0])
     const elbow = joint('Elbow' + side, shoulder, [0, -0.32, 0])
     const hand = joint('Hand' + side, elbow, [0, -0.31, 0])
     tapered(shoulder, cloth, [0, -0.15, 0], 0.31, guard ? 0.18 : 0.145, 0.12)
-    crystal(shoulder, guard ? 'silver' : caster ? 'lilac' : side === 'L' ? 'steel' : 'green', [sign * 0.055, -0.065, 0],
-      guard ? [0.33, 0.24, 0.31] : [0.22, 0.18, 0.21], 1)
+    crystal(shoulder, guardian ? 'granite' : guard ? 'silver' : caster ? accent : side === 'L' ? 'steel' : 'green', [sign * 0.055, -0.065, 0],
+      guardian ? [0.42, 0.31, 0.36] : guard ? [0.33, 0.24, 0.31] : [0.22, 0.18, 0.21], 1)
+    if (guardian) crystal(shoulder, 'jade', [sign * 0.21, 0.03, 0.29], [0.094, 0.12, 0.07])
     tapered(elbow, guard ? 'iron' : 'leather', [0, -0.16, 0], 0.29, 0.14, 0.12)
     crystal(hand, guard ? 'shadow' : 'skin', [0, -0.05, 0], [0.13, 0.14, 0.12], 1)
 
@@ -141,18 +150,18 @@ function buildCharacter(kind) {
   socket.rotation.z = -0.26
   if (guard) {
     tapered(socket, 'leather', [0, 0.30, 0], 1.07, 0.066, 0.065)
-    block(socket, 'iron', [0, 0.78, 0], 0.36, 0.38, 0.78, 0.07)
-    for (const z of [-0.39, 0.39]) block(socket, 'silver', [0, 0.78, z], 0.35, 0.34, 0.075)
-    block(socket, 'orange', [0, 0.78, 0.04], 0.386, 0.12, 0.15)
+    block(socket, guardian ? 'granite' : 'iron', [0, 0.78, 0], 0.36, 0.38, 0.78, 0.07)
+    for (const z of [-0.39, 0.39]) block(socket, guardian ? 'basalt' : 'silver', [0, 0.78, z], 0.35, 0.34, 0.075)
+    block(socket, guardian ? 'jade' : 'orange', [0, 0.78, 0.04], 0.386, 0.12, 0.15)
   } else if (caster) {
-    tapered(socket, 'plum', [0, 0.22, 0], 1.68, 0.075, 0.046)
+    tapered(socket, lining, [0, 0.22, 0], 1.68, 0.075, 0.046)
     tapered(socket, 'gold', [0, 0.92, 0], 0.18, 0.12, 0.07)
     tapered(socket, 'gold', [0, -0.53, 0], 0.14, 0.067, 0.067)
     for (const x of [-0.16, 0.16]) {
       const prong = crystal(socket, 'gold', [x, 1.09, 0], [0.085, 0.24, 0.10])
       prong.rotation.z = x * -1.6
     }
-    const gem = crystal(socket, 'rune', [0, 1.24, 0], [0.18, 0.28, 0.16])
+    const gem = crystal(socket, mage ? accent : 'rune', [0, 1.24, 0], [0.18, 0.28, 0.16])
     gem.name = 'RuneGem'
   } else {
     tapered(socket, 'leather', [0, 0.03, 0], 0.27, 0.051, 0.051)
@@ -206,7 +215,16 @@ function buildCharacter(kind) {
   ]
   const fall = clips.find(clip => clip.name === 'Die')
   fall.tracks.push(new THREE.VectorKeyframeTrack('Stance.position', [0, 0.23, 0.58], [0, 0, 0, 0, 0, 0, 0, 0.32, 0]))
-  if (guard) {
+  if (guardian) {
+    const sweepReady = { Chest: [-0.1, -0.84, 0.15], ArmR: [-1.45, -0.1, 1.10], ElbowR: [-0.72, 0, 0], ArmL: [-0.86, 0, -0.50] }
+    const sweepHit = { Chest: [0.28, 0.99, -0.13], ArmR: [-1.30, -0.64, -0.50], ElbowR: [-0.12, 0, 0], ArmL: [0.40, 0, -0.45] }
+    clips.push(
+      clip('SweepWindup', 1.22, [[0, neutral], [0.44, sweepReady], [0.83, sweepReady], [1, sweepHit]]),
+      clip('SweepRelease', 0.32, [[0, sweepHit], [0.22, sweepHit], [1, neutral]]),
+      clip('SigilWindup', 1.48, [[0, neutral], [0.42, ready], [0.82, ready], [1, impact]]),
+      clip('SigilRelease', 0.32, [[0, impact], [0.32, impact], [1, neutral]]),
+    )
+  } else if (guard) {
     clips.push(
       clip('Windup', 1.05, [[0, neutral], [0.43, ready], [0.87, ready], [1, impact]]),
       clip('Slam', 0.32, [[0, impact], [0.34, impact], [1, neutral]]),
@@ -221,10 +239,18 @@ function buildCharacter(kind) {
       Chest: [0.29, 0.18, -0.12], ArmR: [-1.08, 0.38, 0.18], ElbowR: [-0.16, 0, 0],
       ArmL: [-1.35, -0.30, 0.02], Cape: [0.83, 0.18, 0.1], WeaponSocket: [2.04, -0.22, -0.20],
     }
-    clips.push(
-      clip('Windup', 1.22, [[0, neutral], [0.45, gather], [0.84, gather], [1, release]]),
-      clip('Release', 0.32, [[0, release], [0.32, release], [1, neutral]]),
-    )
+    if (mage) {
+      clips.push(
+        clip('Attack', 0.44, [[0, neutral], [0.26, gather], [0.455, release], [1, neutral]]),
+        clip('Cleave', 0.55, [[0, neutral], [0.32, gather], [0.455, release], [1, neutral]]),
+        clip('Cast', 0.49, [[0, neutral], [0.32, gather], [0.572, release], [1, neutral]]),
+      )
+    } else {
+      clips.push(
+        clip('Windup', 1.22, [[0, neutral], [0.45, gather], [0.84, gather], [1, release]]),
+        clip('Release', 0.32, [[0, release], [0.32, release], [1, neutral]]),
+      )
+    }
   } else {
     clips.push(
       clip('Attack', 0.44, [[0, neutral], [0.29, swordBack], [0.455, swordThrough], [0.72, swordThrough], [1, neutral]]),
@@ -238,7 +264,7 @@ function buildCharacter(kind) {
 
 const target = new URL('../public/models/', import.meta.url)
 await mkdir(target, { recursive: true })
-for (const [name, scale] of [['novice', 1.07], ['gate-guard', 1.20], ['rune-caster', 1.13]]) {
+for (const [name, scale] of [['novice', 1.07], ['gate-guard', 1.20], ['rune-caster', 1.13], ['mage', 1.04], ['stone-guardian', 1.95]]) {
   const { root, clips } = buildCharacter(name)
   root.scale.setScalar(scale)
   const bytes = await new GLTFExporter().parseAsync(root, { binary: true, animations: clips })
