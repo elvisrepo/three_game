@@ -6,6 +6,7 @@ import { buildCity, buildDungeon, buildField } from './regions-view'
 import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
+import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
 import { sweepHalfAngle } from './guardian'
 import { type Point } from './navigation'
 
@@ -76,7 +77,8 @@ function impactEffect() {
   const circle = marker(0xffffff)
   const group = new THREE.Group()
   const fan = marker(0xffae78, sweepHalfAngle * 2)
-  group.add(circle.group, fan.group)
+  const breath = marker(0xff7c48, breathHalfAngle * 2)
+  group.add(circle.group, fan.group, breath.group)
   const surface = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })
   const streakSurface = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })
   const streak = new THREE.Mesh(streakShape, streakSurface)
@@ -86,7 +88,7 @@ function impactEffect() {
     group.add(spark)
     return { spark, angle: index * 2.39996 }
   })
-  return { group, circle, fan, surface, sparks, streak, streakSurface }
+  return { group, circle, fan, breath, surface, sparks, streak, streakSurface }
 }
 
 function placeMarker(item: Marker, point: Point, radius: number, y = 0.024) {
@@ -126,7 +128,7 @@ function fighter(kind: 'player' | 'mage' | 'archer' | EnemyKind) {
       console.warn('Could not load Mixamo warrior', error)
       return loadCharacter('novice')
     })
-    : loadCharacter(kind === 'archer' ? 'archer' : kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster' : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : 'gate-guard', kind === 'scout')
+    : loadCharacter(kind === 'archer' ? 'archer' : kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster' : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : kind === 'dragon' ? 'ashwing' : 'gate-guard', kind === 'scout')
   load.then(character => {
     group.remove(rig)
     group.add(character.root)
@@ -151,6 +153,7 @@ export class ArenaView {
   private zone: Zone | null = null
   private strikes: Marker[]
   private sweep = marker(0xff7548, sweepHalfAngle * 2)
+  private breath = marker(0xff8148, breathHalfAngle * 2)
   private heatTiles = Array.from({ length: 2 }, () => {
     const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })
     const group = new THREE.Group()
@@ -168,7 +171,8 @@ export class ArenaView {
   private charges: THREE.Group[]
   private maps = { city: buildCity(), field: buildField(), yard: buildCourtyard(),
     sluice: buildDungeon('sluice'), cistern: buildDungeon('cistern'), guardian: buildDungeon('guardian'),
-    intake: buildDungeon('intake'), furnace: buildDungeon('furnace'), heroic: buildDungeon('heroic') }
+    intake: buildDungeon('intake'), furnace: buildDungeon('furnace'), heroic: buildDungeon('heroic'),
+    emberhall: buildDungeon('emberhall'), roost: buildDungeon('roost') }
   private trainer = fighter('guard')
   private selection = marker(0xf4bb7f)
   private feet = marker(0xb8edaa)
@@ -221,7 +225,7 @@ export class ArenaView {
     this.maps.city.room.add(this.trainer.group)
     this.strikes = regions.field.enemies.map(() => marker(0xff7548))
     this.charges = regions.field.enemies.map(() => runeCharge())
-    this.scene.add(...this.charges, this.sweep.group, ...this.sigils.map(item => item.group), ...this.heatTiles.map(tile => tile.group))
+    this.scene.add(...this.charges, this.sweep.group, this.breath.group, ...this.sigils.map(item => item.group), ...this.heatTiles.map(tile => tile.group))
     this.scene.add(this.player.group)
     this.scene.add(this.aimLine)
     this.scene.add(...[this.selection, this.feet, this.destination, this.aimMarker, this.ward, this.snareMark, ...this.strikes].map(item => item.group))
@@ -235,7 +239,7 @@ export class ArenaView {
       this.zone = game.zone
       for (const [zone, map] of Object.entries(this.maps)) map.room.visible = zone === game.zone
       const pumpworks = game.zone === 'intake' || game.zone === 'furnace' || game.zone === 'heroic'
-      this.scene.background = new THREE.Color(game.zone === 'field' ? 0x252f27 : pumpworks ? 0x241a17
+      this.scene.background = new THREE.Color(game.zone === 'field' ? 0x252f27 : game.zone === 'emberhall' || game.zone === 'roost' ? 0x23161a : pumpworks ? 0x241a17
         : inDungeon(game.zone) ? 0x121a20 : 0x182025)
       if (isBossRoom(game.zone)) {
         const chestSite = game.region.landmarks.find(landmark => landmark.id === 'loot')!
@@ -376,14 +380,17 @@ export class ArenaView {
         if (model.fellAt !== null) pose = { clip: 'Die', time: time - model.fellAt }
         else if (strike) {
           const sourceTime = game.enemies[index - 1].kind === 'scout' ? 1.05 : strike.duration
-          const clip = strike.pattern === 'heat' ? 'HeatWindup' : strike.pattern === 'sweep' ? 'SweepWindup' : (strike.pattern === 'sigils' || strike.pattern === 'boiler') ? 'SigilWindup' : 'Windup'
+          const clip = dragonClip(strike.pattern, 'Windup') ?? (strike.pattern === 'heat' ? 'HeatWindup'
+            : strike.pattern === 'sweep' ? 'SweepWindup' : strike.pattern === 'sigils' || strike.pattern === 'boiler' ? 'SigilWindup' : 'Windup')
           pose = { clip, time: sourceTime * (1 - strike.remaining / strike.duration) }
         }
         else if (action) pose = { clip: playerMoves[action.kind].clip, time: action.elapsed }
         else if (actor.swing) {
           const pattern = game.enemies[index - 1]?.lastPattern
-          const clip = pattern === 'heat' ? 'HeatRelease' : pattern === 'sweep' ? 'SweepRelease' : (pattern === 'sigils' || pattern === 'boiler') ? 'SigilRelease' : character.runeGem ? 'Release' : 'Slam'
-          pose = { clip, time: 0.32 - actor.swing }
+          const dragonAttack = dragonClip(pattern, 'Release')
+          const clip = dragonAttack ?? (pattern === 'heat' ? 'HeatRelease'
+            : pattern === 'sweep' ? 'SweepRelease' : pattern === 'sigils' || pattern === 'boiler' ? 'SigilRelease' : character.runeGem ? 'Release' : 'Slam')
+          pose = { clip, time: (dragonAttack ? dragonTiming.recovery : 0.32) - actor.swing }
         }
         else if (actor.flash) pose = { clip: 'Hit', time: Math.max(0, 0.17 - actor.flash) }
         character.pose(pose, actor.flash > 0)
@@ -415,7 +422,7 @@ export class ArenaView {
       placeMarker(this.feet, game.player.position, 0.57)
     }
     this.selection.group.visible = !!game.target
-    if (game.target) placeMarker(this.selection, game.target.position, 0.87)
+    if (game.target) placeMarker(this.selection, game.target.position, game.target.kind === 'dragon' ? 1.54 : 0.87)
     this.destination.group.visible = !!game.destination
     if (game.destination) placeMarker(this.destination, game.destination, 0.29)
     this.aimMarker.group.visible = !!aim
@@ -435,6 +442,7 @@ export class ArenaView {
       placeMarker(this.aimMarker, aim.point, aim.radius, 0.08)
     }
     this.sweep.group.visible = false
+    this.breath.group.visible = false
     this.sigils.forEach(item => { item.group.visible = false })
     const warming = game.enemies.find(enemy => enemy.strike?.pattern === 'heat')?.strike
     this.renderHeat(warming?.lanes ?? game.heatLanes, !!warming, time)
@@ -447,13 +455,14 @@ export class ArenaView {
       const progress = 1 - strike.remaining / strike.duration
       const opacity = 0.13 + progress * 0.35
       if (strike.pattern === 'heat') item.group.visible = false
-      else if (strike.pattern === 'sweep') {
+      else if (strike.pattern === 'sweep' || strike.pattern === 'breath') {
         item.group.visible = false
-        this.sweep.group.rotation.y = strike.facing! - Math.PI / 2
-        this.sweep.fill.material.opacity = opacity
-        placeMarker(this.sweep, strike.center, strike.radius, 0.049)
+        const cone = strike.pattern === 'breath' ? this.breath : this.sweep
+        cone.group.rotation.y = strike.facing! - Math.PI / 2
+        cone.fill.material.opacity = opacity
+        placeMarker(cone, strike.center, strike.radius, 0.049)
       } else {
-        item.fill.material.color.setHex(strike.pattern === 'boiler' ? 0xffa759 : kind === 'caster' || kind === 'guardian' ? 0xeb749d : 0xff7548)
+        item.fill.material.color.setHex(strike.pattern === 'dive' ? 0xfd9e61 : strike.pattern === 'boiler' ? 0xffa759 : kind === 'caster' || kind === 'guardian' ? 0xeb749d : 0xff7548)
         item.fill.material.opacity = opacity
         placeMarker(item, strike.center, strike.radius, 0.048 + index * 0.002)
         strike.extra?.forEach((center, index) => {
@@ -486,17 +495,18 @@ export class ArenaView {
       if (!effect) return
       const alpha = effect.life / effect.duration
       const progress = 1 - alpha
-      const color = { attack: 0xffdf9a, cleave: 0xd7f6af, burst: 0xacdefe, enemy: 0xffa273, rune: 0xf3a6ff, frost: 0x8adaff, rush: 0xffdc92, arcane: 0xcbadff, sweep: 0xffae78, slam: 0xffcf8d, blink: 0x9eeaff, summon: 0xff9c65, fire: 0xff8947, counter: 0xffdd9e }[effect.kind]
+      const color = { attack: 0xffdf9a, cleave: 0xd7f6af, burst: 0xacdefe, enemy: 0xffa273, rune: 0xf3a6ff, frost: 0x8adaff, rush: 0xffdc92, arcane: 0xcbadff, sweep: 0xffae78, slam: 0xffcf8d, blink: 0x9eeaff, summon: 0xff9c65, fire: 0xff8947, counter: 0xffdd9e, breath: 0xffa25f, 'dragon-impact': 0xffc279 }[effect.kind]
       const { circle } = item
-      const fan = item.fan
-      fan.group.visible = effect.kind === 'sweep'
+      item.fan.group.visible = effect.kind === 'sweep'
+      item.breath.group.visible = effect.kind === 'breath'
+      const fan = effect.kind === 'breath' ? item.breath : item.fan
       if (fan.group.visible) {
         fan.fill.material.opacity = alpha * 0.31
         fan.rim.material.opacity = alpha
         fan.group.rotation.y = effect.facing! - Math.PI / 2
         placeMarker(fan, effect.center, effect.radius, 0.064)
       }
-      circle.group.visible = effect.kind !== 'attack' && effect.kind !== 'sweep'
+      circle.group.visible = effect.kind !== 'attack' && effect.kind !== 'sweep' && effect.kind !== 'breath'
       if (circle.group.visible) {
         circle.fill.material.color.setHex(color)
         circle.rim.material.color.setHex(color)
@@ -520,15 +530,16 @@ export class ArenaView {
         item.streakSurface.opacity = (alpha - 0.48) * 1.35
       }
       item.sparks.forEach(({ spark, angle }, sparkIndex) => {
-        const scatter = effect.kind === 'sweep'
-          ? Math.PI / 2 - effect.facing! - sweepHalfAngle + sparkIndex * 2 * sweepHalfAngle / 9 : angle
+        const spread = effect.kind === 'breath' ? breathHalfAngle : effect.kind === 'sweep' ? sweepHalfAngle : 0
+        const scatter = spread ? Math.PI / 2 - effect.facing! - spread + sparkIndex * 2 * spread / 9 : angle
         const reach = effect.radius * (0.18 + progress * (0.64 + sparkIndex % 3 * 0.14))
-        const height = effect.kind === 'rune' ? 0.8 : 0.33
+        const height = effect.kind === 'breath' ? 2.15 : effect.kind === 'rune' || effect.kind === 'dragon-impact' ? 0.88 : 0.33
         const rise = Math.sin(Math.PI * progress) * (height + sparkIndex % 4 * 0.13)
-        const originY = effect.kind === 'attack' ? 0.95 : 0.14
+        const originY = effect.kind === 'attack' || effect.kind === 'breath' ? 0.95 : 0.14
         spark.position.set(effect.center.x + Math.cos(scatter) * reach, originY + rise, effect.center.z + Math.sin(scatter) * reach)
         spark.rotation.set(angle, -angle, progress * 4 + angle)
-        spark.scale.set(0.125 * alpha, 0.035 * alpha, 0.04 * alpha)
+        const scale = effect.kind === 'breath' ? 2.3 : 1
+        spark.scale.set(0.125 * alpha * scale, 0.035 * alpha * scale, 0.04 * alpha * scale)
       })
     })
     this.renderer.render(this.scene, this.camera)

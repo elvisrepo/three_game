@@ -17,6 +17,10 @@ const colors: Record<ItemId, [number, number]> = {
   'blacksteel-harness': [0x424b59, 0xe58165],
   'sluice-longbow': [0x745440, 0x86d9bb],
   'emberwood-bow': [0x543b38, 0xf7a274],
+  'ashwing-scale': [0x714940, 0xff985c],
+  'cinderheart': [0x805142, 0xff9c73],
+  'ashfang': [0x807071, 0xff9766],
+  'talon-longbow': [0x724d42, 0xffab72],
 }
 const cube = new THREE.BoxGeometry(1, 1, 1)
 const diamond = new THREE.OctahedronGeometry(1)
@@ -55,7 +59,7 @@ function modelFor(id: ItemId) {
         part(group, limb, metal, 1, 1, 0.8, 0, 0, -0.027)
         part(group, shaft, gem, 0.024, 1.43, 0.024, -0.27, 0, -0.014)
         part(group, cube, gem, 0.14, 0.19, 0.11, 0.036, 0, 0)
-      } else if (id === 'sluice-reaver') {
+      } else if (id === 'sluice-reaver' || id === 'ashfang') {
         part(group, shaft, metal, 0.082, 0.26, 0.082, 0, 0.02, 0)
         part(group, cube, gem, 0.36, 0.07, 0.11, 0, 0.17, 0)
         const blade = outline([[-0.11, 0.17], [0.11, 0.17], [0.083, 0.78], [0, 0.98], [-0.083, 0.78]])

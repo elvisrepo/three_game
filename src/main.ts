@@ -5,7 +5,7 @@ import { createMenu } from './menu'
 import { createInventory } from './inventory'
 import { mastery, specializations, xpProgress, type Specialization } from './progression'
 import { snare } from './archery'
-import { inDungeon, isBossRoom, type Zone } from './world'
+import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
 import './style.css'
 
 const html = (id: string) => document.getElementById(id)!
@@ -128,7 +128,7 @@ function updateLandmarks() {
 
 function updateHud() {
   const { player, cooldowns, phase } = game
-  const target = game.target ?? game.enemies.find(enemy => (enemy.kind === 'guardian' || enemy.kind === 'warden') && enemy.active && enemy.hp > 0)
+  const target = game.target ?? game.enemies.find(enemy => isBossEnemy(enemy.kind) && enemy.active && enemy.hp > 0)
   const defeated = phase === 'defeated'
   if (phase !== 'fighting' || game.zone === 'city') aiming = null
   world.classList.toggle('aiming', !!aiming)

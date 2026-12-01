@@ -6,7 +6,7 @@ import { attachGear } from './gear-view'
 import type { Equipment } from './items'
 
 type Pose = { clip: string; time: number }
-type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'archer' | 'stone-guardian' | 'furnace-warden'
+type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'archer' | 'stone-guardian' | 'furnace-warden' | 'ashwing'
 const loader = new GLTFLoader()
 const modelFiles = new Map<Kind, Promise<GLTF>>()
 

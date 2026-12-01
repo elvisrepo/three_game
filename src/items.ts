@@ -24,13 +24,19 @@ export const items = {
   'blacksteel-harness': { name: 'Blacksteel Harness', slot: 'armor', stats: { Armor: 8, Strength: 4 } },
   'sluice-longbow': { name: 'Sluice Longbow', slot: 'weapon', bow: true, stats: { Strength: 6, Agility: 6 } },
   'emberwood-bow': { name: 'Emberwood Bow', slot: 'weapon', bow: true, stats: { Strength: 10, Agility: 4 } },
+  'ashwing-scale': { name: 'Ashwing Scaleplate', slot: 'armor', stats: { Armor: 9, Strength: 5 } },
+  'cinderheart': { name: 'Cinderheart', slot: 'trinket', stats: { Intelligence: 8, Armor: 3 } },
+  'ashfang': { name: 'Ashfang', slot: 'weapon', stats: { Strength: 11, Agility: 4 } },
+  'talon-longbow': { name: 'Talon Longbow', slot: 'weapon', bow: true, stats: { Strength: 11, Agility: 5 } },
 } satisfies Record<string, Item>
 
 export type ItemId = keyof typeof items
 export type Inventory = Partial<Record<ItemId, number>>
 export type Equipment = Partial<Record<GearSlot, ItemId>>
 export type Loot = { clear: number; item: ItemId; dungeon: DungeonId }
-export const dungeonNames: Record<DungeonId, string> = { floodgate: 'Ruined Floodgate', pumpworks: 'Ashen Pumpworks', heroic: 'Heroic Furnace' }
+export const dungeonNames: Record<DungeonId, string> = {
+  floodgate: 'Ruined Floodgate', pumpworks: 'Ashen Pumpworks', heroic: 'Heroic Furnace', embervault: 'Embervault',
+}
 export const passiveText = {
   Counter: 'Return 8 damage to an attacker when shielding a hit.',
   'Chill damage': 'Direct hits deal 7 extra damage to slowed enemies.',
@@ -63,12 +69,20 @@ const heroicLoot: typeof guardianLoot = [
   { item: 'permafrost-seal', weight: 33 },
   { item: 'blacksteel-harness', weight: 34 },
 ]
+const dragonLoot: typeof guardianLoot = [
+  { item: 'ashwing-scale', weight: 36 },
+  { item: 'cinderheart', weight: 32 },
+  { item: 'ashfang', weight: 32 },
+]
 
 export function rollDungeonLoot(dungeon: DungeonId, sample = Math.random(), className?: ClassName) {
-  const source = dungeon === 'floodgate' ? guardianLoot : dungeon === 'heroic' ? heroicLoot : pumpworksLoot
-  const table = className === 'Archer' && dungeon !== 'heroic'
-    ? source.map(entry => entry.item === 'sluice-reaver' || entry.item === 'runecarved-focus' || entry.item === 'emberglass-focus'
-      ? { ...entry, item: dungeon === 'floodgate' ? 'sluice-longbow' as const : 'emberwood-bow' as const }
+  const tables = { floodgate: guardianLoot, pumpworks: pumpworksLoot, heroic: heroicLoot, embervault: dragonLoot }
+  const bows: Partial<Record<DungeonId, ItemId>> = { floodgate: 'sluice-longbow', pumpworks: 'emberwood-bow', embervault: 'talon-longbow' }
+  const bow = bows[dungeon]
+  const source = tables[dungeon]
+  const table = className === 'Archer' && bow
+    ? source.map(entry => itemDefinition(entry.item).slot === 'weapon'
+      ? { ...entry, item: bow }
       : entry)
     : source
   let roll = sample * table.reduce((total, entry) => total + entry.weight, 0)

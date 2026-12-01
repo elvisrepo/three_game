@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+import { buildDragon } from './dragon-model.mjs'
 
 // GLTFExporter uses FileReader to assemble the binary buffer in a browser.
 globalThis.FileReader ??= class {
@@ -325,8 +326,8 @@ function buildCharacter(kind) {
 
 const target = new URL('../public/models/', import.meta.url)
 await mkdir(target, { recursive: true })
-for (const [name, scale] of [['novice', 1.07], ['gate-guard', 1.20], ['rune-caster', 1.13], ['mage', 1.04], ['stone-guardian', 1.95], ['furnace-warden', 2.15], ['archer', 1.08]]) {
-  const { root, clips } = buildCharacter(name)
+for (const [name, scale] of [['novice', 1.07], ['gate-guard', 1.20], ['rune-caster', 1.13], ['mage', 1.04], ['stone-guardian', 1.95], ['furnace-warden', 2.15], ['archer', 1.08], ['ashwing', 1]]) {
+  const { root, clips } = name === 'ashwing' ? buildDragon() : buildCharacter(name)
   root.scale.setScalar(scale)
   const bytes = await new GLTFExporter().parseAsync(root, { binary: true, animations: clips })
   await writeFile(new URL(name + '.glb', target), Buffer.from(bytes))

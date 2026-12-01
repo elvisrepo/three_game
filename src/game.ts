@@ -1,8 +1,9 @@
 import { distance, type Point } from './navigation'
 import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, noviceXpCap, promotionLevel,
   specializationLevel, specializations, type ClassName, type Promotion, type Specialization } from './progression'
-import { bossDungeons, inDungeon, isBossRoom, regions, type EnemyDefinition, type LandmarkId, type Zone } from './world'
+import { bossDungeons, inDungeon, isBossEnemy, isBossRoom, regions, type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
+import { dragonStrike, dragonTiming, flightPosition } from './dragon'
 import { canEquipItem, gearStats, itemDefinition, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { arrowSpeed, contactDistance, direction, project, snare, travelDistance, type Arrow, type Trap } from './archery'
@@ -16,7 +17,7 @@ type Enemy = Actor & EnemyDefinition & {
   burn: number; burnTicks: number; burnClock: number
 }
 export type Effect = {
-  center: Point; radius: number; kind: 'attack' | 'cleave' | 'burst' | 'enemy' | 'rune' | 'frost' | 'rush' | 'arcane' | 'sweep' | 'slam' | 'blink' | 'summon' | 'fire' | 'counter'
+  center: Point; radius: number; kind: 'attack' | 'cleave' | 'burst' | 'enemy' | 'rune' | 'frost' | 'rush' | 'arcane' | 'sweep' | 'slam' | 'blink' | 'summon' | 'fire' | 'counter' | 'breath' | 'dragon-impact'
   facing?: number
   from?: Point
   life: number; duration: number
@@ -86,6 +87,7 @@ export class Game {
   dungeonClears = 0
   pumpworksClears = 0
   heroicClears = 0
+  dragonClears = 0
   specialization: Specialization | null = null
   specializationCooldown = 0
   riposteHealth = 0
@@ -141,9 +143,9 @@ export class Game {
 
   snapshot(): Snapshot {
     const zone = this.phase === 'defeated' && !inDungeon(this.zone) ? 'city' : this.zone
-    return { version: 4, zone, className: this.className, xp: this.xp, fieldDefeats: [...this.defeatedField],
+    return { version: 5, zone, className: this.className, xp: this.xp, fieldDefeats: [...this.defeatedField],
       roomCleared: inDungeon(zone) && this.phase === 'cleared', dungeonClears: this.dungeonClears,
-      pumpworksClears: this.pumpworksClears, heroicClears: this.heroicClears, specialization: this.specialization,
+      pumpworksClears: this.pumpworksClears, heroicClears: this.heroicClears, dragonClears: this.dragonClears, specialization: this.specialization,
       inventory: { ...this.inventory }, equipment: { ...this.equipment },
       unclaimedLoot: this.unclaimedLoot.map(reward => ({ ...reward })) }
   }
@@ -155,6 +157,7 @@ export class Game {
     this.dungeonClears = snapshot.dungeonClears
     this.pumpworksClears = snapshot.pumpworksClears
     this.heroicClears = snapshot.heroicClears
+    this.dragonClears = snapshot.dragonClears
     this.specialization = snapshot.specialization
     this.inventory = { ...snapshot.inventory }
     this.equipment = { ...snapshot.equipment }
@@ -249,7 +252,7 @@ export class Game {
       } else if (this.specialization === 'Frostweaver') {
         this.hurtEnemy(enemy, 43 + this.damageBonus(true))
         enemy.slowed = Math.max(enemy.slowed, 4)
-        if (enemy.kind !== 'guardian' && enemy.kind !== 'warden') {
+        if (!isBossEnemy(enemy.kind)) {
           enemy.strike = null
           enemy.stagger = 1.6
         }
@@ -318,7 +321,7 @@ export class Game {
     this.notice = 'Seismic Slam.'
     for (const enemy of this.enemies) {
       if (!this.reachableEnemy(enemy, mastery.Warrior.radius)) continue
-      if (enemy.kind !== 'guardian' && enemy.kind !== 'warden') {
+      if (!isBossEnemy(enemy.kind)) {
         enemy.strike = null
         enemy.stagger = 1.5
       }
@@ -342,11 +345,13 @@ export class Game {
 
   landmarkLock(id: LandmarkId) {
     if (id === 'sluice' && this.className === 'Novice') return 'Choose Warrior, Mage, or Archer before entering the Ruined Floodgate.'
-    if (id === 'intake' && (this.className === 'Novice' || this.dungeonClears <= this.pumpworksClears + this.heroicClears || this.level < masteryLevel)) {
+    if (id === 'intake' && (this.className === 'Novice'
+      || this.dungeonClears <= this.pumpworksClears + this.heroicClears + this.dragonClears || this.level < masteryLevel)) {
       return 'Defeat the Stone Guardian and reach level 12 to enter the Ashen Pumpworks.'
     }
     if (id === 'heroic' && (!this.pumpworksClears || !this.specialization)) return 'Clear the Furnace and choose a level 15 specialization.'
-    if ((id === 'cistern' || id === 'guardian' || id === 'furnace') && this.phase !== 'cleared') return 'Clear this room to open the passage.'
+    if (id === 'emberhall' && (!this.pumpworksClears || this.level < specializationLevel)) return 'Reach level 15 and defeat the Furnace Warden to enter Embervault.'
+    if ((id === 'cistern' || id === 'guardian' || id === 'furnace' || id === 'roost') && this.phase !== 'cleared') return 'Clear this room to open the passage.'
     return null
   }
 
@@ -373,6 +378,7 @@ export class Game {
     this.zone = zone
     const spawn = zone === 'city' && arriving
       ? previous === 'field' ? { x: 0, z: -6.5 } : previous === 'heroic' ? { x: -7.3, z: 6.85 }
+        : previous === 'emberhall' || previous === 'roost' ? { x: 9.15, z: 2.1 }
         : previous === 'intake' || previous === 'furnace' ? { x: -7.4, z: -6.4 }
         : inDungeon(previous) ? { x: 8.4, z: -6.9 } : { x: 7.3, z: 5.6 }
       : this.region.spawn
@@ -401,7 +407,8 @@ export class Game {
     this.trinketCooldown = this.wardRemaining = this.wardHealth = 0
     this.notice = zone === 'city'
       ? this.canPromote ? 'Visit the Class Trainer to choose your class.' : this.className === 'Novice'
-        ? 'Follow the Briarfields Gate to earn XP.' : this.canSpecialize
+        ? 'Follow the Briarfields Gate to earn XP.' : !this.landmarkLock('emberhall')
+          ? 'Embervault is open.' : this.canSpecialize
           ? 'Visit the Class Trainer to choose your specialization.' : !this.landmarkLock('heroic')
             ? 'The Heroic Furnace is open.' : this.landmarkLock('intake')
           ? 'Practice in the Training Yard or enter the Ruined Floodgate.' : 'The Ashen Pumpworks gate is open.'
@@ -483,7 +490,7 @@ export class Game {
   private reachableEnemy(enemy: Enemy, range: number) {
     const { clearLine, clearShot } = this.region.navigation
     const clear = this.className === 'Archer' ? clearShot : clearLine
-    return enemy.hp > 0 && distance(this.player.position, enemy.position) <= range
+    return enemy.hp > 0 && distance(this.player.position, enemy.position) <= range + (enemy.kind === 'dragon' ? 0.75 : 0)
       && clear(this.player.position, enemy.position)
   }
 
@@ -554,7 +561,7 @@ export class Game {
       const length = travelDistance(arrow, requested, clearShot)
       const targets = this.enemies.flatMap(enemy => {
         if (!enemy.hp || arrow.hit.has(enemy.id)) return []
-        const radius = enemy.kind === 'guardian' || enemy.kind === 'warden' ? 1.12 : arrow.radius
+        const radius = enemy.kind === 'dragon' ? 1.4 : isBossEnemy(enemy.kind) ? 1.12 : arrow.radius
         const contact = contactDistance(arrow, enemy.position, length, radius)
         return contact === null || !clearShot(arrow.position, enemy.position) ? [] : [{ enemy, contact }]
       }).sort((a, b) => a.contact - b.contact)
@@ -588,7 +595,7 @@ export class Game {
     for (const enemy of victims) {
       this.hurtEnemy(enemy, snare.damage + this.damageBonus(false))
       enemy.slowed = Math.max(enemy.slowed, snare.slow)
-      if (enemy.hp && enemy.kind !== 'guardian' && enemy.kind !== 'warden') {
+      if (enemy.hp && !isBossEnemy(enemy.kind)) {
         enemy.stagger = 1.35
         enemy.strike = null
       }
@@ -660,6 +667,7 @@ export class Game {
         this.dungeonClears++
         if (dungeon === 'pumpworks') this.pumpworksClears++
         if (dungeon === 'heroic') this.heroicClears++
+        if (dungeon === 'embervault') this.dragonClears++
         this.unclaimedLoot.push({ clear: this.dungeonClears, item: rollDungeonLoot(dungeon, Math.random(), this.className), dungeon })
         this.gearRevision++
         const learned = this.masterySkill
@@ -819,7 +827,8 @@ export class Game {
     const caster = enemy.kind === 'caster'
     const scout = enemy.kind === 'scout'
     const warden = enemy.kind === 'warden'
-    const guardian = enemy.kind === 'guardian' || warden
+    const dragon = enemy.kind === 'dragon'
+    const guardian = isBossEnemy(enemy.kind)
     const { clearLine, findPath, walkablePoint } = this.region.navigation
     if (enemy.burnTicks > 0) {
       enemy.burnClock -= dt
@@ -835,17 +844,18 @@ export class Game {
     enemy.stagger = Math.max(0, enemy.stagger - dt)
     if (enemy.stagger > 0) return
     if (!enemy.active) {
-      if (gap > (guardian ? 8 : caster ? 6.5 : 5.4) || !clearLine(enemy.position, player.position)) return
+      if (gap > (dragon ? 10 : guardian ? 8 : caster ? 6.5 : 5.4) || !clearLine(enemy.position, player.position)) return
       enemy.active = true
       this.notice = enemy.name + ' is approaching.'
     }
     if (enemy.strike) {
       const strike = enemy.strike
       strike.remaining -= dt
+      if (strike.pattern === 'dive') enemy.position = flightPosition(strike)
       if (strike.remaining > 0) return
       enemy.strike = null
-      enemy.swing = 0.32
-      enemy.cooldown = guardian ? 1.65 : caster ? 1.55 : 1.05
+      enemy.swing = dragon ? dragonTiming.recovery : 0.32
+      enemy.cooldown = dragon ? 1.72 : guardian ? 1.65 : caster ? 1.55 : 1.05
       enemy.lastPattern = strike.pattern
       if (strike.pattern === 'heat' && strike.lanes) {
         this.heatLanes = strike.lanes
@@ -854,17 +864,26 @@ export class Game {
         this.notice = 'The marked lanes are burning.'
         return
       }
-      const impact = strike.pattern === 'boiler' ? 'fire' : caster || guardian ? 'rune' : 'enemy'
+      const impact = strike.pattern === 'breath' ? 'breath'
+        : strike.pattern === 'tail' || strike.pattern === 'dive' ? 'dragon-impact'
+          : strike.pattern === 'boiler' ? 'fire' : caster || guardian ? 'rune' : 'enemy'
       this.effect(strike.center, strike.radius, strike.pattern === 'sweep' ? 'sweep' : impact, undefined, strike.facing)
       for (const center of strike.extra ?? []) this.effect(center, strike.radius, impact)
-      if (strikeContains(strike, player.position)) this.injurePlayer(strike.damage, enemy.name, enemy)
+      if (strikeContains(strike, player.position) && (strike.pattern !== 'breath'
+        || this.region.navigation.clearShot(strike.center, player.position))) this.injurePlayer(strike.damage, enemy.name, enemy)
       return
     }
     enemy.cooldown = Math.max(0, enemy.cooldown - dt)
-    if (gap <= (guardian ? 6.7 : caster ? 7.2 : scout ? 1.6 : 2.15) && clearLine(enemy.position, player.position)) {
+    if (gap <= (dragon ? 9.3 : guardian ? 6.7 : caster ? 7.2 : scout ? 1.6 : 2.15) && clearLine(enemy.position, player.position)) {
       face(enemy, player.position)
       if (enemy.cooldown > 0) return
       if (guardian) {
+        if (dragon) {
+          enemy.strike = dragonStrike(enemy.position, enemy.facing, player.position, this.guardianSequence++, walkablePoint)
+          this.notice = enemy.strike.pattern === 'breath' ? 'Fire Breath · Leave the cone.'
+            : enemy.strike.pattern === 'tail' ? 'Tail Sweep · Move away from Ashwing.' : 'Dive Bomb · Leave the landing circle.'
+          return
+        }
         if (warden) {
           const sequence = this.guardianSequence
           if (this.zone === 'heroic' && sequence % 3 === 1) {

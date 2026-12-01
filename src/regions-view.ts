@@ -134,5 +134,29 @@ export function buildDungeon(zone: DungeonRoom) {
       }
     }
   }
+  if (zone === 'emberhall' || zone === 'roost') {
+    const obsidian = solid(0x443336)
+    const ash = solid(0x7b6258)
+    const lava = new THREE.MeshBasicMaterial({ color: 0x963b2a })
+    const ember = new THREE.MeshBasicMaterial({ color: 0xffa459 })
+    for (const side of [-1, 1]) {
+      piece(room.room, cube, lava, side * 14.0, -0.93, -0.45, 0.87, 0.029, 21.2)
+      for (const z of [-7.75, -3.25, 1.8, 6.65]) {
+        piece(room.room, boulder, obsidian, side * 13.15, 0.70, z, 0.62, 1.3, 0.63, z)
+        piece(room.room, boulder, ember, side * 12.82, 1.28, z - 0.2, 0.15, 0.42, 0.16, z)
+        piece(room.room, boulder, lava, side * 13.12, 1.22, z + 0.22, 0.24, 0.52, 0.15, z)
+      }
+    }
+    for (const { x, z, width, depth } of dungeonObstacles[zone]) {
+      piece(room.room, boulder, obsidian, x, 0.98, z, width * 0.43, 0.86, depth * 0.43, z)
+      piece(room.room, boulder, ash, x + width * 0.09, 1.22, z + depth * 0.12, width * 0.29, 0.75, depth * 0.26, x)
+    }
+    if (zone === 'roost') {
+      const seal = new THREE.Mesh(new THREE.RingGeometry(2.74, 2.82, 48), ash)
+      seal.rotation.x = -Math.PI / 2
+      seal.position.set(0, 0.012, -3.45)
+      room.room.add(seal)
+    }
+  }
   return room
 }

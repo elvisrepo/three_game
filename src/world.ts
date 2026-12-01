@@ -1,16 +1,19 @@
 import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
 
-export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic'
-export type BossRoom = 'guardian' | 'furnace' | 'heroic'
-export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake'
+export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic' | 'embervault'
+export type BossRoom = 'guardian' | 'furnace' | 'heroic' | 'roost'
+export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake' | 'emberhall'
 export type Zone = 'city' | 'field' | 'yard' | DungeonRoom
 export type LandmarkId = Zone | 'trainer' | 'loot'
-export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden'
+export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden' | 'dragon'
+export const isBossEnemy = (kind: EnemyKind) => kind === 'guardian' || kind === 'warden' || kind === 'dragon'
 export function inDungeon(zone: Zone): zone is DungeonRoom {
-  return zone === 'sluice' || zone === 'cistern' || zone === 'guardian' || zone === 'intake' || zone === 'furnace' || zone === 'heroic'
+  return isBossRoom(zone) || zone === 'sluice' || zone === 'cistern' || zone === 'intake' || zone === 'emberhall'
 }
-export function isBossRoom(zone: Zone): zone is BossRoom { return zone === 'guardian' || zone === 'furnace' || zone === 'heroic' }
-export const bossDungeons = { guardian: 'floodgate', furnace: 'pumpworks', heroic: 'heroic' } as const
+export function isBossRoom(zone: Zone): zone is BossRoom {
+  return zone === 'guardian' || zone === 'furnace' || zone === 'heroic' || zone === 'roost'
+}
+export const bossDungeons = { guardian: 'floodgate', furnace: 'pumpworks', heroic: 'heroic', roost: 'embervault' } as const
 
 export type EnemyDefinition = {
   id: string; name: string; kind: EnemyKind; position: Point; maxHp: number; xp: number
@@ -53,6 +56,14 @@ export const dungeonObstacles: Record<DungeonRoom, Obstacle[]> = {
   ],
   furnace: furnaceObstacles,
   heroic: furnaceObstacles,
+  emberhall: [
+    { x: -4.8, z: -1.0, width: 3.5, depth: 2.6 },
+    { x: 5.8, z: 1.45, width: 2.7, depth: 2.3 },
+  ],
+  roost: [
+    { x: -10.2, z: -4.9, width: 2.0, depth: 2.4 },
+    { x: 10.2, z: -4.9, width: 2.0, depth: 2.4 },
+  ],
 }
 
 type Region = {
@@ -70,6 +81,7 @@ export const regions: Record<Zone, Region> = {
       { id: 'sluice', label: 'Ruined Floodgate', position: { x: 9.65, z: -6.9 } },
       { id: 'intake', label: 'Ashen Pumpworks', position: { x: -8.7, z: -6.4 } },
       { id: 'heroic', label: 'Heroic Furnace', position: { x: -8.6, z: 6.85 } },
+      { id: 'emberhall', label: 'Embervault', position: { x: 9.15, z: 0.9 } },
     ],
   },
   field: {
@@ -146,6 +158,24 @@ export const regions: Record<Zone, Region> = {
     landmarks: [returnGate, { id: 'loot', label: 'Collect Heroic Loot', position: { x: 0, z: -2.65 } }],
     enemies: [
       { id: 'heroic-warden', name: 'Furnace Warden · Heroic', kind: 'warden', position: { x: 0, z: -3.8 }, maxHp: 545, xp: 0 },
+    ],
+  },
+  emberhall: {
+    name: 'Embervault · Antechamber', subtitle: 'Defeat the Emberbound guards to open the dragon’s roost.',
+    spawn: { x: 0, z: 6.15 }, navigation: createNavigation(dungeonObstacles.emberhall),
+    landmarks: [returnGate, { id: 'roost', label: 'Cinder Roost', position: northGate }],
+    enemies: [
+      { id: 'emberhall-scout', name: 'Emberbound Scout', kind: 'scout', position: { x: 0.9, z: 1.5 }, maxHp: 64, xp: 0 },
+      { id: 'emberhall-guard', name: 'Emberbound Sentinel', kind: 'guard', position: { x: 0, z: -4.05 }, maxHp: 108, xp: 0 },
+      { id: 'emberhall-caster', name: 'Emberbound Channeler', kind: 'caster', position: { x: 4.4, z: -6.4 }, maxHp: 78, xp: 0 },
+    ],
+  },
+  roost: {
+    name: 'Embervault · Cinder Roost', subtitle: 'Circle away from fire and move out of the marked landing zone.',
+    spawn: { x: 0, z: 6.6 }, navigation: createNavigation(dungeonObstacles.roost),
+    landmarks: [returnGate, { id: 'loot', label: 'Collect Dragon Loot', position: { x: 0, z: -2.65 } }],
+    enemies: [
+      { id: 'ashwing', name: 'Ashwing', kind: 'dragon', position: { x: 0, z: -3.45 }, maxHp: 560, xp: 0 },
     ],
   },
 }

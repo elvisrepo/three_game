@@ -4,7 +4,8 @@ import type { HeatLane } from './pumpworks'
 export const sweepHalfAngle = 1.05
 export type Strike = {
   center: Point; radius: number; remaining: number; duration: number; damage: number
-  pattern?: 'sweep' | 'sigils' | 'heat' | 'boiler'; facing?: number; extra?: Point[]; lanes?: HeatLane[]
+  pattern?: 'sweep' | 'sigils' | 'heat' | 'boiler' | 'breath' | 'tail' | 'dive'
+  facing?: number; arc?: number; origin?: Point; extra?: Point[]; lanes?: HeatLane[]
 }
 
 export function guardianStrike(position: Point, facing: number, player: Point, sequence: number,
@@ -21,13 +22,13 @@ export function guardianStrike(position: Point, facing: number, player: Point, s
 }
 
 export function strikeContains(strike: Strike, point: Point) {
-  if (strike.pattern === 'sweep') {
+  if (strike.pattern === 'sweep' || strike.pattern === 'breath') {
     const gap = distance(strike.center, point)
     if (gap < 0.0001) return true
     const facing = strike.facing!
     const projection = ((point.x - strike.center.x) * Math.sin(facing)
       + (point.z - strike.center.z) * Math.cos(facing)) / gap
-    return gap <= strike.radius && projection >= Math.cos(sweepHalfAngle)
+    return gap <= strike.radius && projection >= Math.cos(strike.arc ?? sweepHalfAngle)
   }
   return distance(strike.center, point) <= strike.radius
     || !!strike.extra?.some(center => distance(center, point) <= strike.radius)

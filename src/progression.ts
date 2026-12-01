@@ -6,7 +6,7 @@ export const specializationLevel = 15
 const thresholds = [0, 30, 72, 118, 170, 228, 289, 354, 424, 500, 630, 780, 975, 1200, 1475]
 export const noviceXpCap = thresholds[promotionLevel - 1]
 export const maxXp = thresholds[thresholds.length - 1]
-export const dungeonXp = { floodgate: 280, pumpworks: 430, heroic: 0 } as const
+export const dungeonXp = { floodgate: 280, pumpworks: 430, heroic: 0, embervault: 0 } as const
 export const mastery = {
   Warrior: { name: 'Seismic Slam', description: 'Damage nearby enemies and stagger regular foes for 1.5 seconds.', radius: 3.5, damage: 58, cooldown: 8 },
   Mage: { name: 'Blink', description: 'Teleport to a walkable location. Use it to cross hazards and obstacles.', radius: 0.65, range: 6.2, cooldown: 7 },
