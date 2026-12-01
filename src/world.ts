@@ -1,10 +1,12 @@
 import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
+import { masteryLevel, promotionLevel, specializationLevel } from './progression'
 
 export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic' | 'embervault'
 export type BossRoom = 'guardian' | 'furnace' | 'heroic' | 'roost'
 export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake' | 'emberhall'
 export type Zone = 'city' | 'field' | 'yard' | DungeonRoom
-export type LandmarkId = Zone | 'trainer' | 'loot'
+export type DungeonEntry = 'sluice' | 'intake' | 'heroic' | 'emberhall'
+export type LandmarkId = Zone | 'trainer' | 'loot' | 'portal'
 export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden' | 'dragon'
 export const isBossEnemy = (kind: EnemyKind) => kind === 'guardian' || kind === 'warden' || kind === 'dragon'
 export function inDungeon(zone: Zone): zone is DungeonRoom {
@@ -22,6 +24,13 @@ export type EnemyDefinition = {
 type Landmark = { id: LandmarkId; label: string; position: Point }
 const returnGate: Landmark = { id: 'city', label: 'Return to City', position: { x: 0, z: 8.15 } }
 const northGate = { x: 0, z: -8.15 }
+export const cityPortal: Point = { x: 0.8, z: 1.15 }
+export const dungeonDestinations: { zone: DungeonEntry; name: string; minLevel: number }[] = [
+  { zone: 'sluice', name: 'Ruined Floodgate', minLevel: promotionLevel },
+  { zone: 'intake', name: 'Ashen Pumpworks', minLevel: masteryLevel },
+  { zone: 'emberhall', name: 'Embervault', minLevel: specializationLevel },
+  { zone: 'heroic', name: 'Heroic Furnace', minLevel: specializationLevel },
+]
 
 export const fieldObstacles: Obstacle[] = [
   { x: -4.3, z: -0.8, width: 2.65, depth: 2.1 },
@@ -78,10 +87,7 @@ export const regions: Record<Zone, Region> = {
       { id: 'trainer', label: 'Class Trainer', position: { x: -7.9, z: 2.0 } },
       { id: 'field', label: 'Briarfields Gate', position: { x: 0, z: -8.2 } },
       { id: 'yard', label: 'Training Yard', position: { x: 8.7, z: 5.6 } },
-      { id: 'sluice', label: 'Ruined Floodgate', position: { x: 9.65, z: -6.9 } },
-      { id: 'intake', label: 'Ashen Pumpworks', position: { x: -8.7, z: -6.4 } },
-      { id: 'heroic', label: 'Heroic Furnace', position: { x: -8.6, z: 6.85 } },
-      { id: 'emberhall', label: 'Embervault', position: { x: 9.15, z: 0.9 } },
+      { id: 'portal', label: 'Portal', position: cityPortal },
     ],
   },
   field: {

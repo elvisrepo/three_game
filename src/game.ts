@@ -1,7 +1,8 @@
 import { distance, type Point } from './navigation'
 import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, noviceXpCap, promotionLevel,
   specializationLevel, specializations, type ClassName, type Promotion, type Specialization } from './progression'
-import { bossDungeons, inDungeon, isBossEnemy, isBossRoom, regions, type EnemyDefinition, type LandmarkId, type Zone } from './world'
+import { bossDungeons, cityPortal, dungeonDestinations, inDungeon, isBossEnemy, isBossRoom, regions,
+  type DungeonEntry, type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
 import { dragonStrike, dragonTiming, flightPosition } from './dragon'
 import { canEquipItem, gearStats, itemDefinition, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
@@ -82,8 +83,9 @@ export class Game {
   playerAction: PlayerAction | null = null
   notice = 'Follow the Briarfields Gate to start earning XP.'
   phase: 'fighting' | 'defeated' | 'cleared' = 'fighting'
-  pendingLandmark: LandmarkId | null = null
+  pendingLandmark: Exclude<LandmarkId, 'portal'> | null = null
   trainerOpen = false
+  portalOpen = false
   dungeonClears = 0
   pumpworksClears = 0
   heroicClears = 0
@@ -331,9 +333,13 @@ export class Game {
   }
 
   approach(id: LandmarkId) {
-    if (!this.player.hp || this.trainerOpen) return
+    if (!this.player.hp || this.trainerOpen || this.portalOpen) return
     const landmark = this.landmarks.find(item => item.id === id)
     if (!landmark) return
+    if (id === 'portal') {
+      this.openPortal()
+      return
+    }
     const locked = this.landmarkLock(id)
     if (locked) {
       this.notice = locked
@@ -344,15 +350,40 @@ export class Game {
   }
 
   landmarkLock(id: LandmarkId) {
-    if (id === 'sluice' && this.className === 'Novice') return 'Choose Warrior, Mage, or Archer before entering the Ruined Floodgate.'
-    if (id === 'intake' && (this.className === 'Novice'
-      || this.dungeonClears <= this.pumpworksClears + this.heroicClears + this.dragonClears || this.level < masteryLevel)) {
-      return 'Defeat the Stone Guardian and reach level 12 to enter the Ashen Pumpworks.'
-    }
-    if (id === 'heroic' && (!this.pumpworksClears || !this.specialization)) return 'Clear the Furnace and choose a level 15 specialization.'
-    if (id === 'emberhall' && (!this.pumpworksClears || this.level < specializationLevel)) return 'Reach level 15 and defeat the Furnace Warden to enter Embervault.'
     if ((id === 'cistern' || id === 'guardian' || id === 'furnace' || id === 'roost') && this.phase !== 'cleared') return 'Clear this room to open the passage.'
     return null
+  }
+
+  dungeonLock(zone: DungeonEntry) {
+    const destination = dungeonDestinations.find(entry => entry.zone === zone)
+    if (!destination) return 'This destination is unavailable.'
+    if (this.level < destination.minLevel) return 'Reach level ' + destination.minLevel + '.'
+    if (this.className === 'Novice') return 'Choose a class at the trainer.'
+    if (zone === 'intake' && this.dungeonClears <= this.pumpworksClears + this.heroicClears + this.dragonClears) {
+      return 'Defeat the Stone Guardian.'
+    }
+    if (zone === 'heroic' || zone === 'emberhall') {
+      if (!this.pumpworksClears) return 'Defeat the normal Furnace Warden.'
+      if (zone === 'heroic' && !this.specialization) return 'Choose a level 15 specialization.'
+    }
+    return null
+  }
+
+  openPortal() {
+    if (this.zone !== 'city' || !this.player.hp || this.trainerOpen || this.portalOpen) return
+    this.path = []
+    this.destination = null
+    this.pendingLandmark = null
+    this.portalOpen = true
+  }
+
+  closePortal() { this.portalOpen = false }
+
+  travelThroughPortal(zone: DungeonEntry) {
+    if (!this.portalOpen || this.zone !== 'city' || !this.player.hp || this.dungeonLock(zone)) return false
+    this.enter(zone)
+    this.effect(this.player.position, 1.45, 'blink')
+    return true
   }
 
   promote(className: Promotion) {
@@ -362,7 +393,7 @@ export class Game {
     this.player.maxHp = this.kit.maxHp
     this.player.hp = this.kit.maxHp
     this.closeTrainer()
-    this.notice = 'Promoted to ' + className + '. The Ruined Floodgate is open.'
+    this.notice = 'Promoted to ' + className + '. Use the Portal to enter Ruined Floodgate.'
   }
 
   closeTrainer() { this.trainerOpen = false }
@@ -377,10 +408,8 @@ export class Game {
     const arriving = this.phase !== 'defeated' && previous !== zone
     this.zone = zone
     const spawn = zone === 'city' && arriving
-      ? previous === 'field' ? { x: 0, z: -6.5 } : previous === 'heroic' ? { x: -7.3, z: 6.85 }
-        : previous === 'emberhall' || previous === 'roost' ? { x: 9.15, z: 2.1 }
-        : previous === 'intake' || previous === 'furnace' ? { x: -7.4, z: -6.4 }
-        : inDungeon(previous) ? { x: 8.4, z: -6.9 } : { x: 7.3, z: 5.6 }
+      ? previous === 'field' ? { x: 0, z: -6.5 }
+        : inDungeon(previous) ? { x: cityPortal.x + 2.15, z: cityPortal.z } : { x: 7.3, z: 5.6 }
       : this.region.spawn
     Object.assign(this.player, { position: { ...spawn }, hp: this.player.maxHp, facing: Math.PI, flash: 0, swing: 0, moving: false })
     this.enemies = this.region.enemies
@@ -395,6 +424,7 @@ export class Game {
     this.counterReady = false
     this.pendingLandmark = null
     this.trainerOpen = false
+    this.portalOpen = false
     this.target = null
     this.destination = null
     this.path = []
@@ -407,11 +437,8 @@ export class Game {
     this.trinketCooldown = this.wardRemaining = this.wardHealth = 0
     this.notice = zone === 'city'
       ? this.canPromote ? 'Visit the Class Trainer to choose your class.' : this.className === 'Novice'
-        ? 'Follow the Briarfields Gate to earn XP.' : !this.landmarkLock('emberhall')
-          ? 'Embervault is open.' : this.canSpecialize
-          ? 'Visit the Class Trainer to choose your specialization.' : !this.landmarkLock('heroic')
-            ? 'The Heroic Furnace is open.' : this.landmarkLock('intake')
-          ? 'Practice in the Training Yard or enter the Ruined Floodgate.' : 'The Ashen Pumpworks gate is open.'
+        ? 'Follow the Briarfields Gate to earn XP.' : this.canSpecialize
+          ? 'Visit the Class Trainer to choose your specialization.' : 'Click the Portal to choose a dungeon.'
       : zone === 'field' ? this.phase === 'cleared' ? 'The Briarfields are clear.' : 'Clear the camps to reach level 10.'
         : roomCleared ? (isBossRoom(zone) ? this.lootAtChest
           ? 'Dungeon cleared. Collect the chest.' : 'Dungeon cleared. Return to Floodgate City.'
@@ -420,7 +447,7 @@ export class Game {
   }
 
   move(point: Point) {
-    if (!this.player.hp || this.trainerOpen) return
+    if (!this.player.hp || this.trainerOpen || this.portalOpen) return
     this.cancelBasicWindup()
     this.pendingLandmark = null
     this.target = null
@@ -797,21 +824,22 @@ export class Game {
     this.updateTrap(dt)
     this.updateHeat(dt)
     if (!player.hp) return
-    const landmark = this.pendingLandmark ? this.landmarks.find(item => item.id === this.pendingLandmark) : undefined
-    if (landmark && distance(player.position, landmark.position) <= 0.6) {
-      if (landmark.id === 'trainer') {
+    const pending = this.pendingLandmark
+    const landmark = pending ? this.landmarks.find(item => item.id === pending) : undefined
+    if (pending && landmark && distance(player.position, landmark.position) <= 0.6) {
+      if (pending === 'trainer') {
         this.pendingLandmark = null
         this.path = []
         this.trainerOpen = true
         this.destination = null
         face(player, landmark.position)
-      } else if (landmark.id === 'loot') {
+      } else if (pending === 'loot') {
         const reward = this.lootAtChest
         if (reward) this.claimLoot(reward.clear)
         this.pendingLandmark = null
         this.path = []
         this.destination = null
-      } else this.enter(landmark.id)
+      } else this.enter(pending)
       return
     }
     if (this.path.length === 0) this.destination = null

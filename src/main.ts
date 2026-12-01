@@ -3,6 +3,7 @@ import { arena, type Point } from './navigation'
 import { ArenaView } from './scene'
 import { createMenu } from './menu'
 import { createInventory } from './inventory'
+import { createPortalMenu } from './portal-menu'
 import { mastery, specializations, xpProgress, type Specialization } from './progression'
 import { snare } from './archery'
 import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
@@ -104,6 +105,7 @@ function updateLandmarks() {
       node.className = 'landmark'
       node.dataset.id = site.id
       node.textContent = site.label
+      if (site.id === 'portal' || site.id === 'trainer') node.setAttribute('aria-haspopup', 'dialog')
       node.addEventListener('click', () => {
         aiming = null
         game.approach(site.id)
@@ -114,7 +116,8 @@ function updateLandmarks() {
   }
   sites.forEach((site, index) => {
     const node = landmarkButtons[index]
-    const { left, top } = view.project(site.position, site.id === 'trainer' ? 1.6 : site.id === 'loot' ? 0.86 : 0.55)
+    const labelHeight = site.id === 'portal' ? 3.42 : site.id === 'trainer' ? 1.6 : site.id === 'loot' ? 0.86 : 0.55
+    const { left, top } = view.project(site.position, labelHeight)
     node.style.left = Math.max(9, Math.min(91, left)) + '%'
     node.style.top = Math.max(7, Math.min(86, top)) + '%'
     node.setAttribute('aria-current', String(game.pendingLandmark === site.id))
@@ -223,12 +226,30 @@ async function start() {
   })
   const inventory = createInventory(game, menu.keepProgress)
   view = new ArenaView(world, game)
+  const portal = createPortalMenu(game, () => {
+    view.resetTracking()
+    world.classList.remove('portal-hover')
+    menu.keepProgress()
+  })
   const canvas = view.canvas
   canvas.addEventListener('contextmenu', event => event.preventDefault())
-  canvas.addEventListener('pointermove', event => { pointer = event })
-  canvas.addEventListener('pointerleave', () => { pointer = null })
+  canvas.addEventListener('pointermove', event => {
+    pointer = event
+    world.classList.toggle('portal-hover', game.zone === 'city' && view.hitsPortal(event))
+  })
+  canvas.addEventListener('pointerleave', () => {
+    pointer = null
+    world.classList.remove('portal-hover')
+  })
   canvas.addEventListener('pointerdown', event => {
     if (game.phase === 'defeated') return
+    if ((event.button === 0 || event.button === 2) && game.zone === 'city' && view.hitsPortal(event)) {
+      event.preventDefault()
+      aiming = null
+      game.openPortal()
+      portal.update()
+      return
+    }
     const { point, enemyIndex } = view.pick(event, game, event.button === 2)
     if (event.button === 2) {
       event.preventDefault()
@@ -276,7 +297,7 @@ async function start() {
   button('choose-archer').addEventListener('click', () => game.promote('Archer'))
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
-    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open || menu.paused || inventory.paused) return
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open || game.portalOpen || menu.paused || inventory.paused) return
     switch (event.key.toLowerCase()) {
       case 'q': game.castCleave(); break
       case 'e': toggleAim(); break
@@ -292,13 +313,14 @@ async function start() {
   let last = performance.now()
   let accumulator = 0
   function frame(now: number) {
-    accumulator = menu.paused || inventory.paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
+    accumulator = menu.paused || inventory.paused || game.portalOpen ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
     last = now
     while (accumulator >= tick) {
       game.step(tick)
       accumulator -= tick
     }
     updateHud()
+    portal.update()
     menu.keepProgress()
     inventory.updateBadge()
     const point = aiming && pointer ? view.pick(pointer, game, false).point : null

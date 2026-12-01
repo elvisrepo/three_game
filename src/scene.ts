@@ -3,6 +3,7 @@ import { Game, playerMoves } from './game'
 import { loadCharacter, type Character } from './characters'
 import { buildCourtyard } from './courtyard'
 import { buildCity, buildDungeon, buildField } from './regions-view'
+import { buildPortal } from './portal-view'
 import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
@@ -174,6 +175,7 @@ export class ArenaView {
     intake: buildDungeon('intake'), furnace: buildDungeon('furnace'), heroic: buildDungeon('heroic'),
     emberhall: buildDungeon('emberhall'), roost: buildDungeon('roost') }
   private trainer = fighter('guard')
+  private portal = buildPortal()
   private selection = marker(0xf4bb7f)
   private feet = marker(0xb8edaa)
   private destination = marker(0xb8edaa)
@@ -212,7 +214,7 @@ export class ArenaView {
     for (const map of Object.values(this.maps)) this.scene.add(map.room)
     for (const [zone, region] of Object.entries(regions)) {
       for (const landmark of region.landmarks) {
-        if (landmark.id === 'loot') continue
+        if (landmark.id === 'loot' || landmark.id === 'portal') continue
         const site = marker(landmark.id === 'trainer' ? 0xffd289 : 0x9adbc0)
         site.fill.material.opacity = 0.10
         site.rim.material.opacity = 0.74
@@ -222,7 +224,7 @@ export class ArenaView {
     }
     this.trainer.group.position.set(-7.9, 0, 1.05)
     this.trainer.group.rotation.y = 0.30
-    this.maps.city.room.add(this.trainer.group)
+    this.maps.city.room.add(this.trainer.group, this.portal.group)
     this.strikes = regions.field.enemies.map(() => marker(0xff7548))
     this.charges = regions.field.enemies.map(() => runeCharge())
     this.scene.add(...this.charges, this.sweep.group, this.breath.group, ...this.sigils.map(item => item.group), ...this.heatTiles.map(tile => tile.group))
@@ -298,11 +300,21 @@ export class ArenaView {
     this.resetView = true
   }
 
-  pick(event: MouseEvent, game: Game, targetEnemies = true) {
+  private aimRay(event: MouseEvent) {
     const rect = this.canvas.getBoundingClientRect()
     this.ray.setFromCamera(new THREE.Vector2(
       (event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2,
     ), this.camera)
+  }
+
+  hitsPortal(event: MouseEvent) {
+    if (this.zone !== 'city') return false
+    this.aimRay(event)
+    return this.ray.intersectObject(this.portal.hit, true).length > 0
+  }
+
+  pick(event: MouseEvent, game: Game, targetEnemies = true) {
+    this.aimRay(event)
     const hit = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3())
     const actors = this.enemies.map(enemy => enemy.group)
     const living = actors.filter((_, index) => game.enemies[index].hp > 0)
@@ -361,6 +373,7 @@ export class ArenaView {
     this.camera.position.set(5 + this.cameraFocus.x, 25, 20 + this.cameraFocus.z)
     this.camera.lookAt(this.cameraFocus.x, 0, this.cameraFocus.z)
     this.maps[game.zone].update(time)
+    if (game.zone === 'city') this.portal.update(time)
     this.renderArchery(game, time)
     const trainer = this.trainer.character
     if (game.zone === 'city' && trainer) trainer.pose(trainer.loop('Idle', time), false)
