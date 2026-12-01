@@ -2,7 +2,9 @@ import { arena, distance, type Point } from './navigation'
 
 export const snare = { radius: 2.2, range: 6.5, duration: 8, damage: 36, slow: 4.5 } as const
 export type Trap = { center: Point; remaining: number }
-export type Arrow = {
+export type Projectile = {
+  kind: 'arrow' | 'arcane'
+  speed: number
   position: Point
   direction: Point
   remaining: number
@@ -12,7 +14,6 @@ export type Arrow = {
   slow: number
   hit: Set<string>
 }
-export const arrowSpeed = 24
 
 export function direction(from: Point, to: Point) {
   const gap = distance(from, to)
@@ -23,7 +24,7 @@ export function project(point: Point, vector: Point, length: number): Point {
   return { x: point.x + vector.x * length, z: point.z + vector.z * length }
 }
 
-export function contactDistance(arrow: Arrow, point: Point, length: number, radius: number) {
+export function contactDistance(arrow: Projectile, point: Point, length: number, radius: number) {
   const dx = point.x - arrow.position.x
   const dz = point.z - arrow.position.z
   const along = dx * arrow.direction.x + dz * arrow.direction.z
@@ -34,7 +35,7 @@ export function contactDistance(arrow: Arrow, point: Point, length: number, radi
   return Math.max(0, along - half)
 }
 
-export function travelDistance(arrow: Pick<Arrow, 'position' | 'direction'>, length: number,
+export function travelDistance(arrow: Pick<Projectile, 'position' | 'direction'>, length: number,
   clear: (from: Point, to: Point) => boolean) {
   const valid = (value: number) => {
     const point = project(arrow.position, arrow.direction, value)

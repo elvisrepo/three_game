@@ -4,7 +4,7 @@ import { ArenaView } from './scene'
 import { createMenu } from './menu'
 import { createInventory } from './inventory'
 import { createPortalMenu } from './portal-menu'
-import { mastery, specializations, xpProgress, type Specialization } from './progression'
+import { specializations, xpProgress, type Specialization } from './progression'
 import { snare } from './archery'
 import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
 import './style.css'
@@ -26,10 +26,11 @@ const hud = {
   mastery: button('mastery-skill'), masteryName: html('mastery-name'), masteryState: html('mastery-state'),
   specialization: button('specialization-skill'), specializationName: html('specialization-name'), specializationState: html('specialization-state'),
   specializationOptions: html('specialization-options'),
+  leftClickAction: html('left-click-action'),
   landmarks: html('landmarks'), trainerNote: html('trainer-note'), classOptions: html('class-options'),
 }
 const game = new Game()
-let aiming: 'burst' | 'blink' | 'trap' | null = null
+let aiming: 'burst' | 'trap' | null = null
 let pointer: MouseEvent | null = null
 let view: ArenaView
 let zone: Zone | null = null
@@ -48,13 +49,16 @@ function reset() {
 
 function cancelAim() {
   if (!aiming) return
-  const name = aiming === 'blink' ? 'Blink' : aiming === 'trap' ? 'Snare Trap' : game.kit.burst.name
+  const name = aiming === 'trap' ? 'Snare Trap' : game.kit.burst.name
   game.notice = name + ' canceled.'
   aiming = null
 }
 
 function toggleAim() {
-  if (aiming === 'burst') cancelAim()
+  if (game.className === 'Mage') {
+    aiming = null
+    game.castBurst()
+  } else if (aiming === 'burst') cancelAim()
   else if (game.canCast('burst')) {
     aiming = 'burst'
     game.notice = 'Choose a spot for ' + game.kit.burst.name + '. Esc cancels.'
@@ -63,16 +67,9 @@ function toggleAim() {
 
 function useMastery() {
   if (!game.canUseMastery) return
-  if (game.className === 'Mage') {
-    if (aiming === 'blink') cancelAim()
-    else {
-      aiming = 'blink'
-      game.notice = 'Choose open ground for Blink. Esc cancels.'
-    }
-  } else {
-    aiming = null
-    game.useMastery()
-  }
+  aiming = null
+  const point = game.className === 'Mage' && pointer ? view.pick(pointer, game, false).point : null
+  game.useMastery(point ?? undefined)
 }
 
 function useSpecialization() {
@@ -164,7 +161,9 @@ function updateHud() {
   hud.burst.disabled = !game.canCast('burst')
   hud.cleave.title = game.kit.cleave.description
   hud.burst.title = game.kit.burst.description
-  hud.burst.setAttribute('aria-pressed', String(aiming === 'burst'))
+  if (game.className === 'Mage') hud.burst.removeAttribute('aria-pressed')
+  else hud.burst.setAttribute('aria-pressed', String(aiming === 'burst'))
+  setText(hud.leftClickAction, game.className === 'Mage' ? 'Interact or face a direction' : 'Interact or cast aimed skill')
   setText(hud.cleaveName, game.kit.cleave.name)
   setText(hud.burstName, game.kit.burst.name)
   setText(hud.cleaveState, cooldowns.cleave > 0 ? cooldowns.cleave.toFixed(1) + 's' : 'Ready')
@@ -178,10 +177,8 @@ function updateHud() {
   hud.mastery.disabled = !game.canUseMastery
   if (unlocked) {
     hud.mastery.title = unlocked.description
-    hud.mastery.setAttribute('aria-pressed', String(aiming === 'blink'))
     setText(hud.masteryName, unlocked.name)
-    setText(hud.masteryState, aiming === 'blink' ? 'Choose a spot'
-      : game.masteryCooldown > 0 ? game.masteryCooldown.toFixed(1) + 's' : 'Ready')
+    setText(hud.masteryState, game.masteryCooldown > 0 ? game.masteryCooldown.toFixed(1) + 's' : 'Ready')
   }
   const advanced = game.specializationSkill
   hud.specialization.hidden = !advanced
@@ -242,6 +239,7 @@ async function start() {
     world.classList.remove('portal-hover')
   })
   canvas.addEventListener('pointerdown', event => {
+    pointer = event
     if (game.phase === 'defeated') return
     if ((event.button === 0 || event.button === 2) && game.zone === 'city' && view.hitsPortal(event)) {
       event.preventDefault()
@@ -257,10 +255,11 @@ async function start() {
       const enemy = game.enemies[enemyIndex]
       if (enemy?.hp) game.select(enemy)
       else if (inArena(point)) game.move(point)
-    } else if (event.button === 0 && aiming && inArena(point)) {
-      const cast = aiming === 'blink' ? game.useMastery(point)
-        : aiming === 'trap' ? game.useSpecialization(point) : game.castBurst(point)
-      if (cast) aiming = null
+    } else if (event.button === 0 && inArena(point)) {
+      if (aiming) {
+        const cast = aiming === 'trap' ? game.useSpecialization(point) : game.castBurst(point)
+        if (cast) aiming = null
+      } else if (game.className === 'Mage') game.turnToward(point)
     }
   })
   canvas.addEventListener('wheel', event => {
@@ -324,9 +323,8 @@ async function start() {
     menu.keepProgress()
     inventory.updateBadge()
     const point = aiming && pointer ? view.pick(pointer, game, false).point : null
-    const indicator = inArena(point) ? aiming === 'blink'
-      ? { point, radius: mastery.Mage.radius, valid: game.canBlinkTo(point) }
-      : aiming === 'trap' ? { point, radius: snare.radius, valid: game.canPlaceSnare(point) }
+    const indicator = inArena(point) ? aiming === 'trap'
+      ? { point, radius: snare.radius, valid: game.canPlaceSnare(point) }
         : { point, radius: game.kit.burst.radius, valid: game.canAimAt(point),
           arrowEnd: game.className === 'Archer' ? game.arrowAimEnd(point) : undefined } : null
     view.render(game, indicator, now / 1000)

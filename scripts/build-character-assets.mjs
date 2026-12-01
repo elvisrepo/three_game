@@ -294,6 +294,7 @@ function buildCharacter(kind) {
         clip('Attack', 0.44, [[0, neutral], [0.26, gather], [0.455, release], [1, neutral]]),
         clip('Cleave', 0.55, [[0, neutral], [0.32, gather], [0.455, release], [1, neutral]]),
         clip('Cast', 0.49, [[0, neutral], [0.32, gather], [0.572, release], [1, neutral]]),
+        clip('QuickCast', 0.36, [[0, release], [0.35, release], [1, neutral]]),
       )
     } else {
       clips.push(

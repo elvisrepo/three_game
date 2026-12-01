@@ -1,9 +1,10 @@
 import * as THREE from 'three'
-import { Game, playerMoves } from './game'
+import { Game, playerMoves, type Effect, type MageEffectKind } from './game'
 import { loadCharacter, type Character } from './characters'
 import { buildCourtyard } from './courtyard'
 import { buildCity, buildDungeon, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
+import { isMageEffect, MageEffects } from './mage-effects'
 import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
@@ -16,6 +17,23 @@ const dark = material(0x272e27)
 export type AimIndicator = { point: Point; valid: boolean; radius: number; arrowEnd?: Point }
 
 const white = new THREE.Color(0xffe8c6)
+
+function facingMarker() {
+  const arrow = new THREE.Shape()
+  arrow.moveTo(-0.18, 0)
+  arrow.lineTo(0, 0.25)
+  arrow.lineTo(0.18, 0)
+  arrow.lineTo(0, 0.075)
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(arrow), new THREE.MeshBasicMaterial({
+    color: 0xc0e8ff, transparent: true, opacity: 0.95, depthWrite: false,
+  }))
+  mesh.rotation.x = Math.PI / 2
+  mesh.material.side = THREE.DoubleSide
+  mesh.position.z = 0.65
+  const group = new THREE.Group()
+  group.add(mesh)
+  return group
+}
 
 function box(parent: THREE.Object3D, surface: THREE.Material, width: number, height: number, depth: number, x: number, y: number, z: number) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), surface)
@@ -176,6 +194,8 @@ export class ArenaView {
     emberhall: buildDungeon('emberhall'), roost: buildDungeon('roost') }
   private trainer = fighter('guard')
   private portal = buildPortal()
+  private mageEffects = new MageEffects()
+  private facing = facingMarker()
   private selection = marker(0xf4bb7f)
   private feet = marker(0xb8edaa)
   private destination = marker(0xb8edaa)
@@ -195,6 +215,7 @@ export class ArenaView {
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game) {
+    this.scene.add(this.mageEffects.group, this.facing)
     this.scene.background = new THREE.Color(0x182025)
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
     this.renderer.setPixelRatio(Math.min(1.65, devicePixelRatio))
@@ -316,16 +337,17 @@ export class ArenaView {
   pick(event: MouseEvent, game: Game, targetEnemies = true) {
     this.aimRay(event)
     const hit = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3())
-    const actors = this.enemies.map(enemy => enemy.group)
-    const living = actors.filter((_, index) => game.enemies[index].hp > 0)
-    const enemyHit = targetEnemies ? this.ray.intersectObjects(living, true)[0] : undefined
-    let root = enemyHit?.object
-    while (root && root.parent !== this.scene) root = root.parent ?? undefined
+    const actors = targetEnemies ? this.enemies.map(enemy => enemy.group) : []
+    const living = actors.filter((_, index) => game.enemies[index]?.hp)
+    const [enemyHit] = this.ray.intersectObjects(living, true)
+    let root: THREE.Object3D | null = enemyHit?.object ?? null
+    while (root && root.parent !== this.scene) root = root.parent
     return { point: hit ? { x: hit.x, z: hit.z } : null, enemyIndex: root ? actors.indexOf(root as THREE.Group) : -1 }
   }
 
   private renderArchery(game: Game, time: number) {
-    while (this.arrowModels.length < game.arrows.length) {
+    const arrows = game.projectiles.filter(projectile => projectile.kind === 'arrow')
+    while (this.arrowModels.length < arrows.length) {
       const arrow = new THREE.Group()
       const shaft = new THREE.MeshBasicMaterial({ color: 0xf6ce88 })
       const tip = new THREE.MeshBasicMaterial({ color: 0xffefb9 })
@@ -336,7 +358,7 @@ export class ArenaView {
       this.arrowModels.push(arrow)
     }
     this.arrowModels.forEach((mesh, index) => {
-      const arrow = game.arrows[index]
+      const arrow = arrows[index]
       mesh.visible = !!arrow
       if (!arrow) return
       mesh.position.set(arrow.position.x, 1.18, arrow.position.z)
@@ -375,6 +397,7 @@ export class ArenaView {
     this.maps[game.zone].update(time)
     if (game.zone === 'city') this.portal.update(time)
     this.renderArchery(game, time)
+    this.mageEffects.update(game, time)
     const trainer = this.trainer.character
     if (game.zone === 'city' && trainer) trainer.pose(trainer.loop('Idle', time), false)
     const actors = [game.player, ...game.enemies]
@@ -417,6 +440,11 @@ export class ArenaView {
       model.cloth.color.setHex(model.palette).lerp(white, actor.flash ? 0.75 : 0)
     })
     this.feet.group.visible = game.player.hp > 0
+    this.facing.visible = this.feet.group.visible && game.className === 'Mage'
+    if (this.facing.visible) {
+      this.facing.position.set(game.player.position.x, 0.071, game.player.position.z)
+      this.facing.rotation.y = game.player.facing
+    }
     this.rewardMarker.group.visible = this.rewardChest.visible = !!game.lootAtChest
     if (this.rewardChest.visible) this.rewardMarker.fill.material.opacity = 0.14 + Math.sin(time * 4.5) * 0.06
     this.ward.group.visible = (game.wardHealth > 0 || game.riposteHealth > 0) && game.player.hp > 0
@@ -497,13 +525,14 @@ export class ArenaView {
         })
       }
     })
-    while (this.effects.length < game.effects.length) {
+    const effects = game.effects.filter((effect): effect is Exclude<Effect, { kind: MageEffectKind }> => !isMageEffect(effect))
+    while (this.effects.length < effects.length) {
       const item = impactEffect()
       this.effects.push(item)
       this.scene.add(item.group)
     }
     this.effects.forEach((item, index) => {
-      const effect = game.effects[index]
+      const effect = effects[index]
       item.group.visible = !!effect
       if (!effect) return
       const alpha = effect.life / effect.duration
