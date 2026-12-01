@@ -19,7 +19,7 @@ type Enemy = Actor & {
   cooldown: number; strike: Strike | null; path: Point[]; repath: number
 }
 export type Effect = {
-  center: Point; radius: number; kind: 'attack' | 'cleave' | 'burst' | 'enemy'
+  center: Point; radius: number; kind: 'attack' | 'cleave' | 'burst' | 'enemy' | 'rune'
   life: number; duration: number
 }
 const spawn = { x: 0, z: 6.7 }
@@ -231,7 +231,7 @@ export class Game {
       enemy.strike = null
       enemy.swing = 0.32
       enemy.cooldown = guard ? 1.05 : 1.55
-      this.effect(strike.center, strike.radius, 'enemy')
+      this.effect(strike.center, strike.radius, guard ? 'enemy' : 'rune')
       if (distance(player.position, strike.center) <= strike.radius) {
         player.hp = Math.max(0, player.hp - strike.damage)
         player.flash = 0.25

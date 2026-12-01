@@ -14,10 +14,13 @@ const palette = {
   leather: 0x392a23, sole: 0x262524, linen: 0xd7c6a4, skin: 0xc59065, hair: 0x4b3329,
   green: 0x527d63, mint: 0xa7cb96, gold: 0xd7a153, steel: 0xa7b9bd,
   iron: 0x525e68, silver: 0x81919a, shadow: 0x272d35, rust: 0xa53f34, orange: 0xd98959,
+  violet: 0x68488a, plum: 0x322443, lilac: 0xb789c9, rune: 0xf9a6ff,
 }
 const surfaces = Object.fromEntries(Object.entries(palette).map(([name, color]) => [
   name, new THREE.MeshStandardMaterial({ name, color, flatShading: true, roughness: 0.76 }),
 ]))
+surfaces.rune.emissive.setHex(0xca55d5)
+surfaces.rune.emissiveIntensity = 0.75
 
 function mesh(parent, geometry, surface, position) {
   const part = new THREE.Mesh(geometry, surfaces[surface])
@@ -58,9 +61,11 @@ function block(parent, surface, position, width, height, depth, corner = 0.035) 
   ], depth)
 }
 
-function buildCharacter(guard) {
+function buildCharacter(kind) {
+  const guard = kind === 'gate-guard'
+  const caster = kind === 'rune-caster'
   const root = new THREE.Group()
-  root.name = guard ? 'GateGuard' : 'Novice'
+  root.name = guard ? 'GateGuard' : caster ? 'RuneCaster' : 'Novice'
   const joints = {}
 
   function joint(name, parent, position) {
@@ -76,7 +81,7 @@ function buildCharacter(guard) {
   const hips = joint('Hips', stance, [0, 0.99, 0])
   const chest = joint('Chest', hips, [0, 0.16, 0])
   const head = joint('Head', chest, [0, 0.64, 0])
-  const cloth = guard ? 'rust' : 'green'
+  const cloth = guard ? 'rust' : caster ? 'violet' : 'green'
   tapered(hips, 'leather', [0, 0.09, 0], 0.27, 0.36, 0.38, 0.71)
   tapered(chest, guard ? 'shadow' : cloth, [0, 0.23, 0], 0.53, guard ? 0.54 : 0.44, 0.31, 0.62)
   tapered(chest, 'leather', [0, -0.04, 0], 0.11, 0.37, 0.37, 0.78)
@@ -91,6 +96,13 @@ function buildCharacter(guard) {
     block(head, 'shadow', [0, 0.19, 0.30], 0.43, 0.12, 0.048)
     block(head, 'orange', [0, 0.19, 0.334], 0.32, 0.036, 0.025, 0.011)
     plate(head, 'rust', [0, 0.48, -0.03], [[-0.19, -0.06], [-0.16, 0.12], [0.07, 0.15], [0.21, 0.02], [0.17, -0.11]], 0.16).rotation.y = Math.PI / 2
+  } else if (caster) {
+    tapered(hips, 'plum', [0, -0.16, 0], 0.47, 0.29, 0.43, 0.70)
+    plate(hips, 'lilac', [0, 0.02, 0.22], [[-0.10, 0], [0.10, 0], [0.09, -0.49], [0, -0.59], [-0.09, -0.49]], 0.035)
+    crystal(head, 'violet', [0, 0.25, -0.04], [0.38, 0.51, 0.34], 1)
+    plate(head, 'plum', [0, 0.19, 0.25], [[-0.23, 0.15], [0, 0.29], [0.23, 0.15], [0.15, -0.15], [-0.15, -0.15]], 0.07)
+    for (const x of [-0.094, 0.094]) block(head, 'rune', [x, 0.20, 0.31], 0.07, 0.05, 0.018, 0.014)
+    tapered(chest, 'lilac', [0, 0.46, 0], 0.16, 0.32, 0.39, 0.84)
   } else {
     const strap = block(chest, 'linen', [0.035, 0.25, 0.26], 0.11, 0.56, 0.035)
     strap.rotation.z = -0.57
@@ -101,17 +113,17 @@ function buildCharacter(guard) {
   }
 
   const cape = joint('Cape', chest, [0, 0.43, -0.29])
-  plate(cape, guard ? 'rust' : 'green', [0, 0, 0], [
-    [-0.36, 0], [0.36, 0], [0.42, -0.66], [0.25, -0.83], [-0.30, -0.85], [-0.44, -0.71],
+  plate(cape, cloth, [0, 0, 0], [
+    [-0.36, 0], [0.36, 0], [0.42, -0.66], [0.25, caster ? -1.11 : -0.83], [-0.30, caster ? -1.11 : -0.85], [-0.44, -0.71],
   ], 0.055).rotation.x = 0.16
-  plate(cape, guard ? 'orange' : 'mint', [0, -0.12, -0.045], [[-0.07, 0], [0.07, 0], [0.07, -0.49], [0, -0.59], [-0.07, -0.49]], 0.012).rotation.x = 0.16
+  plate(cape, guard ? 'orange' : caster ? 'lilac' : 'mint', [0, -0.12, -0.045], [[-0.07, 0], [0.07, 0], [0.07, -0.49], [0, -0.59], [-0.07, -0.49]], 0.012).rotation.x = 0.16
 
   for (const [side, sign] of [['R', 1], ['L', -1]]) {
     const shoulder = joint('Arm' + side, chest, [(guard ? 0.53 : 0.41) * sign, 0.40, 0])
     const elbow = joint('Elbow' + side, shoulder, [0, -0.32, 0])
     const hand = joint('Hand' + side, elbow, [0, -0.31, 0])
     tapered(shoulder, cloth, [0, -0.15, 0], 0.31, guard ? 0.18 : 0.145, 0.12)
-    crystal(shoulder, guard ? 'silver' : side === 'L' ? 'steel' : 'green', [sign * 0.055, -0.065, 0],
+    crystal(shoulder, guard ? 'silver' : caster ? 'lilac' : side === 'L' ? 'steel' : 'green', [sign * 0.055, -0.065, 0],
       guard ? [0.33, 0.24, 0.31] : [0.22, 0.18, 0.21], 1)
     tapered(elbow, guard ? 'iron' : 'leather', [0, -0.16, 0], 0.29, 0.14, 0.12)
     crystal(hand, guard ? 'shadow' : 'skin', [0, -0.05, 0], [0.13, 0.14, 0.12], 1)
@@ -132,6 +144,16 @@ function buildCharacter(guard) {
     block(socket, 'iron', [0, 0.78, 0], 0.36, 0.38, 0.78, 0.07)
     for (const z of [-0.39, 0.39]) block(socket, 'silver', [0, 0.78, z], 0.35, 0.34, 0.075)
     block(socket, 'orange', [0, 0.78, 0.04], 0.386, 0.12, 0.15)
+  } else if (caster) {
+    tapered(socket, 'plum', [0, 0.22, 0], 1.68, 0.075, 0.046)
+    tapered(socket, 'gold', [0, 0.92, 0], 0.18, 0.12, 0.07)
+    tapered(socket, 'gold', [0, -0.53, 0], 0.14, 0.067, 0.067)
+    for (const x of [-0.16, 0.16]) {
+      const prong = crystal(socket, 'gold', [x, 1.09, 0], [0.085, 0.24, 0.10])
+      prong.rotation.z = x * -1.6
+    }
+    const gem = crystal(socket, 'rune', [0, 1.24, 0], [0.18, 0.28, 0.16])
+    gem.name = 'RuneGem'
   } else {
     tapered(socket, 'leather', [0, 0.03, 0], 0.27, 0.051, 0.051)
     block(socket, 'gold', [0, 0.18, 0], 0.37, 0.07, 0.09)
@@ -143,13 +165,19 @@ function buildCharacter(guard) {
     ArmR: [-0.2, 0, 0.28], ArmL: [-0.08, 0, -0.28], ElbowR: [-0.7, 0, 0], ElbowL: [-0.3, 0, 0],
     Cape: [0.20, 0, 0],
   }
+  if (caster) {
+    neutral.ArmR = [-0.55, 0, 0.48]
+    neutral.ElbowR = [-0.22, 0, 0.18]
+    neutral.WeaponSocket = [0.72, 0, -0.26]
+    socket.rotation.set(...neutral.WeaponSocket, 'YXZ')
+  }
   const ready = { Chest: [-0.15, -0.52, 0.16], ArmR: [-2.67, 0.15, 0.56], ElbowR: [-0.42, 0, 0], ArmL: [-0.72, 0, -0.58], Cape: [0.39, -0.1, 0.1] }
   const impact = { Chest: [0.43, 0.28, -0.19], ArmR: [-1.17, 0, 0.07], ElbowR: [-0.14, 0, 0], ArmL: [0.42, 0, -0.47], LegL: [-0.24, 0, 0], Cape: [0.72, 0.17, -0.18] }
   const swordBack = { Chest: [-0.06, -0.55, 0.19], ArmR: [-1.64, 0, 1.25], ElbowR: [-0.76, 0, 0], ArmL: [-0.65, 0, -0.51], Cape: [0.38, -0.28, 0.1] }
   const swordThrough = { Chest: [0.17, 0.53, -0.20], ArmR: [-1.41, -0.74, -0.39], ElbowR: [-0.31, 0, 0], ArmL: [0.25, 0, -0.56], Cape: [0.45, 0.28, -0.1] }
 
   function clip(name, duration, frames) {
-    const keys = Object.keys(joints).filter(key => key !== 'WeaponSocket')
+    const keys = Object.keys(joints).filter(key => caster || key !== 'WeaponSocket')
     const times = frames.map(([phase]) => phase * duration)
     const tracks = keys.map(key => {
       const values = frames.flatMap(([, pose]) => {
@@ -183,6 +211,20 @@ function buildCharacter(guard) {
       clip('Windup', 1.05, [[0, neutral], [0.43, ready], [0.87, ready], [1, impact]]),
       clip('Slam', 0.32, [[0, impact], [0.34, impact], [1, neutral]]),
     )
+  } else if (caster) {
+    const gather = {
+      Chest: [-0.16, -0.28, 0.08], Head: [-0.20, 0, 0], ArmR: [-2.56, 0, 0.45],
+      ElbowR: [-0.42, 0, 0], ArmL: [-1.35, 0, -0.48], Cape: [0.61, -0.10, 0],
+      WeaponSocket: [3.05, -0.1, -0.16],
+    }
+    const release = {
+      Chest: [0.29, 0.18, -0.12], ArmR: [-1.08, 0.38, 0.18], ElbowR: [-0.16, 0, 0],
+      ArmL: [-1.35, -0.30, 0.02], Cape: [0.83, 0.18, 0.1], WeaponSocket: [2.04, -0.22, -0.20],
+    }
+    clips.push(
+      clip('Windup', 1.22, [[0, neutral], [0.45, gather], [0.84, gather], [1, release]]),
+      clip('Release', 0.32, [[0, release], [0.32, release], [1, neutral]]),
+    )
   } else {
     clips.push(
       clip('Attack', 0.44, [[0, neutral], [0.29, swordBack], [0.455, swordThrough], [0.72, swordThrough], [1, neutral]]),
@@ -196,9 +238,9 @@ function buildCharacter(guard) {
 
 const target = new URL('../public/models/', import.meta.url)
 await mkdir(target, { recursive: true })
-for (const [name, guard] of [['novice', false], ['gate-guard', true]]) {
-  const { root, clips } = buildCharacter(guard)
-  root.scale.setScalar(guard ? 1.20 : 1.07)
+for (const [name, scale] of [['novice', 1.07], ['gate-guard', 1.20], ['rune-caster', 1.13]]) {
+  const { root, clips } = buildCharacter(name)
+  root.scale.setScalar(scale)
   const bytes = await new GLTFExporter().parseAsync(root, { binary: true, animations: clips })
   await writeFile(new URL(name + '.glb', target), Buffer.from(bytes))
 }

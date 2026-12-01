@@ -4,7 +4,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 type Pose = { clip: string; time: number }
-type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior'
+type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster'
 const loader = new GLTFLoader()
 const modelFiles = new Map<Kind, Promise<GLTF>>()
 
@@ -28,6 +28,7 @@ export function loadCharacter(kind: Kind) {
       if (!surfaces.has(source)) surfaces.set(source, source.clone())
       node.material = surfaces.get(source)!
     })
+    const runeGem = root.getObjectByName('RuneGem') ?? null
     const mixer = new THREE.AnimationMixer(root)
     const clips = new Map(asset.animations.map(clip => {
       const action = mixer.clipAction(clip).play()
@@ -38,14 +39,20 @@ export function loadCharacter(kind: Kind) {
 
     return {
       root,
+      runeGem,
       pose(pose: Pose, flash: boolean) {
         const current = clips.get(pose.clip)
         for (const action of clips.values()) action.setEffectiveWeight(action === current ? 1 : 0)
         if (current) current.time = Math.min(pose.time, current.getClip().duration - 0.00001)
         mixer.update(0)
-        surfaces.forEach(surface => {
-          surface.emissive.setHex(flash ? 0xf5caa2 : 0x000000)
-          surface.emissiveIntensity = flash ? 0.36 : 0
+        surfaces.forEach((surface, source) => {
+          const original = source as THREE.MeshStandardMaterial
+          surface.emissive.copy(original.emissive)
+          surface.emissiveIntensity = original.emissiveIntensity
+          if (flash) {
+            surface.emissive.setHex(0xf5caa2)
+            surface.emissiveIntensity = 0.36
+          }
         })
       },
       loop(clip: string, time: number) {
