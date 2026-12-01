@@ -1,16 +1,16 @@
 import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
 
-export type DungeonId = 'floodgate' | 'pumpworks'
-export type BossRoom = 'guardian' | 'furnace'
+export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic'
+export type BossRoom = 'guardian' | 'furnace' | 'heroic'
 export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake'
 export type Zone = 'city' | 'field' | 'yard' | DungeonRoom
 export type LandmarkId = Zone | 'trainer' | 'loot'
 export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden'
 export function inDungeon(zone: Zone): zone is DungeonRoom {
-  return zone === 'sluice' || zone === 'cistern' || zone === 'guardian' || zone === 'intake' || zone === 'furnace'
+  return zone === 'sluice' || zone === 'cistern' || zone === 'guardian' || zone === 'intake' || zone === 'furnace' || zone === 'heroic'
 }
-export function isBossRoom(zone: Zone): zone is BossRoom { return zone === 'guardian' || zone === 'furnace' }
-export const bossDungeons = { guardian: 'floodgate', furnace: 'pumpworks' } as const
+export function isBossRoom(zone: Zone): zone is BossRoom { return zone === 'guardian' || zone === 'furnace' || zone === 'heroic' }
+export const bossDungeons = { guardian: 'floodgate', furnace: 'pumpworks', heroic: 'heroic' } as const
 
 export type EnemyDefinition = {
   id: string; name: string; kind: EnemyKind; position: Point; maxHp: number; xp: number
@@ -30,6 +30,10 @@ export const cityObstacles: Obstacle[] = [
   { x: 5.7, z: -2.5, width: 3.6, depth: 3.3 },
   { x: 4.1, z: 4.0, width: 2, depth: 1.6 },
 ]
+const furnaceObstacles = [
+  { x: -10.0, z: -5, width: 2.2, depth: 2.5 },
+  { x: 10.0, z: -5, width: 2.2, depth: 2.5 },
+]
 export const dungeonObstacles: Record<DungeonRoom, Obstacle[]> = {
   sluice: [
     { x: -5.1, z: -0.6, width: 3.1, depth: 2.5 },
@@ -47,10 +51,8 @@ export const dungeonObstacles: Record<DungeonRoom, Obstacle[]> = {
     { x: -4.8, z: 1.4, width: 3.4, depth: 2.1 },
     { x: 5.1, z: -2.5, width: 3.5, depth: 2.6 },
   ],
-  furnace: [
-    { x: -10.0, z: -5, width: 2.2, depth: 2.5 },
-    { x: 10.0, z: -5, width: 2.2, depth: 2.5 },
-  ],
+  furnace: furnaceObstacles,
+  heroic: furnaceObstacles,
 }
 
 type Region = {
@@ -67,6 +69,7 @@ export const regions: Record<Zone, Region> = {
       { id: 'yard', label: 'Training Yard', position: { x: 8.7, z: 5.6 } },
       { id: 'sluice', label: 'Ruined Floodgate', position: { x: 9.65, z: -6.9 } },
       { id: 'intake', label: 'Ashen Pumpworks', position: { x: -8.7, z: -6.4 } },
+      { id: 'heroic', label: 'Heroic Furnace', position: { x: -8.6, z: 6.85 } },
     ],
   },
   field: {
@@ -135,6 +138,14 @@ export const regions: Record<Zone, Region> = {
     landmarks: [returnGate, { id: 'loot', label: 'Collect Warden Loot', position: { x: 0, z: -2.65 } }],
     enemies: [
       { id: 'furnace-warden', name: 'Furnace Warden', kind: 'warden', position: { x: 0, z: -3.8 }, maxHp: 420, xp: 0 },
+    ],
+  },
+  heroic: {
+    name: 'Heroic Furnace', subtitle: 'Watch for boiler bursts, including while the floor is burning.',
+    spawn: { x: 0, z: 6.15 }, navigation: createNavigation(dungeonObstacles.heroic),
+    landmarks: [returnGate, { id: 'loot', label: 'Collect Heroic Loot', position: { x: 0, z: -2.65 } }],
+    enemies: [
+      { id: 'heroic-warden', name: 'Furnace Warden · Heroic', kind: 'warden', position: { x: 0, z: -3.8 }, maxHp: 545, xp: 0 },
     ],
   },
 }

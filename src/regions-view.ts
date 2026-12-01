@@ -100,9 +100,9 @@ export function buildField() {
 
 export function buildDungeon(zone: DungeonRoom) {
   const room = buildCourtyard(dungeonObstacles[zone])
-  const furnace = zone === 'intake' || zone === 'furnace'
-  const bronze = solid(furnace ? 0x9a5c39 : 0x846845)
-  const jade = new THREE.MeshBasicMaterial({ color: furnace ? 0xe69a61 : 0x78b998 })
+  const furnace = zone === 'intake' || zone === 'furnace' || zone === 'heroic'
+  const bronze = solid(zone === 'heroic' ? 0xad4e35 : furnace ? 0x9a5c39 : 0x846845)
+  const jade = new THREE.MeshBasicMaterial({ color: zone === 'heroic' ? 0xff793f : furnace ? 0xe69a61 : 0x78b998 })
   for (const side of [-1, 1]) {
     const x = side * (zone === 'guardian' ? 10.15 : 9.65)
     for (const z of [-6.3, 0, 5.6]) {

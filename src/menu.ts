@@ -5,7 +5,7 @@ import { regions } from './world'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const describe = (snapshot: Snapshot) =>
-  'Lv. ' + levelFor(snapshot.xp) + ' ' + snapshot.className + ' · ' + regions[snapshot.zone].name
+  'Lv. ' + levelFor(snapshot.xp) + ' ' + (snapshot.specialization ?? snapshot.className) + ' · ' + regions[snapshot.zone].name
 
 export async function createMenu(game: Game, resetView: () => void) {
   const saves = element<HTMLDialogElement>('saves')
@@ -41,7 +41,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   const unavailable = 'Browser storage is unavailable. Named checkpoints cannot be saved here.'
   function keepProgress() {
     if (!store) return
-    const key = [game.zone, game.phase, game.className, game.xp, game.defeats, game.dungeonClears, game.gearRevision].join('|')
+    const key = [game.zone, game.phase, game.className, game.specialization, game.xp, game.defeats, game.dungeonClears, game.gearRevision].join('|')
     if (key === lastKey || performance.now() < retryAt) return
     lastKey = key
     store.keep(game.snapshot()).catch(() => {
@@ -153,7 +153,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   saves.addEventListener('close', () => closeOverwrite())
 
   element('open-saves').addEventListener('click', () => {
-    name.value = 'Lv. ' + game.level + ' ' + game.className
+    name.value = 'Lv. ' + game.level + ' ' + (game.specialization ?? game.className)
     saveStatus.textContent = store ? '' : unavailable
     form.querySelector('button')!.disabled = !store
     upload.disabled = !store
@@ -176,7 +176,7 @@ export async function createMenu(game: Game, resetView: () => void) {
     event.preventDefault()
     if (!store || savePending) return
     closeOverwrite()
-    const label = name.value.trim() || 'Lv. ' + game.level + ' ' + game.className
+    const label = name.value.trim() || 'Lv. ' + game.level + ' ' + (game.specialization ?? game.className)
     savePending = true
     try {
       await store.save(label, game.snapshot())

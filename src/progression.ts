@@ -2,14 +2,25 @@ export type ClassName = 'Novice' | 'Warrior' | 'Mage'
 export type Promotion = Exclude<ClassName, 'Novice'>
 export const promotionLevel = 10
 export const masteryLevel = 12
+export const specializationLevel = 15
 const thresholds = [0, 30, 72, 118, 170, 228, 289, 354, 424, 500, 630, 780, 975, 1200, 1475]
 export const noviceXpCap = thresholds[promotionLevel - 1]
 export const maxXp = thresholds[thresholds.length - 1]
-export const dungeonXp = { floodgate: 280, pumpworks: 430 } as const
+export const dungeonXp = { floodgate: 280, pumpworks: 430, heroic: 0 } as const
 export const mastery = {
   Warrior: { name: 'Seismic Slam', description: 'Damage nearby enemies and stagger regular foes for 1.5 seconds.', radius: 3.5, damage: 58, cooldown: 8 },
   Mage: { name: 'Blink', description: 'Teleport to a walkable location. Use it to cross hazards and obstacles.', radius: 0.65, range: 6.2, cooldown: 7 },
 } as const
+export const specializations = {
+  Vanguard: { className: 'Warrior', skill: 'Riposte', description: 'Block up to 48 damage for four seconds. The first hit triggers a counterattack.', cooldown: 12 },
+  Berserker: { className: 'Warrior', skill: 'Blood Fury', description: 'Strike nearby enemies. The less health you have, the harder it hits.', cooldown: 9 },
+  Frostweaver: { className: 'Mage', skill: 'Deep Freeze', description: 'Freeze regular enemies and slow bosses around your target or yourself.', cooldown: 10 },
+  Pyromancer: { className: 'Mage', skill: 'Wildfire', description: 'Ignite enemies around your target or yourself for four seconds.', cooldown: 10 },
+} as const
+export type Specialization = keyof typeof specializations
+export function isSpecialization(value: unknown): value is Specialization {
+  return typeof value === 'string' && Object.hasOwn(specializations, value)
+}
 
 export function levelFor(xp: number) {
   return thresholds.filter(threshold => xp >= threshold).length

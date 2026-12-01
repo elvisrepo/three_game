@@ -6,7 +6,7 @@ export type GearSlot = typeof gearSlots[number]
 export const statNames = ['Strength', 'Agility', 'Intelligence', 'Armor'] as const
 export type Stat = typeof statNames[number]
 export type Stats = Record<Stat, number>
-type Item = { name: string; slot: GearSlot; stats: Partial<Stats>; skill?: 'Tide Ward' }
+type Item = { name: string; slot: GearSlot; stats: Partial<Stats>; skill?: 'Tide Ward'; passive?: 'Counter' | 'Chill damage' }
 
 export const items = {
   'sluice-reaver': { name: 'Sluice Reaver', slot: 'weapon', stats: { Strength: 8, Agility: 3 } },
@@ -19,13 +19,20 @@ export const items = {
   'heat-sink': { name: 'Heat Sink', slot: 'trinket', stats: { Armor: 7, Agility: 2 } },
   'stokesmith-plate': { name: 'Stokesmith Plate', slot: 'armor', stats: { Armor: 6, Strength: 4 } },
   'emberglass-focus': { name: 'Emberglass Focus', slot: 'weapon', stats: { Intelligence: 11, Agility: 3 } },
+  'boiler-medallion': { name: 'Boiler Medallion', slot: 'trinket', stats: { Armor: 7, Strength: 2 }, passive: 'Counter' },
+  'permafrost-seal': { name: 'Permafrost Seal', slot: 'trinket', stats: { Intelligence: 4, Agility: 3 }, passive: 'Chill damage' },
+  'blacksteel-harness': { name: 'Blacksteel Harness', slot: 'armor', stats: { Armor: 8, Strength: 4 } },
 } satisfies Record<string, Item>
 
 export type ItemId = keyof typeof items
 export type Inventory = Partial<Record<ItemId, number>>
 export type Equipment = Partial<Record<GearSlot, ItemId>>
 export type Loot = { clear: number; item: ItemId; dungeon: DungeonId }
-export const dungeonNames: Record<DungeonId, string> = { floodgate: 'Ruined Floodgate', pumpworks: 'Ashen Pumpworks' }
+export const dungeonNames: Record<DungeonId, string> = { floodgate: 'Ruined Floodgate', pumpworks: 'Ashen Pumpworks', heroic: 'Heroic Furnace' }
+export const passiveText = {
+  Counter: 'Return 8 damage to an attacker when shielding a hit.',
+  'Chill damage': 'Direct hits deal 7 extra damage to slowed enemies.',
+} as const
 
 export const ward = { name: 'Tide Ward', capacity: 32, duration: 5, cooldown: 18 } as const
 export const baseStats: Record<ClassName, Stats> = {
@@ -48,9 +55,14 @@ const pumpworksLoot: typeof guardianLoot = [
   { item: 'stokesmith-plate', weight: 22 },
   { item: 'emberglass-focus', weight: 22 },
 ]
+const heroicLoot: typeof guardianLoot = [
+  { item: 'boiler-medallion', weight: 33 },
+  { item: 'permafrost-seal', weight: 33 },
+  { item: 'blacksteel-harness', weight: 34 },
+]
 
 export function rollDungeonLoot(dungeon: DungeonId, sample = Math.random()) {
-  const table = dungeon === 'floodgate' ? guardianLoot : pumpworksLoot
+  const table = dungeon === 'floodgate' ? guardianLoot : dungeon === 'heroic' ? heroicLoot : pumpworksLoot
   let roll = sample * table.reduce((total, entry) => total + entry.weight, 0)
   for (const { item, weight } of table) {
     roll -= weight

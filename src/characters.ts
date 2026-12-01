@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { attachGear } from './gear-view'
+import type { Equipment } from './items'
 
 type Pose = { clip: string; time: number }
 type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'stone-guardian' | 'furnace-warden'
@@ -38,10 +40,18 @@ export function loadCharacter(kind: Kind, scout = false) {
       action.setEffectiveWeight(0)
       return [clip.name, action]
     }))
+    const playerModel = kind === 'mixamo-warrior' || kind === 'novice' || kind === 'mage'
+    let equip: ((equipment: Equipment) => void) | null = null
+    if (playerModel) {
+      clips.get('Idle')?.setEffectiveWeight(1)
+      mixer.update(0)
+      equip = attachGear(root)
+    }
 
     return {
       root,
       runeGem,
+      equip,
       pose(pose: Pose, flash: boolean) {
         const current = clips.get(pose.clip)
         for (const action of clips.values()) action.setEffectiveWeight(action === current ? 1 : 0)

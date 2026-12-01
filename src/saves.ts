@@ -1,11 +1,12 @@
-import { dungeonXp, masteryLevel, promotionLevel, levelFor, maxXp, noviceXpCap, type ClassName } from './progression'
+import { dungeonXp, isSpecialization, masteryLevel, promotionLevel, levelFor, maxXp, noviceXpCap,
+  specializationLevel, specializations, type ClassName, type Specialization } from './progression'
 import { inDungeon, regions, type Zone } from './world'
 import { gearSlots, isItemId, itemDefinition, rollDungeonLoot, type Equipment, type Inventory, type Loot } from './items'
 
 export const xpRates = [1, 2, 5, 10] as const
 export type XpRate = typeof xpRates[number]
 export type Snapshot = {
-  version: 3
+  version: 4
   zone: Zone
   className: ClassName
   xp: number
@@ -13,6 +14,8 @@ export type Snapshot = {
   roomCleared: boolean
   dungeonClears: number
   pumpworksClears: number
+  heroicClears: number
+  specialization: Specialization | null
   inventory: Inventory
   equipment: Equipment
   unclaimedLoot: Loot[]
@@ -29,7 +32,7 @@ export function readRate(value: unknown): XpRate {
 export function readSnapshot(value: unknown): Snapshot | null {
   if (!value || typeof value !== 'object') return null
   const data = value as Omit<Partial<Snapshot>, 'version'> & { version?: unknown }
-  if ((data.version !== 1 && data.version !== 2 && data.version !== 3)
+  if ((data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4)
     || typeof data.zone !== 'string' || !Object.hasOwn(regions, data.zone)) return null
   if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage') return null
   if (typeof data.xp !== 'number' || !Number.isInteger(data.xp) || data.xp < 0 || data.xp > maxXp) return null
@@ -37,13 +40,20 @@ export function readSnapshot(value: unknown): Snapshot | null {
     || (data.className === 'Novice' && inDungeon(data.zone))) return null
   if (!Array.isArray(data.fieldDefeats) || typeof data.roomCleared !== 'boolean'
     || typeof data.dungeonClears !== 'number' || !Number.isSafeInteger(data.dungeonClears) || data.dungeonClears < 0) return null
-  const pumpworksClears = data.version === 3 ? data.pumpworksClears : 0
+  const pumpworksClears = data.version === 3 || data.version === 4 ? data.pumpworksClears : 0
   if (typeof pumpworksClears !== 'number' || !Number.isSafeInteger(pumpworksClears)
     || pumpworksClears < 0 || pumpworksClears > data.dungeonClears) return null
+  const heroicClears = data.version === 4 ? data.heroicClears : 0
+  const specialization = data.version === 4 ? data.specialization : null
+  if (typeof heroicClears !== 'number' || !Number.isSafeInteger(heroicClears)
+    || heroicClears < 0 || heroicClears + pumpworksClears > data.dungeonClears) return null
+  if (specialization !== null && (!isSpecialization(specialization)
+    || specializations[specialization].className !== data.className || levelFor(data.xp) < specializationLevel)) return null
+  if (data.zone === 'heroic' && (!specialization || !pumpworksClears)) return null
   const inventory: Inventory = {}
   const equipment: Equipment = {}
   const unclaimedLoot: Loot[] = []
-  if (data.version === 2 || data.version === 3) {
+  if (data.version !== 1) {
     if (!data.inventory || typeof data.inventory !== 'object' || Array.isArray(data.inventory)
       || !data.equipment || typeof data.equipment !== 'object' || Array.isArray(data.equipment)
       || !Array.isArray(data.unclaimedLoot)) return null
@@ -62,7 +72,7 @@ export function readSnapshot(value: unknown): Snapshot | null {
       if (!reward || !isItemId(reward.item) || !Number.isSafeInteger(reward.clear)
         || reward.clear <= 0 || reward.clear > data.dungeonClears || clears.has(reward.clear)) return null
       const dungeon = data.version === 2 ? 'floodgate' : reward.dungeon
-      if (dungeon !== 'floodgate' && dungeon !== 'pumpworks') return null
+      if (dungeon !== 'floodgate' && dungeon !== 'pumpworks' && (dungeon !== 'heroic' || data.version !== 4)) return null
       clears.add(reward.clear)
       unclaimedLoot.push({ clear: reward.clear, item: reward.item, dungeon })
     }
@@ -73,13 +83,14 @@ export function readSnapshot(value: unknown): Snapshot | null {
   }
   const defeats = new Set(regions.field.enemies.map(enemy => enemy.id))
   const xp = data.className === 'Novice' ? Math.min(data.xp, noviceXpCap)
-    : data.version !== 3 && data.dungeonClears > 0 ? Math.max(data.xp, noviceXpCap + dungeonXp.floodgate) : data.xp
+    : (data.version === 1 || data.version === 2) && data.dungeonClears > 0
+      ? Math.max(data.xp, noviceXpCap + dungeonXp.floodgate) : data.xp
   if ((data.zone === 'intake' || data.zone === 'furnace')
-    && (data.dungeonClears <= pumpworksClears || levelFor(xp) < masteryLevel)) return null
-  return { version: 3, zone: data.zone, className: data.className, xp,
+    && (data.dungeonClears <= pumpworksClears + heroicClears || levelFor(xp) < masteryLevel)) return null
+  return { version: 4, zone: data.zone, className: data.className, xp,
     fieldDefeats: [...new Set(data.fieldDefeats.filter(id => defeats.has(id)))],
     roomCleared: data.roomCleared && inDungeon(data.zone), dungeonClears: data.dungeonClears, pumpworksClears,
-    inventory, equipment, unclaimedLoot }
+    heroicClears, specialization, inventory, equipment, unclaimedLoot }
 }
 
 function database(): Promise<IDBDatabase> {

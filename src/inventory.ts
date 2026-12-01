@@ -1,5 +1,6 @@
 import type { Game } from './game'
-import { baseStats, dungeonNames, gearSlots, isItemId, itemDefinition, statNames, ward, type Stats } from './items'
+import { baseStats, dungeonNames, gearSlots, isItemId, itemDefinition, passiveText, statNames, ward, type Stats } from './items'
+import { CharacterPreview } from './character-preview'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const titleCase = (name: string) => name[0].toUpperCase() + name.slice(1)
@@ -36,6 +37,8 @@ export function createInventory(game: Game, onChange: () => void) {
   const backpack = element('backpack')
   const pending = element('pending-loot')
   const rewardSection = element('reward-section')
+  const previewHost = element('gear-preview')
+  const preview = new CharacterPreview(previewHost)
   let badgeCount = -1
   function action(label: string, itemName: string, click: () => void) {
     const button = document.createElement('button')
@@ -53,6 +56,10 @@ export function createInventory(game: Game, onChange: () => void) {
   }
 
   function render() {
+    const worn = Object.values(game.equipment).map(id => itemDefinition(id).name)
+    previewHost.setAttribute('aria-label', (game.specialization ?? game.className)
+      + (worn.length ? ' wearing ' + worn.join(', ') : ' with empty equipment slots'))
+    preview.update(game.className, game.equipment)
     const bonuses = game.gearBonuses
     statsList.replaceChildren(...statNames.map(stat => {
       const item = document.createElement('div')
@@ -73,7 +80,8 @@ export function createInventory(game: Game, onChange: () => void) {
       const id = game.equipment[slot]
       if (!id) return row(titleCase(slot), ['Empty'])
       const item = itemDefinition(id)
-      const node = row(item.name, [titleCase(slot), statsText(item.stats), item.skill ? 'Active · ' + item.skill : undefined])
+      const node = row(item.name, [titleCase(slot), statsText(item.stats), item.skill ? 'Active · ' + item.skill : undefined,
+        item.passive ? passiveText[item.passive] : undefined])
       node.append(action('Unequip', item.name, () => {
         game.unequip(slot)
         status.textContent = 'Unequipped ' + item.name + '.'
@@ -95,6 +103,7 @@ export function createInventory(game: Game, onChange: () => void) {
         titleCase(item.slot) + (equipped === id ? ' · Equipped' : ''),
         statsText(item.stats),
         item.skill ? ward.name + ' · Absorbs up to ' + ward.capacity + ' damage for ' + ward.duration + ' s' : undefined,
+        item.passive ? passiveText[item.passive] : undefined,
         summary,
       ])
       if (equipped !== id) node.append(action('Equip', item.name, () => {
@@ -119,11 +128,13 @@ export function createInventory(game: Game, onChange: () => void) {
   function open() {
     if (dialog.open) return
     status.textContent = ''
-    render()
     dialog.showModal()
+    render()
   }
   opener.addEventListener('click', open)
   element('close-inventory').addEventListener('click', () => dialog.close())
+  element('preview-left').addEventListener('click', () => preview.rotate(-1))
+  element('preview-right').addEventListener('click', () => preview.rotate(1))
 
   return {
     open,

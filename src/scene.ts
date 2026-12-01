@@ -166,7 +166,7 @@ export class ArenaView {
   private charges: THREE.Group[]
   private maps = { city: buildCity(), field: buildField(), yard: buildCourtyard(),
     sluice: buildDungeon('sluice'), cistern: buildDungeon('cistern'), guardian: buildDungeon('guardian'),
-    intake: buildDungeon('intake'), furnace: buildDungeon('furnace') }
+    intake: buildDungeon('intake'), furnace: buildDungeon('furnace'), heroic: buildDungeon('heroic') }
   private trainer = fighter('guard')
   private selection = marker(0xf4bb7f)
   private feet = marker(0xb8edaa)
@@ -226,7 +226,7 @@ export class ArenaView {
     if (this.zone !== game.zone) {
       this.zone = game.zone
       for (const [zone, map] of Object.entries(this.maps)) map.room.visible = zone === game.zone
-      const pumpworks = game.zone === 'intake' || game.zone === 'furnace'
+      const pumpworks = game.zone === 'intake' || game.zone === 'furnace' || game.zone === 'heroic'
       this.scene.background = new THREE.Color(game.zone === 'field' ? 0x252f27 : pumpworks ? 0x241a17
         : inDungeon(game.zone) ? 0x121a20 : 0x182025)
       if (isBossRoom(game.zone)) {
@@ -341,17 +341,18 @@ export class ArenaView {
         if (model.fellAt !== null) pose = { clip: 'Die', time: time - model.fellAt }
         else if (strike) {
           const sourceTime = game.enemies[index - 1].kind === 'scout' ? 1.05 : strike.duration
-          const clip = strike.pattern === 'heat' ? 'HeatWindup' : strike.pattern === 'sweep' ? 'SweepWindup' : strike.pattern === 'sigils' ? 'SigilWindup' : 'Windup'
+          const clip = strike.pattern === 'heat' ? 'HeatWindup' : strike.pattern === 'sweep' ? 'SweepWindup' : (strike.pattern === 'sigils' || strike.pattern === 'boiler') ? 'SigilWindup' : 'Windup'
           pose = { clip, time: sourceTime * (1 - strike.remaining / strike.duration) }
         }
         else if (action) pose = { clip: playerMoves[action.kind].clip, time: action.elapsed }
         else if (actor.swing) {
           const pattern = game.enemies[index - 1]?.lastPattern
-          const clip = pattern === 'heat' ? 'HeatRelease' : pattern === 'sweep' ? 'SweepRelease' : pattern === 'sigils' ? 'SigilRelease' : character.runeGem ? 'Release' : 'Slam'
+          const clip = pattern === 'heat' ? 'HeatRelease' : pattern === 'sweep' ? 'SweepRelease' : (pattern === 'sigils' || pattern === 'boiler') ? 'SigilRelease' : character.runeGem ? 'Release' : 'Slam'
           pose = { clip, time: 0.32 - actor.swing }
         }
         else if (actor.flash) pose = { clip: 'Hit', time: Math.max(0, 0.17 - actor.flash) }
         character.pose(pose, actor.flash > 0)
+        if (index === 0) character.equip?.(game.equipment)
         return
       }
       model.rig.rotation.z = actor.hp ? 0 : -Math.PI / 2
@@ -363,8 +364,11 @@ export class ArenaView {
     this.feet.group.visible = game.player.hp > 0
     this.rewardMarker.group.visible = this.rewardChest.visible = !!game.lootAtChest
     if (this.rewardChest.visible) this.rewardMarker.fill.material.opacity = 0.14 + Math.sin(time * 4.5) * 0.06
-    this.ward.group.visible = game.wardHealth > 0 && game.player.hp > 0
+    this.ward.group.visible = (game.wardHealth > 0 || game.riposteHealth > 0) && game.player.hp > 0
     if (this.ward.group.visible) {
+      const color = game.riposteHealth > 0 ? 0xffd899 : 0x81e4e2
+      this.ward.fill.material.color.setHex(color)
+      this.ward.rim.material.color.setHex(color)
       this.ward.fill.material.opacity = 0.12
       this.ward.rim.material.opacity = 0.74
       placeMarker(this.ward, game.player.position, 0.82 + Math.sin(time * 7) * 0.06, 0.035)
@@ -405,12 +409,12 @@ export class ArenaView {
         this.sweep.fill.material.opacity = opacity
         placeMarker(this.sweep, strike.center, strike.radius, 0.049)
       } else {
-        item.fill.material.color.setHex(kind === 'caster' || kind === 'guardian' ? 0xeb749d : 0xff7548)
+        item.fill.material.color.setHex(strike.pattern === 'boiler' ? 0xffa759 : kind === 'caster' || kind === 'guardian' ? 0xeb749d : 0xff7548)
         item.fill.material.opacity = opacity
         placeMarker(item, strike.center, strike.radius, 0.048 + index * 0.002)
         strike.extra?.forEach((center, index) => {
           const sigil = this.sigils[index]
-          sigil.fill.material.color.setHex(0xeb749d)
+          sigil.fill.material.color.setHex(strike.pattern === 'boiler' ? 0xffa759 : 0xeb749d)
           sigil.fill.material.opacity = opacity
           placeMarker(sigil, center, strike.radius, 0.050)
         })
@@ -438,7 +442,7 @@ export class ArenaView {
       if (!effect) return
       const alpha = effect.life / effect.duration
       const progress = 1 - alpha
-      const color = { attack: 0xffdf9a, cleave: 0xd7f6af, burst: 0xacdefe, enemy: 0xffa273, rune: 0xf3a6ff, frost: 0x8adaff, rush: 0xffdc92, arcane: 0xcbadff, sweep: 0xffae78, slam: 0xffcf8d, blink: 0x9eeaff, summon: 0xff9c65 }[effect.kind]
+      const color = { attack: 0xffdf9a, cleave: 0xd7f6af, burst: 0xacdefe, enemy: 0xffa273, rune: 0xf3a6ff, frost: 0x8adaff, rush: 0xffdc92, arcane: 0xcbadff, sweep: 0xffae78, slam: 0xffcf8d, blink: 0x9eeaff, summon: 0xff9c65, fire: 0xff8947, counter: 0xffdd9e }[effect.kind]
       const { circle } = item
       const fan = item.fan
       fan.group.visible = effect.kind === 'sweep'

@@ -3,7 +3,7 @@ import { arena, type Point } from './navigation'
 import { ArenaView } from './scene'
 import { createMenu } from './menu'
 import { createInventory } from './inventory'
-import { mastery, xpProgress } from './progression'
+import { mastery, specializations, xpProgress, type Specialization } from './progression'
 import { inDungeon, isBossRoom, type Zone } from './world'
 import './style.css'
 
@@ -22,6 +22,8 @@ const hud = {
   burst: button('burst'), burstState: html('burst-state'), burstName: html('burst-name'),
   trinket: button('trinket-skill'), trinketState: html('trinket-state'),
   mastery: button('mastery-skill'), masteryName: html('mastery-name'), masteryState: html('mastery-state'),
+  specialization: button('specialization-skill'), specializationName: html('specialization-name'), specializationState: html('specialization-state'),
+  specializationOptions: html('specialization-options'),
   landmarks: html('landmarks'), trainerNote: html('trainer-note'), classOptions: html('class-options'),
 }
 const game = new Game()
@@ -103,7 +105,7 @@ function updateLandmarks() {
     const locked = game.landmarkLock(site.id)
     node.setAttribute('aria-disabled', String(!!locked))
     node.title = locked ?? ''
-    setText(node, site.id === 'trainer' && game.canPromote ? 'Class Trainer · Promotion Ready'
+    setText(node, site.id === 'trainer' && (game.canPromote || game.canSpecialize) ? (game.canSpecialize ? 'Class Trainer · Specialization' : 'Class Trainer · Promotion Ready')
       : locked ? site.label + ' · Locked' : site.label)
   })
 }
@@ -121,7 +123,7 @@ function updateHud() {
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + Math.max(game.region.enemies.length, game.enemies.length))
   setText(hud.notice, game.notice)
-  setText(hud.character, game.className)
+  setText(hud.character, game.specialization ?? game.className)
   setText(hud.level, 'Lv. ' + game.level)
   const xp = xpProgress(game.xp)
   const xpLabel = game.canPromote ? 'Promotion ready' : xp.needed ? xp.current + ' / ' + xp.needed + ' XP' : 'Level cap'
@@ -162,6 +164,15 @@ function updateHud() {
     setText(hud.masteryState, aiming === 'blink' ? 'Choose a spot'
       : game.masteryCooldown > 0 ? game.masteryCooldown.toFixed(1) + 's' : 'Ready')
   }
+  const advanced = game.specializationSkill
+  hud.specialization.hidden = !advanced
+  hud.specialization.disabled = !game.canUseSpecialization
+  if (advanced) {
+    hud.specialization.title = advanced.description
+    setText(hud.specializationName, advanced.skill)
+    setText(hud.specializationState, game.riposteHealth ? game.riposteHealth + ' shield'
+      : game.specializationCooldown > 0 ? game.specializationCooldown.toFixed(1) + 's' : 'Ready')
+  }
   const justEnded = defeated && hud.end.hidden
   hud.end.hidden = !defeated
   if (defeated) {
@@ -174,9 +185,16 @@ function updateHud() {
   if (game.trainerOpen) {
     const note = game.canPromote ? 'Choose your class. You’ll learn both abilities immediately.'
       : game.className === 'Novice' ? 'Reach level 10 in the Briarfields, then return for promotion.'
-        : 'The Training Yard is open for practicing your ' + game.className + ' skills.'
+        : game.canSpecialize ? 'Choose a specialization for this character. You can try another path from a separate save.'
+          : game.specialization ? 'The Heroic Furnace requires a normal Furnace clear.'
+            : 'Reach level 15 to choose a specialization.'
     setText(hud.trainerNote, note)
     hud.classOptions.hidden = !game.canPromote
+    hud.specializationOptions.hidden = !game.canSpecialize
+    for (const option of Array.from(hud.specializationOptions.children)) {
+      const control = option as HTMLButtonElement
+      control.hidden = control.dataset.className !== game.className
+    }
     if (!trainer.open) trainer.showModal()
   } else if (trainer.open) trainer.close()
 }
@@ -218,6 +236,22 @@ async function start() {
   hud.burst.addEventListener('click', toggleAim)
   hud.trinket.addEventListener('click', () => game.useTrinket())
   hud.mastery.addEventListener('click', useMastery)
+  hud.specialization.addEventListener('click', () => game.useSpecialization())
+  for (const [choice, detail] of Object.entries(specializations)) {
+    const control = document.createElement('button')
+    control.className = 'class-option ' + detail.className.toLowerCase()
+    control.type = 'button'
+    control.dataset.className = detail.className
+    const name = document.createElement('strong')
+    name.textContent = choice
+    const skill = document.createElement('span')
+    skill.textContent = detail.skill
+    const description = document.createElement('small')
+    description.textContent = detail.description
+    control.append(name, skill, description)
+    control.addEventListener('click', () => game.specialize(choice as Specialization))
+    hud.specializationOptions.append(control)
+  }
   button('close-trainer').addEventListener('click', () => game.closeTrainer())
   button('choose-warrior').addEventListener('click', () => game.promote('Warrior'))
   button('choose-mage').addEventListener('click', () => game.promote('Mage'))
@@ -230,6 +264,7 @@ async function start() {
       case 'f': game.useTrinket(); break
       case 'i': aiming = null; inventory.open(); break
       case '3': useMastery(); break
+      case '4': game.useSpecialization(); break
       case 'escape': cancelAim(); break
       case 'r': reset(); break
     }
