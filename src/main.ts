@@ -135,10 +135,10 @@ function updateHud() {
   const target = game.target ?? game.enemies.find(enemy => isBossEnemy(enemy.kind) && enemy.active && enemy.hp > 0)
   const defeated = phase === 'defeated'
   if (phase !== 'fighting' || game.zone === 'city') aiming = null
-  world.classList.toggle('aiming', !!aiming)
+  world.classList.toggle('aiming', !!aiming || game.spellLab && !defeated)
   hud.encounter.hidden = game.zone === 'city'
   setText(hud.title, game.spellLab ? 'Training Yard · Spell Lab' : game.region.name)
-  setText(hud.subtitle, game.spellLab ? 'Cast with 1–6. Left-click to face, or aim with the cursor for ground spells.' : game.region.subtitle)
+  setText(hud.subtitle, game.spellLab ? 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.' : game.region.subtitle)
   setText(hud.resetLabel, game.spellLab ? 'Reset encounter' : isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + Math.max(game.region.enemies.length, game.enemies.length))
@@ -264,9 +264,10 @@ async function start() {
       aiming = null
       const enemy = game.enemies[enemyIndex]
       if (enemy?.hp) game.select(enemy)
-      else if (inArena(point)) game.move(point)
+      else if (!game.spellLab && inArena(point)) game.move(point)
     } else if (event.button === 0 && inArena(point)) {
-      if (aiming) {
+      if (game.spellLab) game.move(point)
+      else if (aiming) {
         const cast = aiming === 'trap' ? game.useSpecialization(point) : game.castBurst(point)
         if (cast) aiming = null
       } else if (game.className === 'Mage') game.turnToward(point)
@@ -340,7 +341,7 @@ async function start() {
     for (const { id, control, status } of labControls) {
       const remaining = game.abilityBook.cooldown(id)
       control.disabled = !game.canUseAbility(id)
-      setText(status, remaining > 0 ? remaining.toFixed(1) + 's' : abilities[id].aim === 'facing' ? 'Facing' : 'Cursor')
+      setText(status, remaining > 0 ? remaining.toFixed(1) + 's' : abilities[id].aim === 'facing' ? 'Line shot' : 'Ground target')
     }
     portal.update()
     menu.keepProgress()

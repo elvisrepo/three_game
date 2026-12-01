@@ -214,6 +214,7 @@ export class ArenaView {
   private zoomLevel = 1
   private resetView = true
   private cameraFocus = new THREE.Vector3()
+  private priorViewTime: number | undefined
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game) {
@@ -389,8 +390,10 @@ export class ArenaView {
 
   render(game: Game, aim: AimIndicator | null, time: number) {
     this.syncWorld(game)
-    const focus = this.zoomLevel > 1 ? 0.52 * (this.zoomLevel - 1) / 0.7 : 0
-    const blend = this.resetView ? 1 : 0.11
+    const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
+    const elapsed = THREE.MathUtils.clamp(time - (this.priorViewTime ?? time), 0, 0.1)
+    const blend = this.resetView ? 1 : game.spellLab ? 1 - Math.exp(-11 * elapsed) : 0.11
+    this.priorViewTime = time
     this.cameraFocus.x += (game.player.position.x * focus - this.cameraFocus.x) * blend
     this.cameraFocus.z += (game.player.position.z * focus - this.cameraFocus.z) * blend
     this.resetView = false

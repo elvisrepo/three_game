@@ -159,13 +159,14 @@ export class Game {
   useAbility(id: AbilityId, cursor?: Point) {
     if (!this.canUseAbility(id)) return false
     this.stopChannel()
+    if (this.spellLab) {
+      this.stopPlayerMovement()
+      if (cursor && distance(this.player.position, cursor) > 0.08) face(this.player, cursor)
+    }
     if (!this.abilityBook.cast(id, this.player.position, this.player.facing, cursor, this.abilityWorld)) return false
     this.notice = abilities[id].name + '.'
     if (abilities[id].shape === 'beam') {
-      this.target = null
-      this.path = []
-      this.destination = null
-      this.pendingLandmark = null
+      this.stopPlayerMovement()
       this.playerAction = { kind: 'channel', elapsed: 0 }
     } else this.beginMageCast(abilities[id].animation)
     return true
@@ -519,11 +520,16 @@ export class Game {
     if (!this.player.hp || this.trainerOpen || this.portalOpen || distance(this.player.position, point) < 0.08) return
     this.stopChannel()
     this.cancelBasicWindup()
+    this.stopPlayerMovement()
+    face(this.player, point)
+  }
+
+  private stopPlayerMovement() {
     this.target = null
     this.pendingLandmark = null
     this.path = []
     this.destination = null
-    face(this.player, point)
+    this.player.moving = false
   }
 
   select(enemy: Enemy) {
