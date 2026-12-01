@@ -12,6 +12,7 @@
       <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>FLOODGATE</span></div>
       <div class="top-actions">
         <a id="spell-lab-link" class="reset" href="?spell-lab" hidden>Spell Lab</a>
+        <button id="open-lab-cooldowns" class="reset" type="button" aria-haspopup="dialog" hidden>Cooldowns</button>
         <button id="open-inventory" class="reset" type="button">Inventory</button>
         <button id="open-saves" class="reset" type="button">Save &amp; Load</button>
         <button id="open-settings" class="reset" type="button">Settings</button>
@@ -69,6 +70,21 @@
       <p class="controls"><span><strong>Right click</strong> Move or auto-attack</span><span><strong>Left click</strong> <span id="left-click-action">Interact or cast aimed skill</span></span><span><strong>Scroll</strong> Zoom</span><span><strong>I</strong> Inventory</span></p>
     </main>
   </div>
+  <dialog id="lab-cooldowns" class="game-dialog" aria-labelledby="lab-cooldowns-title">
+    <div class="trainer-header">
+      <h2 id="lab-cooldowns-title">Spell cooldowns</h2>
+      <button class="reset" type="button" data-close aria-label="Close cooldowns">✕</button>
+    </div>
+    <p class="dialog-note">Enter seconds per spell. At 0, you can recast immediately. Recasting replaces the previous effect of that spell.</p>
+    <form>
+      <div id="lab-cooldown-values" class="lab-cooldown-values"></div>
+      <div class="lab-cooldown-actions">
+        <button id="lab-cooldown-zero" class="reset" type="button">Set all to 0</button>
+        <button id="lab-cooldown-defaults" class="reset" type="button">Restore defaults</button>
+        <button class="reset lab-cooldown-apply" type="submit">Apply</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="trainer" aria-labelledby="trainer-title">
     <div class="trainer-header">
       <h2 id="trainer-title">Class Trainer</h2>

@@ -75,6 +75,11 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .spell-lab-bar .ability { min-width: 0; }
 .spell-lab-bar .ability-icon { flex: none; color: var(--spell); background: color-mix(in srgb, var(--spell) 19%, var(--panel)); }
 .spell-lab-bar .ability-text { white-space: normal; }
+.lab-cooldown-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.lab-cooldown-values input { width: 100%; margin-top: 5px; border: 1px solid #526451; border-radius: 5px;
+  background: #131b14; color: #f1eee2; font: inherit; padding: 7px 8px; }
+.lab-cooldown-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.lab-cooldown-apply { margin-left: auto; background: #364c33; }
 @media (max-width: 1000px) { .spell-lab-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .spell-lab-bar { flex-basis: auto; } }
 @media (max-width: 490px) { .spell-lab-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

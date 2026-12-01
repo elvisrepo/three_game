@@ -237,6 +237,7 @@ async function start() {
   const labLink = html('spell-lab-link') as HTMLAnchorElement
   labLink.hidden = !labAvailable
   const labControls = game.spellLab ? createSpellLab(labLink) : []
+  const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
   canvas.addEventListener('contextmenu', event => event.preventDefault())
   canvas.addEventListener('pointermove', event => {
     pointer = event
@@ -305,7 +306,8 @@ async function start() {
   button('choose-archer').addEventListener('click', () => game.promote('Archer'))
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
-    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open || game.portalOpen || menu.paused || inventory.paused) return
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open
+      || game.portalOpen || menu.paused || inventory.paused || cooldownDialog?.open) return
     if (game.spellLab) {
       const id = abilityIds[Number(event.key) - 1]
       if (id) castLabAbility(id)
@@ -327,7 +329,8 @@ async function start() {
   let last = performance.now()
   let accumulator = 0
   function frame(now: number) {
-    accumulator = menu.paused || inventory.paused || game.portalOpen ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
+    accumulator = menu.paused || inventory.paused || game.portalOpen || cooldownDialog?.open
+      ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
     last = now
     while (accumulator >= tick) {
       game.step(tick)
@@ -357,6 +360,40 @@ async function start() {
 function castLabAbility(id: AbilityId) {
   if (pointer) labCursor = view.pick(pointer, game, false).point ?? labCursor
   game.useAbility(id, labCursor)
+}
+
+function createLabCooldownDialog() {
+  const dialog = html('lab-cooldowns') as HTMLDialogElement
+  const open = button('open-lab-cooldowns')
+  const values = html('lab-cooldown-values')
+  const inputs = abilityIds.map(id => {
+    const label = document.createElement('label')
+    const input = document.createElement('input')
+    input.type = 'number'
+    input.min = '0'
+    input.step = '0.1'
+    input.required = true
+    label.append(abilities[id].name, input)
+    values.append(label)
+    return { id, input }
+  })
+  const fill = (seconds: (id: AbilityId) => number) => {
+    for (const { id, input } of inputs) input.value = String(seconds(id))
+  }
+  open.hidden = false
+  open.addEventListener('click', () => {
+    fill(id => game.abilityBook.cooldownDuration(id))
+    dialog.showModal()
+  })
+  button('lab-cooldown-zero').addEventListener('click', () => fill(() => 0))
+  button('lab-cooldown-defaults').addEventListener('click', () => fill(id => abilities[id].cooldown))
+  dialog.querySelector('button[data-close]')!.addEventListener('click', () => dialog.close())
+  dialog.querySelector('form')!.addEventListener('submit', event => {
+    event.preventDefault()
+    for (const { id, input } of inputs) game.abilityBook.setCooldownDuration(id, input.valueAsNumber)
+    dialog.close()
+  })
+  return dialog
 }
 
 function createSpellLab(link: HTMLAnchorElement) {

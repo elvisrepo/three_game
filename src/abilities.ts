@@ -71,9 +71,24 @@ function inLine(cast: AbilityCast, enemy: Enemy, length: number, width: number, 
 export class AbilityBook {
   casts: AbilityCast[] = []
   private cooldowns = new Map<AbilityId, number>()
+  private cooldownOverrides = new Map<AbilityId, number>()
 
   cooldown(id: AbilityId) { return this.cooldowns.get(id) ?? 0 }
+  cooldownDuration(id: AbilityId) { return this.cooldownOverrides.get(id) ?? abilities[id].cooldown }
   get channeling() { return this.casts.some(cast => cast.id === 'novaBeam') }
+
+  setCooldownDuration(id: AbilityId, seconds: number) {
+    if (!Number.isFinite(seconds) || seconds < 0) return
+    const previous = this.cooldownDuration(id)
+    if (previous === seconds) return
+    const active = this.cooldowns.get(id)
+    if (seconds === abilities[id].cooldown) this.cooldownOverrides.delete(id)
+    else this.cooldownOverrides.set(id, seconds)
+    if (active === undefined) return
+    const remaining = seconds - (previous - active)
+    if (remaining > 0) this.cooldowns.set(id, remaining)
+    else this.cooldowns.delete(id)
+  }
 
   interruptChannel() {
     this.casts = this.casts.filter(cast => cast.id !== 'novaBeam')
@@ -98,8 +113,11 @@ export class AbilityBook {
     const lifetime = skill.duration + (skill.shape === 'line' ? length / skill.speed : 0)
     const cast: AbilityCast = { id, origin: { ...origin }, direction: vector, end, length, age: 0, lifetime,
       nextPulse: skill.shape === 'meteor' ? skill.flight : 0, touched: new Set() }
+    // Each spell owns one effect per caster, including when lab cooldowns are shorter than its lifetime.
+    this.casts = this.casts.filter(active => active.id !== id)
     this.casts.push(cast)
-    this.cooldowns.set(id, skill.cooldown)
+    const cooldown = this.cooldownDuration(id)
+    if (cooldown > 0) this.cooldowns.set(id, cooldown)
     this.resolve(cast, world)
     return true
   }
