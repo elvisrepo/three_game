@@ -295,6 +295,11 @@ function buildCharacter(kind) {
         clip('Cleave', 0.55, [[0, neutral], [0.32, gather], [0.455, release], [1, neutral]]),
         clip('Cast', 0.49, [[0, neutral], [0.32, gather], [0.572, release], [1, neutral]]),
         clip('QuickCast', 0.36, [[0, release], [0.35, release], [1, neutral]]),
+        clip('ThrowCast', 0.36, [[0, gather], [0.18, { ...release, ArmL: [-1.95, -0.24, -0.58] }], [0.45, release], [1, neutral]]),
+        clip('GroundCast', 0.36, [[0, { ...gather, Chest: [0.22, -0.28, 0.08] }],
+          [0.23, { ...release, ArmR: [-0.74, 0.38, 0.18], Chest: [0.44, 0.12, -0.07] }], [1, neutral]]),
+        clip('Channel', 1.2, [[0, release], [0.23, { ...release, Chest: [0.18, 0.29, -0.17] }],
+          [0.57, release], [0.88, { ...release, Cape: [0.96, 0.19, 0.05] }], [1, neutral]]),
       )
     } else {
       clips.push(

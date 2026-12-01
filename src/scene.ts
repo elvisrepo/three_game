@@ -5,6 +5,7 @@ import { buildCourtyard } from './courtyard'
 import { buildCity, buildDungeon, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
+import { AbilityEffects } from './ability-effects'
 import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
@@ -195,6 +196,7 @@ export class ArenaView {
   private trainer = fighter('guard')
   private portal = buildPortal()
   private mageEffects = new MageEffects()
+  private abilityEffects = new AbilityEffects()
   private facing = facingMarker()
   private selection = marker(0xf4bb7f)
   private feet = marker(0xb8edaa)
@@ -215,7 +217,7 @@ export class ArenaView {
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game) {
-    this.scene.add(this.mageEffects.group, this.facing)
+    this.scene.add(this.mageEffects.group, this.abilityEffects.group, this.facing)
     this.scene.background = new THREE.Color(0x182025)
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
     this.renderer.setPixelRatio(Math.min(1.65, devicePixelRatio))
@@ -398,6 +400,7 @@ export class ArenaView {
     if (game.zone === 'city') this.portal.update(time)
     this.renderArchery(game, time)
     this.mageEffects.update(game, time)
+    this.abilityEffects.update(game.abilityBook.casts, time)
     const trainer = this.trainer.character
     if (game.zone === 'city' && trainer) trainer.pose(trainer.loop('Idle', time), false)
     const actors = [game.player, ...game.enemies]
@@ -420,7 +423,9 @@ export class ArenaView {
             : strike.pattern === 'sweep' ? 'SweepWindup' : strike.pattern === 'sigils' || strike.pattern === 'boiler' ? 'SigilWindup' : 'Windup')
           pose = { clip, time: sourceTime * (1 - strike.remaining / strike.duration) }
         }
-        else if (action) pose = { clip: playerMoves[action.kind].clip, time: action.elapsed }
+        else if (action) pose = {
+          clip: action.kind === 'mage-cast' && action.clip ? action.clip : playerMoves[action.kind].clip, time: action.elapsed,
+        }
         else if (actor.swing) {
           const pattern = game.enemies[index - 1]?.lastPattern
           const dragonAttack = dragonClip(pattern, 'Release')

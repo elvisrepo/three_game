@@ -9,6 +9,7 @@ import { canEquipItem, gearStats, itemDefinition, rollDungeonLoot, ward, type Eq
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { contactDistance, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
 import { blinkLanding, frostField, heading, wildfire, type MageField } from './mage'
+import { abilities, AbilityBook, type AbilityId } from './abilities'
 import type { Snapshot, XpRate } from './saves'
 
 type Actor = { position: Point; hp: number; maxHp: number; facing: number; flash: number; swing: number; moving: boolean }
@@ -16,7 +17,7 @@ type Enemy = Actor & EnemyDefinition & {
   active: boolean
   cooldown: number; strike: Strike | null; path: Point[]; repath: number; slowed: number; stagger: number
   lastPattern?: Strike['pattern']
-  burn: number; burnTicks: number; burnClock: number
+  burn: number; burnTicks: number; burnClock: number; rooted: number
 }
 export type MageEffectKind = 'arcane-cast' | 'bolt-impact' | 'mage-blink'
 type StandardEffectKind = 'attack' | 'cleave' | 'burst' | 'enemy' | 'rune' | 'frost' | 'rush' | 'arcane' | 'sweep' | 'slam'
@@ -31,7 +32,7 @@ const fieldClearXp = 50
 const makeEnemy = (definition: EnemyDefinition): Enemy => ({
   ...definition, position: { ...definition.position }, hp: definition.maxHp, facing: 0,
   flash: 0, swing: 0, moving: false, active: false, strike: null, cooldown: 0.4, path: [],
-  repath: 0, slowed: 0, stagger: 0, burn: 0, burnTicks: 0, burnClock: 0,
+  repath: 0, slowed: 0, stagger: 0, burn: 0, burnTicks: 0, burnClock: 0, rooted: 0,
 })
 export const playerMoves = {
   attack: { clip: 'Attack', impact: 0.20, duration: 0.44 },
@@ -39,13 +40,15 @@ export const playerMoves = {
   burst: { clip: 'Cast', impact: 0.28, duration: 0.49 },
   deadeye: { clip: 'Cleave', impact: 0.25, duration: 0.55 },
   'mage-cast': { clip: 'QuickCast', impact: 0, duration: 0.36 },
+  channel: { clip: abilities.novaBeam.animation, impact: 0, duration: abilities.novaBeam.duration },
 } as const
 type PlayerMove =
   | { kind: 'attack'; target: Enemy }
   | { kind: 'cleave'; target?: Enemy }
   | { kind: 'burst'; center: Point }
   | { kind: 'deadeye'; target: Enemy }
-  | { kind: 'mage-cast' }
+  | { kind: 'mage-cast'; clip?: string }
+  | { kind: 'channel' }
 type PlayerAction = PlayerMove & { elapsed: number }
 
 function walk(actor: Actor, path: Point[], travel: number) {
@@ -85,6 +88,7 @@ export class Game {
   effects: Effect[] = []
   projectiles: Projectile[] = []
   mageFields: MageField[] = []
+  readonly abilityBook = new AbilityBook()
   trap: Trap | null = null
   cooldowns = { attack: 0, cleave: 0, burst: 0 }
   playerAction: PlayerAction | null = null
@@ -125,7 +129,7 @@ export class Game {
     const dungeon = bossDungeons[this.zone]
     return this.unclaimedLoot.find(reward => reward.clear === this.dungeonClears && reward.dungeon === dungeon)
   }
-  get landmarks() { return this.region.landmarks.filter(site => site.id !== 'loot' || !!this.lootAtChest) }
+  get landmarks() { return this.spellLab ? [] : this.region.landmarks.filter(site => site.id !== 'loot' || !!this.lootAtChest) }
   get kit() { return kits[this.className] }
   get level() { return levelFor(this.xp) }
   get canPromote() { return this.className === 'Novice' && this.level >= promotionLevel }
@@ -139,6 +143,54 @@ export class Game {
     return !!this.masterySkill && this.zone !== 'city' && this.phase === 'fighting' && this.masteryCooldown === 0
   }
   get gearBonuses() { return gearStats(this.equipment) }
+
+  constructor(readonly spellLab = false) {
+    if (!spellLab) return
+    this.className = 'Mage'
+    this.player.maxHp = this.kit.maxHp
+    this.enter('yard')
+  }
+
+  canUseAbility(id: AbilityId) {
+    return this.zone !== 'city' && (this.phase === 'fighting' || this.spellLab && this.phase === 'cleared')
+      && this.abilityBook.cooldown(id) === 0
+  }
+
+  useAbility(id: AbilityId, cursor?: Point) {
+    if (!this.canUseAbility(id)) return false
+    this.stopChannel()
+    if (!this.abilityBook.cast(id, this.player.position, this.player.facing, cursor, this.abilityWorld)) return false
+    this.notice = abilities[id].name + '.'
+    if (abilities[id].shape === 'beam') {
+      this.target = null
+      this.path = []
+      this.destination = null
+      this.pendingLandmark = null
+      this.playerAction = { kind: 'channel', elapsed: 0 }
+    } else this.beginMageCast(abilities[id].animation)
+    return true
+  }
+
+  private stopChannel() {
+    if (!this.abilityBook.channeling) return
+    this.abilityBook.interruptChannel()
+    if (this.playerAction?.kind === 'channel') this.playerAction = null
+  }
+
+  private readonly abilityWorld: Parameters<AbilityBook['cast']>[4] = {
+    clearShot: (from, to) => this.region.navigation.clearShot(from, to),
+    walkablePoint: point => this.region.navigation.walkablePoint(point),
+    enemies: () => this.enemies.map(enemy => ({ id: enemy.id, hp: enemy.hp, position: enemy.position,
+      radius: isBossEnemy(enemy.kind) ? 0.85 : 0.3 })),
+    hit: (id, damage, status) => {
+      const enemy = this.enemies.find(unit => unit.id === id)
+      if (!enemy?.hp) return
+      this.hurtEnemy(enemy, damage + this.damageBonus(true))
+      if (!enemy.hp || !status) return
+      enemy.slowed = Math.max(enemy.slowed, status.slow ?? 0)
+      if (!isBossEnemy(enemy.kind)) enemy.rooted = Math.max(enemy.rooted, status.root ?? 0)
+    },
+  }
   get trinketSkill() { return this.equipment.trinket && itemDefinition(this.equipment.trinket).skill }
   private get passive() { return this.equipment.trinket && itemDefinition(this.equipment.trinket).passive }
   get canUseTrinket() {
@@ -400,6 +452,10 @@ export class Game {
   closeTrainer() { this.trainerOpen = false }
 
   returnToSpawn() {
+    if (this.spellLab) {
+      this.enter('yard')
+      return
+    }
     this.enter(this.phase === 'defeated' && !inDungeon(this.zone) ? 'city' : this.zone,
       isBossRoom(this.zone) && this.phase === 'cleared')
   }
@@ -432,6 +488,7 @@ export class Game {
     this.effects = []
     this.projectiles = []
     this.mageFields = []
+    this.abilityBook.clear()
     this.trap = null
     this.retreatHold = 0
     this.playerAction = null
@@ -450,6 +507,7 @@ export class Game {
 
   move(point: Point) {
     if (!this.player.hp || this.trainerOpen || this.portalOpen) return
+    this.stopChannel()
     this.cancelBasicWindup()
     this.pendingLandmark = null
     this.target = null
@@ -459,6 +517,7 @@ export class Game {
 
   turnToward(point: Point) {
     if (!this.player.hp || this.trainerOpen || this.portalOpen || distance(this.player.position, point) < 0.08) return
+    this.stopChannel()
     this.cancelBasicWindup()
     this.target = null
     this.pendingLandmark = null
@@ -469,6 +528,7 @@ export class Game {
 
   select(enemy: Enemy) {
     if (!this.player.hp || !enemy.hp) return
+    this.stopChannel()
     this.pendingLandmark = null
     if (enemy !== this.target) this.cancelBasicWindup()
     this.target = enemy
@@ -561,7 +621,7 @@ export class Game {
     const previous = action.elapsed
     const { impact, duration } = playerMoves[action.kind]
     action.elapsed += dt
-    if (action.kind === 'mage-cast') {
+    if (action.kind === 'mage-cast' || action.kind === 'channel') {
       if (action.elapsed >= duration) this.playerAction = null
       return
     }
@@ -592,7 +652,7 @@ export class Game {
     if (action.elapsed >= duration) this.playerAction = null
   }
 
-  private releaseArrow(action: PlayerAction & Exclude<PlayerMove, { kind: 'mage-cast' }>) {
+  private releaseArrow(action: PlayerAction & Exclude<PlayerMove, { kind: 'mage-cast' | 'channel' }>) {
     const center = action.kind === 'burst' ? action.center : action.target?.position
     if (!center) return
     const vector = direction(this.player.position, center)
@@ -636,8 +696,8 @@ export class Game {
     })
   }
 
-  private beginMageCast() {
-    this.playerAction = { kind: 'mage-cast', elapsed: 0 }
+  private beginMageCast(clip?: string) {
+    this.playerAction = { kind: 'mage-cast', elapsed: 0, clip }
     this.effect(this.player.position, 0.91, 'arcane-cast')
   }
 
@@ -838,6 +898,7 @@ export class Game {
       return
     }
     this.phase = 'defeated'
+    this.stopChannel()
     this.playerAction = null
     this.notice = 'You fell in ' + this.region.name + '.'
     this.destination = null
@@ -860,6 +921,7 @@ export class Game {
       actor.moving = false
     }
     if (!this.player.hp) return
+    this.abilityBook.step(dt, this.abilityWorld)
     this.retreatHold = Math.max(0, this.retreatHold - dt)
     this.specializationCooldown = Math.max(0, this.specializationCooldown - dt)
     this.riposteTime = Math.max(0, this.riposteTime - dt)
@@ -940,6 +1002,7 @@ export class Game {
       }
     }
     enemy.slowed = Math.max(0, enemy.slowed - dt)
+    enemy.rooted = Math.max(0, enemy.rooted - dt)
     enemy.stagger = Math.max(0, enemy.stagger - dt)
     if (enemy.stagger > 0) return
     if (!enemy.active) {
@@ -1019,6 +1082,7 @@ export class Game {
       }
       return
     }
+    if (enemy.rooted > 0) return
     if ((enemy.repath -= dt) <= 0) {
       enemy.path = findPath(enemy.position, player.position)
       enemy.repath = 0.25

@@ -7,6 +7,7 @@ import { createPortalMenu } from './portal-menu'
 import { specializations, xpProgress, type Specialization } from './progression'
 import { snare } from './archery'
 import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
+import { abilities, abilityIds, type AbilityId } from './abilities'
 import './style.css'
 
 const html = (id: string) => document.getElementById(id)!
@@ -29,9 +30,11 @@ const hud = {
   leftClickAction: html('left-click-action'),
   landmarks: html('landmarks'), trainerNote: html('trainer-note'), classOptions: html('class-options'),
 }
-const game = new Game()
+const labAvailable = import.meta.env.DEV
+const game = new Game(labAvailable && new URLSearchParams(location.search).has('spell-lab'))
 let aiming: 'burst' | 'trap' | null = null
 let pointer: MouseEvent | null = null
+let labCursor: Point | undefined
 let view: ArenaView
 let zone: Zone | null = null
 let landmarkKey = ''
@@ -43,6 +46,7 @@ function setText(element: HTMLElement, value: string) {
 
 function reset() {
   game.returnToSpawn()
+  labCursor = undefined
   aiming = null
   view.resetTracking()
 }
@@ -133,9 +137,9 @@ function updateHud() {
   if (phase !== 'fighting' || game.zone === 'city') aiming = null
   world.classList.toggle('aiming', !!aiming)
   hud.encounter.hidden = game.zone === 'city'
-  setText(hud.title, game.region.name)
-  setText(hud.subtitle, game.region.subtitle)
-  setText(hud.resetLabel, isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
+  setText(hud.title, game.spellLab ? 'Training Yard · Spell Lab' : game.region.name)
+  setText(hud.subtitle, game.spellLab ? 'Cast with 1–6. Left-click to face, or aim with the cursor for ground spells.' : game.region.subtitle)
+  setText(hud.resetLabel, game.spellLab ? 'Reset encounter' : isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + Math.max(game.region.enemies.length, game.enemies.length))
   setText(hud.notice, game.notice)
@@ -194,9 +198,10 @@ function updateHud() {
   hud.end.hidden = !defeated
   if (defeated) {
     setText(hud.endTitle, 'You fell')
-    setText(hud.endMessage, inDungeon(game.zone) ? 'Retry this room from its entrance with full health.'
+    setText(hud.endMessage, game.spellLab ? 'Reset the encounter to restore health and clear spell cooldowns.'
+      : inDungeon(game.zone) ? 'Retry this room from its entrance with full health.'
       : 'Respawn in Floodgate City. Your earned XP is kept.')
-    setText(hud.retry, inDungeon(game.zone) ? 'Retry room' : 'Respawn in City')
+    setText(hud.retry, game.spellLab ? 'Reset encounter' : inDungeon(game.zone) ? 'Retry room' : 'Respawn in City')
     if (justEnded) hud.retry.focus()
   }
   if (game.trainerOpen) {
@@ -217,7 +222,7 @@ function updateHud() {
 }
 
 async function start() {
-  const menu = await createMenu(game, () => {
+  const menu = game.spellLab ? { paused: false, keepProgress() {} } : await createMenu(game, () => {
     aiming = null
     view?.resetTracking()
   })
@@ -229,12 +234,16 @@ async function start() {
     menu.keepProgress()
   })
   const canvas = view.canvas
+  const labLink = html('spell-lab-link') as HTMLAnchorElement
+  labLink.hidden = !labAvailable
+  const labControls = game.spellLab ? createSpellLab(labLink) : []
   canvas.addEventListener('contextmenu', event => event.preventDefault())
   canvas.addEventListener('pointermove', event => {
     pointer = event
     world.classList.toggle('portal-hover', game.zone === 'city' && view.hitsPortal(event))
   })
   canvas.addEventListener('pointerleave', () => {
+    if (game.spellLab && pointer) labCursor = view.pick(pointer, game, false).point ?? labCursor
     pointer = null
     world.classList.remove('portal-hover')
   })
@@ -297,6 +306,12 @@ async function start() {
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
     if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open || game.portalOpen || menu.paused || inventory.paused) return
+    if (game.spellLab) {
+      const id = abilityIds[Number(event.key) - 1]
+      if (id) castLabAbility(id)
+      else if (event.key.toLowerCase() === 'r') reset()
+      return
+    }
     switch (event.key.toLowerCase()) {
       case 'q': game.castCleave(); break
       case 'e': toggleAim(); break
@@ -319,6 +334,11 @@ async function start() {
       accumulator -= tick
     }
     updateHud()
+    for (const { id, control, status } of labControls) {
+      const remaining = game.abilityBook.cooldown(id)
+      control.disabled = !game.canUseAbility(id)
+      setText(status, remaining > 0 ? remaining.toFixed(1) + 's' : abilities[id].aim === 'facing' ? 'Facing' : 'Cursor')
+    }
     portal.update()
     menu.keepProgress()
     inventory.updateBadge()
@@ -332,6 +352,49 @@ async function start() {
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
+}
+
+function castLabAbility(id: AbilityId) {
+  if (pointer) labCursor = view.pick(pointer, game, false).point ?? labCursor
+  game.useAbility(id, labCursor)
+}
+
+function createSpellLab(link: HTMLAnchorElement) {
+  const url = new URL(location.href)
+  url.searchParams.delete('spell-lab')
+  link.href = url.href
+  link.textContent = 'Exit Spell Lab'
+  for (const id of ['open-inventory', 'open-saves', 'open-settings']) html(id).hidden = true
+  document.querySelector<HTMLElement>('.combat-bar .abilities')!.hidden = true
+  for (const id of ['level-label', 'xp-value', 'xp-progress']) html(id).parentElement!.hidden = true
+  document.querySelector<HTMLElement>('.controls')!.hidden = true
+  const bar = html('spell-lab-bar')
+  bar.hidden = false
+  return abilityIds.map((id, index) => {
+    const { name, icon, color, description, range } = abilities[id]
+    const control = document.createElement('button')
+    control.type = 'button'
+    control.className = 'ability'
+    control.style.setProperty('--spell', '#' + color.toString(16).padStart(6, '0'))
+    control.title = description + ' Range ' + range + '.'
+    control.setAttribute('aria-keyshortcuts', String(index + 1))
+    const symbol = document.createElement('span')
+    symbol.className = 'ability-icon'
+    symbol.setAttribute('aria-hidden', 'true')
+    symbol.textContent = icon
+    const label = document.createElement('span')
+    label.className = 'ability-text'
+    const title = document.createElement('strong')
+    title.textContent = name
+    const status = document.createElement('small')
+    const key = document.createElement('kbd')
+    key.textContent = String(index + 1)
+    label.append(title, status)
+    control.append(symbol, label, key)
+    control.addEventListener('click', () => castLabAbility(id))
+    bar.append(control)
+    return { id, control, status }
+  })
 }
 
 start().catch(error => {

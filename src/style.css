@@ -70,6 +70,14 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .ability-text small { font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .controls { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--muted); font-size: .75rem; }
 .controls strong { color: #d9e1d4; margin-right: 4px; }
+.top-actions a { color: inherit; text-decoration: none; }
+.spell-lab-bar { flex: 1 1 950px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.spell-lab-bar .ability { min-width: 0; }
+.spell-lab-bar .ability-icon { flex: none; color: var(--spell); background: color-mix(in srgb, var(--spell) 19%, var(--panel)); }
+.spell-lab-bar .ability-text { white-space: normal; }
+@media (max-width: 1000px) { .spell-lab-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .spell-lab-bar { flex-basis: auto; } }
+@media (max-width: 490px) { .spell-lab-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) {
   .topbar { padding-inline: 14px; height: 48px; }
   main { width: calc(100% - 24px); padding-top: 14px; }

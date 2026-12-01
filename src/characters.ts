@@ -53,7 +53,7 @@ export function loadCharacter(kind: Kind, scout = false) {
       runeGem,
       equip,
       pose(pose: Pose, flash: boolean) {
-        const current = clips.get(pose.clip)
+        const current = clips.get(pose.clip) ?? clips.get('Cast') ?? clips.get('Idle')
         for (const action of clips.values()) action.setEffectiveWeight(action === current ? 1 : 0)
         if (current) current.time = Math.min(pose.time, current.getClip().duration - 0.00001)
         mixer.update(0)

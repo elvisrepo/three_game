@@ -1,0 +1,164 @@
+import { direction, project, travelDistance } from './archery'
+import { heading } from './mage'
+import { distance, type Point } from './navigation'
+
+type Status = { slow?: number; root?: number }
+type Definition = { name: string; description: string; icon: string; color: number; range: number; cooldown: number;
+  damage: number; duration: number; animation: string; status?: Status }
+type Line = { shape: 'line'; aim: 'facing'; width: number; speed: number }
+type Meteor = { shape: 'meteor'; aim: 'cursor'; radius: number; flight: number; pulse: number; pulseDamage: number }
+type Beam = { shape: 'beam'; aim: 'facing'; width: number; pulse: number }
+type Field = { shape: 'field'; aim: 'cursor'; radius: number; innerRadius: number }
+
+export const abilities = {
+  frostLance: { name: 'Frost Lance', description: 'Ice erupts in a line ahead and slows enemies it hits.',
+    icon: '❄', color: 0x6ddaff, shape: 'line', aim: 'facing', range: 8.5, width: 0.82, speed: 18,
+    damage: 28, status: { slow: 2.6 }, cooldown: 3.5, duration: 0.94, animation: 'QuickCast' },
+  stormLance: { name: 'Storm Lance', description: 'Lightning strikes all enemies along a narrow line ahead.',
+    icon: 'ϟ', color: 0xb7a4ff, shape: 'line', aim: 'facing', range: 10, width: 0.47, speed: 48,
+    damage: 39, cooldown: 4.5, duration: 0.43, animation: 'QuickCast' },
+  cinderFall: { name: 'Cinder Fall', description: 'Lob a meteor at the cursor. Its crater deals damage over time.',
+    icon: '◆', color: 0xff813f, shape: 'meteor', aim: 'cursor', range: 9.5, radius: 2.65,
+    flight: 0.65, pulse: 0.6, pulseDamage: 7, damage: 40, cooldown: 7, duration: 3.05, animation: 'ThrowCast' },
+  novaBeam: { name: 'Nova Beam', description: 'Channel a piercing beam along your facing. Moving ends the channel.',
+    icon: '✧', color: 0x6cefff, shape: 'beam', aim: 'facing', range: 10.5, width: 0.75,
+    pulse: 0.2, damage: 12, cooldown: 7.5, duration: 1.2, animation: 'Channel' },
+  voltaicSnare: { name: 'Voltaic Snare', description: 'Drop an electric field at the cursor. Enemies are briefly rooted on entry.',
+    icon: '⌁', color: 0xc18aff, shape: 'field', aim: 'cursor', range: 8, radius: 2.45, innerRadius: 0,
+    damage: 22, status: { root: 1.3, slow: 1.6 }, cooldown: 6.5, duration: 3.2, animation: 'GroundCast' },
+  glacialCrown: { name: 'Glacial Crown', description: 'Raise a ring of ice at the cursor. Its rim damages and slows enemies that cross it.',
+    icon: '◇', color: 0x7eeefc, shape: 'field', aim: 'cursor', range: 8, radius: 2.9, innerRadius: 1.85,
+    damage: 31, status: { slow: 2.8 }, cooldown: 7, duration: 3.6, animation: 'GroundCast' },
+} as const satisfies Record<string, Definition & (Line | Meteor | Beam | Field)>
+
+export type AbilityId = keyof typeof abilities
+export const abilityIds = Object.keys(abilities) as AbilityId[]
+type Enemy = { id: string; position: Point; hp: number; radius: number }
+type World = {
+  enemies(): Enemy[]
+  clearShot(from: Point, to: Point): boolean
+  walkablePoint(point: Point): Point
+  hit(id: string, damage: number, status?: Status): void
+}
+export type AbilityCast = {
+  id: AbilityId
+  origin: Point
+  direction: Point
+  end: Point
+  length: number
+  age: number
+  lifetime: number
+  nextPulse: number
+  touched: Set<string>
+}
+
+function groundPoint(origin: Point, vector: Point, reach: number, walkable: World['walkablePoint']) {
+  for (let length = reach; length > 0; length -= 0.12) {
+    const point = project(origin, vector, length)
+    if (distance(point, walkable(point)) < 0.01) return point
+  }
+  return { ...origin }
+}
+
+function inLine(cast: AbilityCast, enemy: Enemy, length: number, width: number, start: number) {
+  const dx = enemy.position.x - cast.origin.x
+  const dz = enemy.position.z - cast.origin.z
+  const depth = dx * cast.direction.x + dz * cast.direction.z
+  const side = Math.abs(dx * cast.direction.z - dz * cast.direction.x)
+  return depth >= 0 && depth + enemy.radius >= start && depth <= length + enemy.radius && side <= width + enemy.radius
+}
+
+export class AbilityBook {
+  casts: AbilityCast[] = []
+  private cooldowns = new Map<AbilityId, number>()
+
+  cooldown(id: AbilityId) { return this.cooldowns.get(id) ?? 0 }
+  get channeling() { return this.casts.some(cast => cast.id === 'novaBeam') }
+
+  interruptChannel() {
+    this.casts = this.casts.filter(cast => cast.id !== 'novaBeam')
+  }
+
+  clear() {
+    this.casts = []
+    this.cooldowns.clear()
+  }
+
+  cast(id: AbilityId, origin: Point, facing: number, cursor: Point | undefined, world: World) {
+    if (this.cooldown(id) > 0) return false
+    const skill = abilities[id]
+    if (skill.shape === 'beam' && this.channeling) return false
+    const forward = heading(facing)
+    const vector = skill.aim === 'cursor' && cursor ? direction(origin, cursor) ?? forward : forward
+    const reach = skill.aim === 'cursor' && cursor ? Math.min(skill.range, distance(origin, cursor)) : skill.range
+    const end = skill.aim === 'facing'
+      ? project(origin, vector, travelDistance({ position: origin, direction: vector }, reach, world.clearShot))
+      : groundPoint(origin, vector, reach, world.walkablePoint)
+    const length = distance(origin, end)
+    const lifetime = skill.duration + (skill.shape === 'line' ? length / skill.speed : 0)
+    const cast: AbilityCast = { id, origin: { ...origin }, direction: vector, end, length, age: 0, lifetime,
+      nextPulse: skill.shape === 'meteor' ? skill.flight : 0, touched: new Set() }
+    this.casts.push(cast)
+    this.cooldowns.set(id, skill.cooldown)
+    this.resolve(cast, world)
+    return true
+  }
+
+  step(dt: number, world: World) {
+    for (const [id, remaining] of this.cooldowns) {
+      if (remaining <= dt) this.cooldowns.delete(id)
+      else this.cooldowns.set(id, remaining - dt)
+    }
+    for (const cast of this.casts) {
+      const previousAge = cast.age
+      cast.age = Math.min(cast.age + dt, cast.lifetime)
+      this.resolve(cast, world, previousAge)
+    }
+    this.casts = this.casts.filter(cast => cast.age < cast.lifetime)
+  }
+
+  private resolve(cast: AbilityCast, world: World, previousAge = 0) {
+    const skill: Definition & (Line | Meteor | Beam | Field) = abilities[cast.id]
+    if (skill.shape === 'meteor' || skill.shape === 'beam') {
+      while (cast.nextPulse <= cast.age + 0.00001 && cast.nextPulse < cast.lifetime - 0.00001) {
+        if (skill.shape === 'beam') {
+          this.hitLine(cast, world, cast.length, skill.width, skill.damage)
+        } else {
+          const impact = cast.nextPulse === skill.flight
+          this.hitArea(cast, world, skill.radius, 0, impact ? skill.damage : skill.pulseDamage)
+        }
+        cast.nextPulse += skill.pulse
+      }
+    } else if (skill.shape === 'line') {
+      const front = cast.age * skill.speed
+      const start = previousAge * skill.speed
+      if (cast.age > 0 && start <= cast.length) {
+        this.hitLine(cast, world, Math.min(front, cast.length), skill.width, skill.damage, skill.status, start)
+      }
+    } else {
+      this.hitArea(cast, world, skill.radius, skill.innerRadius, skill.damage, skill.status, true)
+    }
+  }
+
+  private hitLine(cast: AbilityCast, world: World, length: number, width: number, damage: number, status?: Status, start?: number) {
+    if (cast.length < 0.05) return
+    for (const enemy of world.enemies()) {
+      if (!inLine(cast, enemy, length, width, start ?? 0) || !world.clearShot(cast.origin, enemy.position)) continue
+      this.hit(cast, world, enemy, damage, status, start !== undefined)
+    }
+  }
+
+  private hitArea(cast: AbilityCast, world: World, radius: number, inner: number, damage: number, status?: Status, once = false) {
+    for (const enemy of world.enemies()) {
+      const gap = distance(cast.end, enemy.position)
+      if (gap < inner || gap > radius || !world.clearShot(cast.end, enemy.position)) continue
+      this.hit(cast, world, enemy, damage, status, once)
+    }
+  }
+
+  private hit(cast: AbilityCast, world: World, enemy: Enemy, damage: number, status?: Status, once = false) {
+    if (!enemy.hp || once && cast.touched.has(enemy.id)) return
+    if (once) cast.touched.add(enemy.id)
+    world.hit(enemy.id, damage, status)
+  }
+}
