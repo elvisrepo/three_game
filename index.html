@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#141914" />
+  <title>Floodgate | Training Yard</title>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>FLOODGATE</span></div>
+      <span class="mode"><i></i> Single player</span>
+    </header>
+    <main>
+      <div class="heading">
+        <div><h1>Training Yard</h1><p>Defeat the guards and rune casters.</p></div>
+        <button id="reset" class="reset" type="button">Restart <kbd>R</kbd></button>
+      </div>
+      <section class="arena" aria-label="Training arena">
+        <div id="world"></div>
+        <div class="encounter"><span class="encounter-mark" aria-hidden="true">◈</span><span>Enemies defeated</span><strong id="kills">0 / 4</strong></div>
+        <div id="target" class="target" hidden>
+          <strong id="target-name"></strong><span id="target-value"></span>
+          <div class="track"><div id="target-health" class="fill"></div></div>
+        </div>
+        <div id="end" class="end" hidden>
+          <div class="end-card"><h2 id="end-title"></h2><p id="end-message"></p><button id="retry" type="button"></button></div>
+        </div>
+        <div class="feed"><i></i><span id="notice" role="status">Approach an enemy to begin.</span></div>
+        <button class="zoom" id="zoom-out" aria-label="Zoom out" type="button">−</button>
+        <button class="zoom" id="zoom-in" aria-label="Zoom in" type="button">+</button>
+      </section>
+      <section class="combat-bar" aria-label="Combat controls">
+        <div class="character">
+          <span class="crest" aria-hidden="true">◇</span>
+          <div class="character-info">
+            <div class="character-label"><strong>Novice</strong><span id="health-value">100 / 100</span></div>
+            <div class="track" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="health" class="fill"></div></div>
+          </div>
+        </div>
+        <div class="abilities">
+          <button class="ability cleave" id="cleave" type="button" title="Strike nearby enemies for 35 damage">
+            <span class="ability-icon" aria-hidden="true">⟋</span><span class="ability-text"><strong>Cleave</strong><small id="cleave-state">Ready</small></span><kbd>Q</kbd>
+          </button>
+          <button class="ability burst" id="burst" type="button" aria-pressed="false" title="Aim an area attack that deals 46 damage">
+            <span class="ability-icon" aria-hidden="true">✦</span><span class="ability-text"><strong>Rune Burst</strong><small id="burst-state">Ready</small></span><kbd>E</kbd>
+          </button>
+        </div>
+      </section>
+      <p class="controls"><span><strong>Right click</strong> Move or auto-attack</span><span><strong>Left click</strong> Cast aimed skill</span><span><strong>Scroll</strong> Zoom</span></p>
+    </main>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

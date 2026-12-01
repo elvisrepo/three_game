@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "name": "floodgate-training",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "private": true,
+  "devDependencies": {
+    "vite": "^8.4.0"
+  }
+}
