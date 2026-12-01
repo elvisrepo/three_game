@@ -1,17 +1,18 @@
-import { promotionLevel, levelFor, maxXp, type ClassName } from './progression'
+import { dungeonXp, masteryLevel, promotionLevel, levelFor, maxXp, noviceXpCap, type ClassName } from './progression'
 import { inDungeon, regions, type Zone } from './world'
-import { gearSlots, isItemId, itemDefinition, rollGuardianLoot, type Equipment, type Inventory, type Loot } from './items'
+import { gearSlots, isItemId, itemDefinition, rollDungeonLoot, type Equipment, type Inventory, type Loot } from './items'
 
 export const xpRates = [1, 2, 5, 10] as const
 export type XpRate = typeof xpRates[number]
 export type Snapshot = {
-  version: 2
+  version: 3
   zone: Zone
   className: ClassName
   xp: number
   fieldDefeats: string[]
   roomCleared: boolean
   dungeonClears: number
+  pumpworksClears: number
   inventory: Inventory
   equipment: Equipment
   unclaimedLoot: Loot[]
@@ -28,17 +29,21 @@ export function readRate(value: unknown): XpRate {
 export function readSnapshot(value: unknown): Snapshot | null {
   if (!value || typeof value !== 'object') return null
   const data = value as Omit<Partial<Snapshot>, 'version'> & { version?: unknown }
-  if ((data.version !== 1 && data.version !== 2) || typeof data.zone !== 'string' || !Object.hasOwn(regions, data.zone)) return null
+  if ((data.version !== 1 && data.version !== 2 && data.version !== 3)
+    || typeof data.zone !== 'string' || !Object.hasOwn(regions, data.zone)) return null
   if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage') return null
   if (typeof data.xp !== 'number' || !Number.isInteger(data.xp) || data.xp < 0 || data.xp > maxXp) return null
   if ((data.className !== 'Novice' && levelFor(data.xp) < promotionLevel)
     || (data.className === 'Novice' && inDungeon(data.zone))) return null
   if (!Array.isArray(data.fieldDefeats) || typeof data.roomCleared !== 'boolean'
     || typeof data.dungeonClears !== 'number' || !Number.isSafeInteger(data.dungeonClears) || data.dungeonClears < 0) return null
+  const pumpworksClears = data.version === 3 ? data.pumpworksClears : 0
+  if (typeof pumpworksClears !== 'number' || !Number.isSafeInteger(pumpworksClears)
+    || pumpworksClears < 0 || pumpworksClears > data.dungeonClears) return null
   const inventory: Inventory = {}
   const equipment: Equipment = {}
   const unclaimedLoot: Loot[] = []
-  if (data.version === 2) {
+  if (data.version === 2 || data.version === 3) {
     if (!data.inventory || typeof data.inventory !== 'object' || Array.isArray(data.inventory)
       || !data.equipment || typeof data.equipment !== 'object' || Array.isArray(data.equipment)
       || !Array.isArray(data.unclaimedLoot)) return null
@@ -56,18 +61,24 @@ export function readSnapshot(value: unknown): Snapshot | null {
     for (const reward of data.unclaimedLoot) {
       if (!reward || !isItemId(reward.item) || !Number.isSafeInteger(reward.clear)
         || reward.clear <= 0 || reward.clear > data.dungeonClears || clears.has(reward.clear)) return null
+      const dungeon = data.version === 2 ? 'floodgate' : reward.dungeon
+      if (dungeon !== 'floodgate' && dungeon !== 'pumpworks') return null
       clears.add(reward.clear)
-      unclaimedLoot.push({ clear: reward.clear, item: reward.item })
+      unclaimedLoot.push({ clear: reward.clear, item: reward.item, dungeon })
     }
   } else if (data.zone === 'guardian' && data.roomCleared && data.dungeonClears > 0) {
     // A cleared legacy chamber had one unpaid reward. The same checkpoint always gets the same item.
     const seed = Math.imul(data.dungeonClears, 0x9e3779b9) >>> 0
-    unclaimedLoot.push({ clear: data.dungeonClears, item: rollGuardianLoot(seed / 0x100000000) })
+    unclaimedLoot.push({ clear: data.dungeonClears, item: rollDungeonLoot('floodgate', seed / 0x100000000), dungeon: 'floodgate' })
   }
   const defeats = new Set(regions.field.enemies.map(enemy => enemy.id))
-  return { version: 2, zone: data.zone, className: data.className, xp: data.xp,
+  const xp = data.className === 'Novice' ? Math.min(data.xp, noviceXpCap)
+    : data.version !== 3 && data.dungeonClears > 0 ? Math.max(data.xp, noviceXpCap + dungeonXp.floodgate) : data.xp
+  if ((data.zone === 'intake' || data.zone === 'furnace')
+    && (data.dungeonClears <= pumpworksClears || levelFor(xp) < masteryLevel)) return null
+  return { version: 3, zone: data.zone, className: data.className, xp,
     fieldDefeats: [...new Set(data.fieldDefeats.filter(id => defeats.has(id)))],
-    roomCleared: data.roomCleared && inDungeon(data.zone), dungeonClears: data.dungeonClears,
+    roomCleared: data.roomCleared && inDungeon(data.zone), dungeonClears: data.dungeonClears, pumpworksClears,
     inventory, equipment, unclaimedLoot }
 }
 

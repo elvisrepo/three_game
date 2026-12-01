@@ -1,9 +1,10 @@
 import { distance, type Point } from './navigation'
+import type { HeatLane } from './pumpworks'
 
 export const sweepHalfAngle = 1.05
 export type Strike = {
   center: Point; radius: number; remaining: number; duration: number; damage: number
-  pattern?: 'sweep' | 'sigils'; facing?: number; extra?: Point[]
+  pattern?: 'sweep' | 'sigils' | 'heat'; facing?: number; extra?: Point[]; lanes?: HeatLane[]
 }
 
 export function guardianStrike(position: Point, facing: number, player: Point, sequence: number,

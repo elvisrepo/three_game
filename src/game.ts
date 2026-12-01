@@ -1,23 +1,29 @@
 import { distance, type Point } from './navigation'
-import { kits, levelFor, maxXp, promotionLevel, type ClassName, type Promotion } from './progression'
-import { inDungeon, regions, type EnemyKind, type LandmarkId, type Zone } from './world'
+import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, noviceXpCap, promotionLevel, type ClassName, type Promotion } from './progression'
+import { bossDungeons, inDungeon, isBossRoom, regions, type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
-import { gearStats, itemDefinition, rollGuardianLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
+import { gearStats, itemDefinition, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
+import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import type { Snapshot, XpRate } from './saves'
 
 type Actor = { position: Point; hp: number; maxHp: number; facing: number; flash: number; swing: number; moving: boolean }
-type Enemy = Actor & {
-  id: string; name: string; kind: EnemyKind; xp: number; active: boolean
-  cooldown: number; strike: Strike | null; path: Point[]; repath: number; slowed: number
+type Enemy = Actor & EnemyDefinition & {
+  active: boolean
+  cooldown: number; strike: Strike | null; path: Point[]; repath: number; slowed: number; stagger: number
   lastPattern?: Strike['pattern']
 }
 export type Effect = {
-  center: Point; radius: number; kind: 'attack' | 'cleave' | 'burst' | 'enemy' | 'rune' | 'frost' | 'rush' | 'arcane' | 'sweep'
+  center: Point; radius: number; kind: 'attack' | 'cleave' | 'burst' | 'enemy' | 'rune' | 'frost' | 'rush' | 'arcane' | 'sweep' | 'slam' | 'blink' | 'summon'
   facing?: number
   from?: Point
   life: number; duration: number
 }
 const fieldClearXp = 50
+const makeEnemy = (definition: EnemyDefinition): Enemy => ({
+  ...definition, position: { ...definition.position }, hp: definition.maxHp, facing: 0,
+  flash: 0, swing: 0, moving: false, active: false, strike: null, cooldown: 0.4, path: [],
+  repath: 0, slowed: 0, stagger: 0,
+})
 export const playerMoves = {
   attack: { clip: 'Attack', impact: 0.20, duration: 0.44 },
   cleave: { clip: 'Cleave', impact: 0.25, duration: 0.55 },
@@ -71,6 +77,12 @@ export class Game {
   pendingLandmark: LandmarkId | null = null
   trainerOpen = false
   dungeonClears = 0
+  pumpworksClears = 0
+  heatLanes: HeatLane[] = []
+  heatRemaining = 0
+  masteryCooldown = 0
+  private heatTick = 0
+  private wardenWaves = 0
   inventory: Inventory = {}
   equipment: Equipment = {}
   unclaimedLoot: Loot[] = []
@@ -84,13 +96,18 @@ export class Game {
 
   get region() { return regions[this.zone] }
   get lootAtChest() {
-    return this.zone === 'guardian' && this.phase === 'cleared'
-      ? this.unclaimedLoot.find(reward => reward.clear === this.dungeonClears) : undefined
+    if (!isBossRoom(this.zone) || this.phase !== 'cleared') return undefined
+    const dungeon = bossDungeons[this.zone]
+    return this.unclaimedLoot.find(reward => reward.clear === this.dungeonClears && reward.dungeon === dungeon)
   }
   get landmarks() { return this.region.landmarks.filter(site => site.id !== 'loot' || !!this.lootAtChest) }
   get kit() { return kits[this.className] }
   get level() { return levelFor(this.xp) }
   get canPromote() { return this.className === 'Novice' && this.level >= promotionLevel }
+  get masterySkill() { return this.className === 'Novice' || this.level < masteryLevel ? null : mastery[this.className] }
+  get canUseMastery() {
+    return !!this.masterySkill && this.zone !== 'city' && this.phase === 'fighting' && this.masteryCooldown === 0
+  }
   get gearBonuses() { return gearStats(this.equipment) }
   get trinketSkill() { return this.equipment.trinket && itemDefinition(this.equipment.trinket).skill }
   get canUseTrinket() {
@@ -98,13 +115,15 @@ export class Game {
   }
   get defeats() {
     if (this.zone === 'field') return this.defeatedField.size
-    return this.phase === 'cleared' ? this.region.enemies.length : this.enemies.filter(enemy => !enemy.hp).length
+    return this.enemies.length ? this.enemies.filter(enemy => !enemy.hp).length
+      : this.phase === 'cleared' ? this.region.enemies.length : 0
   }
 
   snapshot(): Snapshot {
     const zone = this.phase === 'defeated' && !inDungeon(this.zone) ? 'city' : this.zone
-    return { version: 2, zone, className: this.className, xp: this.xp, fieldDefeats: [...this.defeatedField],
+    return { version: 3, zone, className: this.className, xp: this.xp, fieldDefeats: [...this.defeatedField],
       roomCleared: inDungeon(zone) && this.phase === 'cleared', dungeonClears: this.dungeonClears,
+      pumpworksClears: this.pumpworksClears,
       inventory: { ...this.inventory }, equipment: { ...this.equipment },
       unclaimedLoot: this.unclaimedLoot.map(reward => ({ ...reward })) }
   }
@@ -114,6 +133,7 @@ export class Game {
     this.xp = snapshot.xp
     this.defeatedField = new Set(snapshot.fieldDefeats)
     this.dungeonClears = snapshot.dungeonClears
+    this.pumpworksClears = snapshot.pumpworksClears
     this.inventory = { ...snapshot.inventory }
     this.equipment = { ...snapshot.equipment }
     this.unclaimedLoot = snapshot.unclaimedLoot.map(reward => ({ ...reward }))
@@ -157,6 +177,42 @@ export class Game {
     this.notice = 'Tide Ward will absorb up to ' + ward.capacity + ' damage.'
   }
 
+  canBlinkTo(point: Point) {
+    return distance(this.player.position, point) <= mastery.Mage.range
+      && distance(point, this.region.navigation.walkablePoint(point)) < 0.05
+  }
+
+  useMastery(point?: Point) {
+    if (!this.canUseMastery) return false
+    const origin = { ...this.player.position }
+    if (this.className === 'Mage') {
+      if (!point || !this.canBlinkTo(point)) {
+        this.notice = 'Choose open ground within Blink range.'
+        return false
+      }
+      this.masteryCooldown = mastery.Mage.cooldown
+      this.move(point)
+      this.player.position = { ...point }
+      this.path = []
+      this.destination = null
+      this.effect(point, mastery.Mage.radius, 'blink', origin)
+      this.notice = 'Blink.'
+      return true
+    }
+    this.masteryCooldown = mastery.Warrior.cooldown
+    this.effect(origin, mastery.Warrior.radius, 'slam')
+    this.notice = 'Seismic Slam.'
+    for (const enemy of this.enemies) {
+      if (!this.reachableEnemy(enemy, mastery.Warrior.radius)) continue
+      if (enemy.kind !== 'guardian' && enemy.kind !== 'warden') {
+        enemy.strike = null
+        enemy.stagger = 1.5
+      }
+      this.hurtEnemy(enemy, mastery.Warrior.damage + this.damageBonus(false))
+    }
+    return true
+  }
+
   approach(id: LandmarkId) {
     if (!this.player.hp || this.trainerOpen) return
     const landmark = this.landmarks.find(item => item.id === id)
@@ -172,7 +228,10 @@ export class Game {
 
   landmarkLock(id: LandmarkId) {
     if (id === 'sluice' && this.className === 'Novice') return 'Choose Warrior or Mage before entering the Ruined Floodgate.'
-    if ((id === 'cistern' || id === 'guardian') && this.phase !== 'cleared') return 'Clear this room to open the passage.'
+    if (id === 'intake' && (this.className === 'Novice' || this.dungeonClears <= this.pumpworksClears || this.level < masteryLevel)) {
+      return 'Defeat the Stone Guardian and reach level 12 to enter the Ashen Pumpworks.'
+    }
+    if ((id === 'cistern' || id === 'guardian' || id === 'furnace') && this.phase !== 'cleared') return 'Clear this room to open the passage.'
     return null
   }
 
@@ -189,7 +248,7 @@ export class Game {
 
   returnToSpawn() {
     this.enter(this.phase === 'defeated' && !inDungeon(this.zone) ? 'city' : this.zone,
-      this.zone === 'guardian' && this.phase === 'cleared')
+      isBossRoom(this.zone) && this.phase === 'cleared')
   }
 
   private enter(zone: Zone, roomCleared = false) {
@@ -197,17 +256,18 @@ export class Game {
     const arriving = this.phase !== 'defeated' && previous !== zone
     this.zone = zone
     const spawn = zone === 'city' && arriving
-      ? previous === 'field' ? { x: 0, z: -6.5 } : inDungeon(previous) ? { x: 8.4, z: -6.9 } : { x: 7.3, z: 5.6 }
+      ? previous === 'field' ? { x: 0, z: -6.5 } : previous === 'intake' || previous === 'furnace' ? { x: -7.4, z: -6.4 }
+        : inDungeon(previous) ? { x: 8.4, z: -6.9 } : { x: 7.3, z: 5.6 }
       : this.region.spawn
     Object.assign(this.player, { position: { ...spawn }, hp: this.player.maxHp, facing: Math.PI, flash: 0, swing: 0, moving: false })
     this.enemies = this.region.enemies
       .filter(enemy => !roomCleared && (zone !== 'field' || !this.defeatedField.has(enemy.id)))
-      .map(enemy => ({
-        ...enemy, position: { ...enemy.position }, hp: enemy.maxHp, facing: 0, flash: 0, swing: 0,
-        moving: false, active: false, strike: null, cooldown: 0.4, path: [], repath: 0, slowed: 0,
-      }))
+      .map(makeEnemy)
     this.phase = roomCleared || (zone === 'field' && !this.enemies.length) ? 'cleared' : 'fighting'
     this.guardianSequence = 0
+    this.wardenWaves = 0
+    this.heatLanes = []
+    this.heatRemaining = this.heatTick = this.masteryCooldown = 0
     this.pendingLandmark = null
     this.trainerOpen = false
     this.target = null
@@ -219,10 +279,11 @@ export class Game {
     this.trinketCooldown = this.wardRemaining = this.wardHealth = 0
     this.notice = zone === 'city'
       ? this.canPromote ? 'Visit the Class Trainer to choose your class.' : this.className === 'Novice'
-        ? 'Follow the Briarfields Gate to earn XP.' : 'Practice in the Training Yard or enter the Ruined Floodgate.'
+        ? 'Follow the Briarfields Gate to earn XP.' : this.landmarkLock('intake')
+          ? 'Practice in the Training Yard or enter the Ruined Floodgate.' : 'The Ashen Pumpworks gate is open.'
       : zone === 'field' ? this.phase === 'cleared' ? 'The Briarfields are clear.' : 'Clear the camps to reach level 10.'
-        : roomCleared ? (zone === 'guardian' ? this.lootAtChest
-          ? 'Stone Guardian defeated. Collect the guardian loot.' : 'Stone Guardian defeated. Return to Floodgate City.'
+        : roomCleared ? (isBossRoom(zone) ? this.lootAtChest
+          ? 'Dungeon cleared. Collect the chest.' : 'Dungeon cleared. Return to Floodgate City.'
           : 'Passage opened. Continue through the north gate.')
           : inDungeon(zone) ? this.region.subtitle : 'Approach an enemy to begin.'
   }
@@ -360,6 +421,13 @@ export class Game {
     enemy.active = true
     enemy.flash = 0.17
     enemy.hp = Math.max(0, enemy.hp - damage)
+    if (enemy.kind === 'warden') {
+      if (enemy.hp) this.summonCinderlings(enemy)
+      else {
+        this.heatLanes = []
+        this.heatRemaining = 0
+      }
+    }
     if (enemy.hp) return
     enemy.strike = null
     enemy.moving = false
@@ -371,8 +439,7 @@ export class Game {
     if (this.zone === 'field' && !this.defeatedField.has(enemy.id)) {
       const level = this.level
       this.defeatedField.add(enemy.id)
-      const earned = Math.min(maxXp - this.xp, enemy.xp * this.xpRate)
-      this.xp += earned
+      const earned = this.awardXp(enemy.xp, noviceXpCap)
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 14)
       this.notice = this.level > level ? 'Level ' + this.level + ' reached.'
         : (earned ? '+' + earned + ' XP · ' : '') + enemy.name + ' defeated.'
@@ -380,18 +447,82 @@ export class Game {
     if (this.enemies.every(unit => unit.hp === 0)) {
       this.phase = 'cleared'
       if (this.zone === 'field') {
-        const earned = Math.min(maxXp - this.xp, fieldClearXp * this.xpRate)
-        this.xp += earned
+        const earned = this.awardXp(fieldClearXp, noviceXpCap)
         this.notice = 'Briarfields cleared' + (earned ? ' · +' + earned + ' XP.' : '.')
           + (this.canPromote ? ' Return to the city for promotion.' : '')
-      } else if (this.zone === 'guardian') {
+      } else if (isBossRoom(this.zone)) {
+        const dungeon = bossDungeons[this.zone]
+        const priorLevel = this.level
+        const earned = this.awardXp(dungeonXp[dungeon], maxXp)
         this.dungeonClears++
-        this.unclaimedLoot.push({ clear: this.dungeonClears, item: rollGuardianLoot() })
+        if (dungeon === 'pumpworks') this.pumpworksClears++
+        this.unclaimedLoot.push({ clear: this.dungeonClears, item: rollDungeonLoot(dungeon), dungeon })
         this.gearRevision++
-        this.notice = 'Stone Guardian defeated. Collect the guardian loot.'
+        const learned = this.masterySkill
+        this.notice = 'Dungeon cleared' + (earned ? ' · +' + earned + ' XP.' : '.')
+          + (priorLevel < masteryLevel && learned ? ' Learned ' + learned.name + '.' : ' Collect the chest.')
       } else if (inDungeon(this.zone)) this.notice = 'Passage opened. Continue through the north gate.'
       else this.notice = 'Yard cleared. Restart the encounter or return to the city.'
     }
+  }
+
+  private awardXp(amount: number, cap: number) {
+    const earned = Math.max(0, Math.min(cap - this.xp, amount * this.xpRate))
+    this.xp += earned
+    return earned
+  }
+
+  private summonCinderlings(warden: Enemy) {
+    const fraction = warden.hp / warden.maxHp
+    const waves = Number(fraction <= 0.72) + Number(fraction <= 0.38)
+    while (this.wardenWaves < waves) {
+      const wave = this.wardenWaves++
+      const summons = [-1, 1].map((direction, index) => {
+        const point = this.region.navigation.walkablePoint({ x: direction * (wave ? 4.8 : 3.7), z: wave ? 1.3 : -1.1 })
+        this.effect(point, 0.9, 'summon')
+        return makeEnemy({
+          id: 'cinderling-' + wave + '-' + index, name: 'Cinderling', kind: 'scout',
+          position: point, maxHp: 32, xp: 0,
+        })
+      })
+      this.enemies = [...this.enemies, ...summons]
+      this.notice = 'The Furnace Warden summons Cinderlings.'
+    }
+  }
+
+  private updateHeat(dt: number) {
+    if (!this.heatLanes.length) return
+    this.heatRemaining = Math.max(0, this.heatRemaining - dt)
+    if (!this.heatRemaining) {
+      this.heatLanes = []
+      return
+    }
+    this.heatTick -= dt
+    if (this.heatTick > 0) return
+    this.heatTick = heat.interval
+    if (this.heatLanes.some(lane => laneContains(lane, this.player.position))) {
+      this.injurePlayer(heat.damage, 'The heated floor')
+    }
+  }
+
+  private injurePlayer(rawDamage: number, source: string) {
+    const armoredDamage = Math.max(1, rawDamage - this.gearBonuses.Armor)
+    const absorbed = Math.min(this.wardHealth, armoredDamage)
+    this.wardHealth -= absorbed
+    const damage = armoredDamage - absorbed
+    this.player.hp = Math.max(0, this.player.hp - damage)
+    if (damage) this.player.flash = 0.25
+    this.notice = damage ? source + ' hit you for ' + damage + '.' : 'Tide Ward blocked the hit.'
+    if (absorbed && damage) this.notice += ' Tide Ward absorbed ' + absorbed + '.'
+    if (this.player.hp) return
+    this.phase = 'defeated'
+    this.playerAction = null
+    this.notice = 'You fell in ' + this.region.name + '.'
+    this.destination = null
+    this.target = null
+    this.heatLanes = []
+    this.heatRemaining = 0
+    this.enemies.forEach(unit => { unit.strike = null })
   }
 
   private effect(center: Point, radius: number, kind: Effect['kind'], from?: Point, facing?: number) {
@@ -407,6 +538,7 @@ export class Game {
       actor.moving = false
     }
     if (!this.player.hp) return
+    this.masteryCooldown = Math.max(0, this.masteryCooldown - dt)
     this.trinketCooldown = Math.max(0, this.trinketCooldown - dt)
     this.wardRemaining = Math.max(0, this.wardRemaining - dt)
     if (!this.wardRemaining) this.wardHealth = 0
@@ -431,6 +563,8 @@ export class Game {
       }
     }
     walk(player, this.path, 6.1 * dt)
+    this.updateHeat(dt)
+    if (!player.hp) return
     const landmark = this.pendingLandmark ? this.landmarks.find(item => item.id === this.pendingLandmark) : undefined
     if (landmark && distance(player.position, landmark.position) <= 0.6) {
       if (landmark.id === 'trainer') {
@@ -460,9 +594,12 @@ export class Game {
     const gap = distance(enemy.position, player.position)
     const caster = enemy.kind === 'caster'
     const scout = enemy.kind === 'scout'
-    const guardian = enemy.kind === 'guardian'
+    const warden = enemy.kind === 'warden'
+    const guardian = enemy.kind === 'guardian' || warden
     const { clearLine, findPath, walkablePoint } = this.region.navigation
     enemy.slowed = Math.max(0, enemy.slowed - dt)
+    enemy.stagger = Math.max(0, enemy.stagger - dt)
+    if (enemy.stagger > 0) return
     if (!enemy.active) {
       if (gap > (guardian ? 8 : caster ? 6.5 : 5.4) || !clearLine(enemy.position, player.position)) return
       enemy.active = true
@@ -476,26 +613,16 @@ export class Game {
       enemy.swing = 0.32
       enemy.cooldown = guardian ? 1.65 : caster ? 1.55 : 1.05
       enemy.lastPattern = strike.pattern
+      if (strike.pattern === 'heat' && strike.lanes) {
+        this.heatLanes = strike.lanes
+        this.heatRemaining = heat.duration
+        this.heatTick = 0.22
+        this.notice = 'The marked lanes are burning.'
+        return
+      }
       this.effect(strike.center, strike.radius, strike.pattern === 'sweep' ? 'sweep' : caster || guardian ? 'rune' : 'enemy', undefined, strike.facing)
       for (const center of strike.extra ?? []) this.effect(center, strike.radius, 'rune')
-      if (strikeContains(strike, player.position)) {
-        const armoredDamage = Math.max(1, strike.damage - this.gearBonuses.Armor)
-        const absorbed = Math.min(this.wardHealth, armoredDamage)
-        this.wardHealth -= absorbed
-        const damage = armoredDamage - absorbed
-        player.hp = Math.max(0, player.hp - damage)
-        if (damage) player.flash = 0.25
-        this.notice = damage ? enemy.name + ' hit you for ' + damage + '.' : 'Tide Ward blocked the hit.'
-        if (absorbed && damage) this.notice += ' Tide Ward absorbed ' + absorbed + '.'
-        if (!player.hp) {
-          this.phase = 'defeated'
-          this.playerAction = null
-          this.notice = 'You fell in ' + this.region.name + '.'
-          this.destination = null
-          this.target = null
-          this.enemies.forEach(unit => { unit.strike = null })
-        }
-      }
+      if (strikeContains(strike, player.position)) this.injurePlayer(strike.damage, enemy.name)
       return
     }
     enemy.cooldown = Math.max(0, enemy.cooldown - dt)
@@ -503,6 +630,21 @@ export class Game {
       face(enemy, player.position)
       if (enemy.cooldown > 0) return
       if (guardian) {
+        if (warden) {
+          const sequence = this.guardianSequence
+          const vents = sequence % 2 === 0 || gap > 5.25
+          if (vents && this.heatLanes.length) return
+          this.guardianSequence++
+          if (vents) {
+            enemy.strike = { pattern: 'heat', lanes: chooseHeatLanes(player.position, sequence),
+              center: { ...player.position }, radius: 0, damage: 0, duration: heat.warning, remaining: heat.warning }
+            this.notice = 'Furnace Vent · Leave the orange lanes.'
+          } else {
+            enemy.strike = guardianStrike(enemy.position, enemy.facing, player.position, 0, walkablePoint)
+            this.notice = 'Hammer Sweep · Move outside the fan.'
+          }
+          return
+        }
         enemy.strike = guardianStrike(enemy.position, enemy.facing, player.position, this.guardianSequence++, walkablePoint)
         this.notice = enemy.strike.pattern === 'sweep' ? 'Hammer Sweep · Move outside the fan.' : 'Runic Eruption · Leave the marked circles.'
         return

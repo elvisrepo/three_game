@@ -100,8 +100,9 @@ export function buildField() {
 
 export function buildDungeon(zone: DungeonRoom) {
   const room = buildCourtyard(dungeonObstacles[zone])
-  const bronze = solid(0x846845)
-  const jade = new THREE.MeshBasicMaterial({ color: 0x78b998 })
+  const furnace = zone === 'intake' || zone === 'furnace'
+  const bronze = solid(furnace ? 0x9a5c39 : 0x846845)
+  const jade = new THREE.MeshBasicMaterial({ color: furnace ? 0xe69a61 : 0x78b998 })
   for (const side of [-1, 1]) {
     const x = side * (zone === 'guardian' ? 10.15 : 9.65)
     for (const z of [-6.3, 0, 5.6]) {
@@ -118,6 +119,20 @@ export function buildDungeon(zone: DungeonRoom) {
     ring.rotation.x = -Math.PI / 2
     ring.position.set(0, 0.013, -3.8)
     room.room.add(ring)
+  }
+  if (furnace) {
+    const flue = new THREE.CylinderGeometry(0.22, 0.35, 1, 8)
+    for (const side of [-1, 1]) {
+      const x = side * 11.65
+      for (const z of [-6.4, 0, 6.4]) {
+        piece(room.room, flue, bronze, x, 0.41, z, 1.35, 0.78, 1.35)
+        piece(room.room, boulder, jade, x, 0.94, z, 0.21, 0.26, 0.21)
+      }
+      for (const x of [1.9, 5.7, 9.5]) {
+        piece(room.room, cube, bronze, side * x, 0.012, -9.14, 2.9, 0.02, 0.36)
+        piece(room.room, cube, bronze, side * x, 0.012, 9.14, 2.9, 0.02, 0.36)
+      }
+    }
   }
   return room
 }

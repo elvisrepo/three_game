@@ -1,4 +1,5 @@
 import type { ClassName } from './progression'
+import type { DungeonId } from './world'
 
 export const gearSlots = ['weapon', 'armor', 'trinket'] as const
 export type GearSlot = typeof gearSlots[number]
@@ -14,12 +15,17 @@ export const items = {
   'canalweave-mantle': { name: 'Canalweave Mantle', slot: 'armor', stats: { Armor: 3, Intelligence: 4, Agility: 2 } },
   'floodgate-sigil': { name: 'Floodgate Sigil', slot: 'trinket', stats: { Strength: 2, Intelligence: 3 }, skill: 'Tide Ward' },
   'keeper-talisman': { name: "Keeper's Talisman", slot: 'trinket', stats: { Agility: 6, Armor: 2 } },
+  'cinder-prism': { name: 'Cinder Prism', slot: 'trinket', stats: { Strength: 7, Intelligence: 7 } },
+  'heat-sink': { name: 'Heat Sink', slot: 'trinket', stats: { Armor: 7, Agility: 2 } },
+  'stokesmith-plate': { name: 'Stokesmith Plate', slot: 'armor', stats: { Armor: 6, Strength: 4 } },
+  'emberglass-focus': { name: 'Emberglass Focus', slot: 'weapon', stats: { Intelligence: 11, Agility: 3 } },
 } satisfies Record<string, Item>
 
 export type ItemId = keyof typeof items
 export type Inventory = Partial<Record<ItemId, number>>
 export type Equipment = Partial<Record<GearSlot, ItemId>>
-export type Loot = { clear: number; item: ItemId }
+export type Loot = { clear: number; item: ItemId; dungeon: DungeonId }
+export const dungeonNames: Record<DungeonId, string> = { floodgate: 'Ruined Floodgate', pumpworks: 'Ashen Pumpworks' }
 
 export const ward = { name: 'Tide Ward', capacity: 32, duration: 5, cooldown: 18 } as const
 export const baseStats: Record<ClassName, Stats> = {
@@ -36,15 +42,21 @@ const guardianLoot: { item: ItemId; weight: number }[] = [
   { item: 'floodgate-sigil', weight: 16 },
   { item: 'keeper-talisman', weight: 10 },
 ]
-const totalWeight = guardianLoot.reduce((total, entry) => total + entry.weight, 0)
+const pumpworksLoot: typeof guardianLoot = [
+  { item: 'cinder-prism', weight: 28 },
+  { item: 'heat-sink', weight: 28 },
+  { item: 'stokesmith-plate', weight: 22 },
+  { item: 'emberglass-focus', weight: 22 },
+]
 
-export function rollGuardianLoot(sample = Math.random()) {
-  let roll = sample * totalWeight
-  for (const { item, weight } of guardianLoot) {
+export function rollDungeonLoot(dungeon: DungeonId, sample = Math.random()) {
+  const table = dungeon === 'floodgate' ? guardianLoot : pumpworksLoot
+  let roll = sample * table.reduce((total, entry) => total + entry.weight, 0)
+  for (const { item, weight } of table) {
     roll -= weight
     if (roll < 0) return item
   }
-  return guardianLoot[guardianLoot.length - 1].item
+  return table[table.length - 1].item
 }
 
 export function isItemId(value: unknown): value is ItemId {

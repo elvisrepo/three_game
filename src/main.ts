@@ -3,8 +3,8 @@ import { arena, type Point } from './navigation'
 import { ArenaView } from './scene'
 import { createMenu } from './menu'
 import { createInventory } from './inventory'
-import { xpProgress } from './progression'
-import { inDungeon, type Zone } from './world'
+import { mastery, xpProgress } from './progression'
+import { inDungeon, isBossRoom, type Zone } from './world'
 import './style.css'
 
 const html = (id: string) => document.getElementById(id)!
@@ -21,10 +21,11 @@ const hud = {
   retry: button('retry'), cleave: button('cleave'), cleaveState: html('cleave-state'), cleaveName: html('cleave-name'),
   burst: button('burst'), burstState: html('burst-state'), burstName: html('burst-name'),
   trinket: button('trinket-skill'), trinketState: html('trinket-state'),
+  mastery: button('mastery-skill'), masteryName: html('mastery-name'), masteryState: html('mastery-state'),
   landmarks: html('landmarks'), trainerNote: html('trainer-note'), classOptions: html('class-options'),
 }
 const game = new Game()
-let aiming = false
+let aiming: 'burst' | 'blink' | null = null
 let pointer: MouseEvent | null = null
 let view: ArenaView
 let zone: Zone | null = null
@@ -37,17 +38,35 @@ function setText(element: HTMLElement, value: string) {
 
 function reset() {
   game.returnToSpawn()
-  aiming = false
+  aiming = null
   view.resetTracking()
 }
 
+function cancelAim() {
+  if (!aiming) return
+  game.notice = (aiming === 'blink' ? 'Blink' : game.kit.burst.name) + ' canceled.'
+  aiming = null
+}
+
 function toggleAim() {
-  if (aiming) {
-    aiming = false
-    game.notice = game.kit.burst.name + ' canceled.'
-  } else if (game.canCast('burst')) {
-    aiming = true
+  if (aiming === 'burst') cancelAim()
+  else if (game.canCast('burst')) {
+    aiming = 'burst'
     game.notice = 'Choose a spot for ' + game.kit.burst.name + '. Esc cancels.'
+  }
+}
+
+function useMastery() {
+  if (!game.canUseMastery) return
+  if (game.className === 'Mage') {
+    if (aiming === 'blink') cancelAim()
+    else {
+      aiming = 'blink'
+      game.notice = 'Choose open ground for Blink. Esc cancels.'
+    }
+  } else {
+    aiming = null
+    game.useMastery()
   }
 }
 
@@ -68,7 +87,7 @@ function updateLandmarks() {
       node.dataset.id = site.id
       node.textContent = site.label
       node.addEventListener('click', () => {
-        aiming = false
+        aiming = null
         game.approach(site.id)
       })
       return node
@@ -91,25 +110,25 @@ function updateLandmarks() {
 
 function updateHud() {
   const { player, cooldowns, phase } = game
-  const target = game.target ?? game.enemies.find(enemy => enemy.kind === 'guardian' && enemy.active && enemy.hp > 0)
+  const target = game.target ?? game.enemies.find(enemy => (enemy.kind === 'guardian' || enemy.kind === 'warden') && enemy.active && enemy.hp > 0)
   const defeated = phase === 'defeated'
-  if (phase !== 'fighting' || game.zone === 'city') aiming = false
-  world.classList.toggle('aiming', aiming)
+  if (phase !== 'fighting' || game.zone === 'city') aiming = null
+  world.classList.toggle('aiming', !!aiming)
   hud.encounter.hidden = game.zone === 'city'
   setText(hud.title, game.region.name)
   setText(hud.subtitle, game.region.subtitle)
-  setText(hud.resetLabel, game.zone === 'guardian' && phase === 'cleared' ? 'Return to entrance'
+  setText(hud.resetLabel, isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
-  setText(hud.kills, game.defeats + ' / ' + game.region.enemies.length)
+  setText(hud.kills, game.defeats + ' / ' + Math.max(game.region.enemies.length, game.enemies.length))
   setText(hud.notice, game.notice)
   setText(hud.character, game.className)
   setText(hud.level, 'Lv. ' + game.level)
   const xp = xpProgress(game.xp)
-  const xpLabel = xp.needed ? xp.current + ' / ' + xp.needed + ' XP' : 'Level cap'
+  const xpLabel = game.canPromote ? 'Promotion ready' : xp.needed ? xp.current + ' / ' + xp.needed + ' XP' : 'Level cap'
   setText(hud.xpValue, game.xpRate === 1 ? xpLabel : xpLabel + ' · ×' + game.xpRate)
-  hud.xpProgress.style.width = (xp.needed ? xp.current / xp.needed * 100 : 100) + '%'
-  hud.xpProgress.parentElement!.setAttribute('aria-valuemax', String(xp.needed || 100))
-  hud.xpProgress.parentElement!.setAttribute('aria-valuenow', String(xp.needed ? xp.current : 100))
+  hud.xpProgress.style.width = (xp.needed && !game.canPromote ? xp.current / xp.needed * 100 : 100) + '%'
+  hud.xpProgress.parentElement!.setAttribute('aria-valuemax', String(game.canPromote ? 100 : xp.needed || 100))
+  hud.xpProgress.parentElement!.setAttribute('aria-valuenow', String(xp.needed && !game.canPromote ? xp.current : 100))
   setText(hud.healthValue, player.hp + ' / ' + player.maxHp)
   hud.health.style.width = (player.hp / player.maxHp * 100) + '%'
   hud.health.parentElement!.setAttribute('aria-valuemax', String(player.maxHp))
@@ -124,15 +143,25 @@ function updateHud() {
   hud.burst.disabled = !game.canCast('burst')
   hud.cleave.title = game.kit.cleave.description
   hud.burst.title = game.kit.burst.description
-  hud.burst.setAttribute('aria-pressed', String(aiming))
+  hud.burst.setAttribute('aria-pressed', String(aiming === 'burst'))
   setText(hud.cleaveName, game.kit.cleave.name)
   setText(hud.burstName, game.kit.burst.name)
   setText(hud.cleaveState, cooldowns.cleave > 0 ? cooldowns.cleave.toFixed(1) + 's' : 'Ready')
-  setText(hud.burstState, aiming ? 'Choose a spot' : cooldowns.burst > 0 ? cooldowns.burst.toFixed(1) + 's' : 'Ready')
+  setText(hud.burstState, aiming === 'burst' ? 'Choose a spot' : cooldowns.burst > 0 ? cooldowns.burst.toFixed(1) + 's' : 'Ready')
   hud.trinket.hidden = !game.trinketSkill
   hud.trinket.disabled = !game.canUseTrinket
   setText(hud.trinketState, game.wardHealth ? game.wardHealth + ' shield'
     : game.trinketCooldown > 0 ? game.trinketCooldown.toFixed(1) + 's' : 'Ready')
+  const unlocked = game.masterySkill
+  hud.mastery.hidden = !unlocked
+  hud.mastery.disabled = !game.canUseMastery
+  if (unlocked) {
+    hud.mastery.title = unlocked.description
+    hud.mastery.setAttribute('aria-pressed', String(aiming === 'blink'))
+    setText(hud.masteryName, unlocked.name)
+    setText(hud.masteryState, aiming === 'blink' ? 'Choose a spot'
+      : game.masteryCooldown > 0 ? game.masteryCooldown.toFixed(1) + 's' : 'Ready')
+  }
   const justEnded = defeated && hud.end.hidden
   hud.end.hidden = !defeated
   if (defeated) {
@@ -154,7 +183,7 @@ function updateHud() {
 
 async function start() {
   const menu = await createMenu(game, () => {
-    aiming = false
+    aiming = null
     view?.resetTracking()
   })
   const inventory = createInventory(game, menu.keepProgress)
@@ -168,11 +197,14 @@ async function start() {
     const { point, enemyIndex } = view.pick(event, game, event.button === 2)
     if (event.button === 2) {
       event.preventDefault()
-      aiming = false
+      aiming = null
       const enemy = game.enemies[enemyIndex]
       if (enemy?.hp) game.select(enemy)
       else if (inArena(point)) game.move(point)
-    } else if (event.button === 0 && aiming && inArena(point) && game.castBurst(point)) aiming = false
+    } else if (event.button === 0 && aiming && inArena(point)) {
+      const cast = aiming === 'blink' ? game.useMastery(point) : game.castBurst(point)
+      if (cast) aiming = null
+    }
   })
   canvas.addEventListener('wheel', event => {
     event.preventDefault()
@@ -185,6 +217,7 @@ async function start() {
   hud.cleave.addEventListener('click', () => game.castCleave())
   hud.burst.addEventListener('click', toggleAim)
   hud.trinket.addEventListener('click', () => game.useTrinket())
+  hud.mastery.addEventListener('click', useMastery)
   button('close-trainer').addEventListener('click', () => game.closeTrainer())
   button('choose-warrior').addEventListener('click', () => game.promote('Warrior'))
   button('choose-mage').addEventListener('click', () => game.promote('Mage'))
@@ -195,8 +228,9 @@ async function start() {
       case 'q': game.castCleave(); break
       case 'e': toggleAim(); break
       case 'f': game.useTrinket(); break
-      case 'i': aiming = false; inventory.open(); break
-      case 'escape': if (aiming) toggleAim(); break
+      case 'i': aiming = null; inventory.open(); break
+      case '3': useMastery(); break
+      case 'escape': cancelAim(); break
       case 'r': reset(); break
     }
   })
@@ -214,7 +248,10 @@ async function start() {
     menu.keepProgress()
     inventory.updateBadge()
     const point = aiming && pointer ? view.pick(pointer, game, false).point : null
-    view.render(game, inArena(point) ? point : null, now / 1000)
+    const indicator = inArena(point) ? aiming === 'blink'
+      ? { point, radius: mastery.Mage.radius, valid: game.canBlinkTo(point) }
+      : { point, radius: game.kit.burst.radius, valid: game.canAimAt(point) } : null
+    view.render(game, indicator, now / 1000)
     updateLandmarks()
     requestAnimationFrame(frame)
   }

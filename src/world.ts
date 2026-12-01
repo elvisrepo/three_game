@@ -1,14 +1,18 @@
 import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
 
-export type DungeonRoom = 'sluice' | 'cistern' | 'guardian'
+export type DungeonId = 'floodgate' | 'pumpworks'
+export type BossRoom = 'guardian' | 'furnace'
+export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake'
 export type Zone = 'city' | 'field' | 'yard' | DungeonRoom
 export type LandmarkId = Zone | 'trainer' | 'loot'
-export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian'
+export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden'
 export function inDungeon(zone: Zone): zone is DungeonRoom {
-  return zone === 'sluice' || zone === 'cistern' || zone === 'guardian'
+  return zone === 'sluice' || zone === 'cistern' || zone === 'guardian' || zone === 'intake' || zone === 'furnace'
 }
+export function isBossRoom(zone: Zone): zone is BossRoom { return zone === 'guardian' || zone === 'furnace' }
+export const bossDungeons = { guardian: 'floodgate', furnace: 'pumpworks' } as const
 
-type EnemyDefinition = {
+export type EnemyDefinition = {
   id: string; name: string; kind: EnemyKind; position: Point; maxHp: number; xp: number
 }
 
@@ -39,6 +43,14 @@ export const dungeonObstacles: Record<DungeonRoom, Obstacle[]> = {
     { x: -8.6, z: -4.1, width: 2.5, depth: 2.5 },
     { x: 8.6, z: -4.1, width: 2.5, depth: 2.5 },
   ],
+  intake: [
+    { x: -4.8, z: 1.4, width: 3.4, depth: 2.1 },
+    { x: 5.1, z: -2.5, width: 3.5, depth: 2.6 },
+  ],
+  furnace: [
+    { x: -10.0, z: -5, width: 2.2, depth: 2.5 },
+    { x: 10.0, z: -5, width: 2.2, depth: 2.5 },
+  ],
 }
 
 type Region = {
@@ -54,6 +66,7 @@ export const regions: Record<Zone, Region> = {
       { id: 'field', label: 'Briarfields Gate', position: { x: 0, z: -8.2 } },
       { id: 'yard', label: 'Training Yard', position: { x: 8.7, z: 5.6 } },
       { id: 'sluice', label: 'Ruined Floodgate', position: { x: 9.65, z: -6.9 } },
+      { id: 'intake', label: 'Ashen Pumpworks', position: { x: -8.7, z: -6.4 } },
     ],
   },
   field: {
@@ -104,6 +117,24 @@ export const regions: Record<Zone, Region> = {
     landmarks: [returnGate, { id: 'loot', label: 'Collect Guardian Loot', position: { x: 0, z: -2.65 } }],
     enemies: [
       { id: 'stone-guardian', name: 'Stone Guardian', kind: 'guardian', position: { x: 0, z: -3.8 }, maxHp: 310, xp: 0 },
+    ],
+  },
+  intake: {
+    name: 'Ashen Pumpworks · Intake', subtitle: 'Clear the stoke crew to reach the furnace.',
+    spawn: { x: 0, z: 6.15 }, navigation: createNavigation(dungeonObstacles.intake),
+    landmarks: [returnGate, { id: 'furnace', label: 'Furnace Chamber', position: northGate }],
+    enemies: [
+      { id: 'intake-scout', name: 'Ash Runner', kind: 'scout', position: { x: 1.3, z: 2.2 }, maxHp: 68, xp: 0 },
+      { id: 'intake-guard', name: 'Stoke Guard', kind: 'guard', position: { x: -1.9, z: -3.8 }, maxHp: 94, xp: 0 },
+      { id: 'intake-caster', name: 'Ember Channeler', kind: 'caster', position: { x: 2.35, z: -6.3 }, maxHp: 72, xp: 0 },
+    ],
+  },
+  furnace: {
+    name: 'Ashen Pumpworks · Furnace', subtitle: 'Leave the heated lanes and control the Cinderlings.',
+    spawn: { x: 0, z: 6.15 }, navigation: createNavigation(dungeonObstacles.furnace),
+    landmarks: [returnGate, { id: 'loot', label: 'Collect Warden Loot', position: { x: 0, z: -2.65 } }],
+    enemies: [
+      { id: 'furnace-warden', name: 'Furnace Warden', kind: 'warden', position: { x: 0, z: -3.8 }, maxHp: 420, xp: 0 },
     ],
   },
 }

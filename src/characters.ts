@@ -4,7 +4,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 
 type Pose = { clip: string; time: number }
-type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'stone-guardian'
+type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'stone-guardian' | 'furnace-warden'
 const loader = new GLTFLoader()
 const modelFiles = new Map<Kind, Promise<GLTF>>()
 

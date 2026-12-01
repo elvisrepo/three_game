@@ -1,5 +1,5 @@
 import type { Game } from './game'
-import { baseStats, gearSlots, isItemId, itemDefinition, statNames, ward, type Stats } from './items'
+import { baseStats, dungeonNames, gearSlots, isItemId, itemDefinition, statNames, ward, type Stats } from './items'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const titleCase = (name: string) => name[0].toUpperCase() + name.slice(1)
@@ -107,7 +107,7 @@ export function createInventory(game: Game, onChange: () => void) {
     rewardSection.hidden = game.unclaimedLoot.length === 0
     pending.replaceChildren(...game.unclaimedLoot.map(reward => {
       const item = itemDefinition(reward.item)
-      const node = row(item.name, ['Ruined Floodgate · Clear ' + reward.clear, statsText(item.stats)])
+      const node = row(item.name, [dungeonNames[reward.dungeon], statsText(item.stats)])
       node.append(action('Collect', item.name, () => {
         if (game.claimLoot(reward.clear)) status.textContent = 'Collected ' + item.name + '.'
       }))

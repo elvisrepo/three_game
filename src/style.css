@@ -183,3 +183,7 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 @media (max-width: 800px) {
   .combat-bar:has(#trinket-skill:not([hidden])) .abilities { flex-wrap: wrap; justify-content: end; }
 }
+.mastery-ability .ability-icon { color: #f7e6bb; background: #5b492b; }
+@media (max-width: 950px) {
+  .combat-bar:has(#mastery-skill:not([hidden])) .abilities { flex-wrap: wrap; justify-content: end; }
+}
