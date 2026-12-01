@@ -1,0 +1,57 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+
+type Pose = { clip: string; time: number }
+type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior'
+const loader = new GLTFLoader()
+const modelFiles = new Map<Kind, Promise<GLTF>>()
+
+export function loadCharacter(kind: Kind) {
+  let model = modelFiles.get(kind)
+  if (!model) {
+    model = loader.loadAsync(import.meta.env.BASE_URL + 'models/' + kind + '.glb')
+    modelFiles.set(kind, model)
+  }
+  return model.then(asset => {
+    const root = clone(asset.scene)
+    root.traverse(node => {
+      if (node instanceof THREE.SkinnedMesh) node.frustumCulled = false
+    })
+    const surfaces = new Map<THREE.Material, THREE.MeshStandardMaterial>()
+    root.traverse(node => {
+      if (!(node instanceof THREE.Mesh) || !(node.material instanceof THREE.MeshStandardMaterial)) return
+      node.castShadow = true
+      node.receiveShadow = true
+      const source = node.material
+      if (!surfaces.has(source)) surfaces.set(source, source.clone())
+      node.material = surfaces.get(source)!
+    })
+    const mixer = new THREE.AnimationMixer(root)
+    const clips = new Map(asset.animations.map(clip => {
+      const action = mixer.clipAction(clip).play()
+      action.paused = true
+      action.setEffectiveWeight(0)
+      return [clip.name, action]
+    }))
+
+    return {
+      root,
+      pose(pose: Pose, flash: boolean) {
+        const current = clips.get(pose.clip)
+        for (const action of clips.values()) action.setEffectiveWeight(action === current ? 1 : 0)
+        if (current) current.time = Math.min(pose.time, current.getClip().duration - 0.00001)
+        mixer.update(0)
+        surfaces.forEach(surface => {
+          surface.emissive.setHex(flash ? 0xf5caa2 : 0x000000)
+          surface.emissiveIntensity = flash ? 0.36 : 0
+        })
+      },
+      loop(clip: string, time: number) {
+        return { clip, time: time % (clips.get(clip)?.getClip().duration ?? 1) }
+      },
+    }
+  })
+}
+export type Character = Awaited<ReturnType<typeof loadCharacter>>

@@ -30,7 +30,7 @@ function reset() {
 }
 
 function toggleAim() {
-  if (game.phase !== 'fighting' || game.cooldowns.burst > 0) return
+  if (!game.canCast('burst')) return
   aiming = !aiming
   game.notice = aiming ? 'Choose a spot for Rune Burst. Esc cancels.' : 'Rune Burst canceled.'
 }
@@ -56,8 +56,8 @@ function updateHud() {
     setText(hud.targetValue, target.hp + ' / ' + target.maxHp)
     hud.targetHealth.style.width = (target.hp / target.maxHp * 100) + '%'
   }
-  hud.cleave.disabled = ended || cooldowns.cleave > 0
-  hud.burst.disabled = ended || cooldowns.burst > 0
+  hud.cleave.disabled = !game.canCast('cleave')
+  hud.burst.disabled = !game.canCast('burst')
   hud.burst.setAttribute('aria-pressed', String(aiming))
   setText(hud.cleaveState, cooldowns.cleave > 0 ? cooldowns.cleave.toFixed(1) + 's' : 'Ready')
   setText(hud.burstState, aiming ? 'Choose a spot' : cooldowns.burst > 0 ? cooldowns.burst.toFixed(1) + 's' : 'Ready')

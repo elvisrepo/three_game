@@ -1,0 +1,204 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import * as THREE from 'three'
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+
+// GLTFExporter uses FileReader to assemble the binary buffer in a browser.
+globalThis.FileReader ??= class {
+  async readAsArrayBuffer(blob) {
+    this.result = await blob.arrayBuffer()
+    this.onloadend?.()
+  }
+}
+
+const palette = {
+  leather: 0x392a23, sole: 0x262524, linen: 0xd7c6a4, skin: 0xc59065, hair: 0x4b3329,
+  green: 0x527d63, mint: 0xa7cb96, gold: 0xd7a153, steel: 0xa7b9bd,
+  iron: 0x525e68, silver: 0x81919a, shadow: 0x272d35, rust: 0xa53f34, orange: 0xd98959,
+}
+const surfaces = Object.fromEntries(Object.entries(palette).map(([name, color]) => [
+  name, new THREE.MeshStandardMaterial({ name, color, flatShading: true, roughness: 0.76 }),
+]))
+
+function mesh(parent, geometry, surface, position) {
+  const part = new THREE.Mesh(geometry, surfaces[surface])
+  part.position.set(...position)
+  parent.add(part)
+  return part
+}
+
+function crystal(parent, surface, position, size, detail = 0) {
+  const part = mesh(parent, new THREE.IcosahedronGeometry(1, detail), surface, position)
+  part.scale.set(...size)
+  return part
+}
+
+function tapered(parent, surface, position, height, top, base, depth = 1) {
+  const part = mesh(parent, new THREE.CylinderGeometry(top, base, height, 6), surface, position)
+  part.scale.z = depth
+  return part
+}
+
+function plate(parent, surface, position, outline, depth, bevel = 0.024) {
+  const shape = new THREE.Shape()
+  outline.forEach(([x, y], index) => index ? shape.lineTo(x, y) : shape.moveTo(x, y))
+  shape.closePath()
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1,
+  })
+  geometry.translate(0, 0, -depth / 2)
+  return mesh(parent, geometry, surface, position)
+}
+
+function block(parent, surface, position, width, height, depth, corner = 0.035) {
+  const x = width / 2
+  const y = height / 2
+  return plate(parent, surface, position, [
+    [-x + corner, -y], [x - corner, -y], [x, -y + corner], [x, y - corner],
+    [x - corner, y], [-x + corner, y], [-x, y - corner], [-x, -y + corner],
+  ], depth)
+}
+
+function buildCharacter(guard) {
+  const root = new THREE.Group()
+  root.name = guard ? 'GateGuard' : 'Novice'
+  const joints = {}
+
+  function joint(name, parent, position) {
+    const bone = new THREE.Bone()
+    bone.name = name
+    bone.position.set(...position)
+    parent.add(bone)
+    joints[name] = bone
+    return bone
+  }
+
+  const stance = joint('Stance', root, [0, 0, 0])
+  const hips = joint('Hips', stance, [0, 0.99, 0])
+  const chest = joint('Chest', hips, [0, 0.16, 0])
+  const head = joint('Head', chest, [0, 0.64, 0])
+  const cloth = guard ? 'rust' : 'green'
+  tapered(hips, 'leather', [0, 0.09, 0], 0.27, 0.36, 0.38, 0.71)
+  tapered(chest, guard ? 'shadow' : cloth, [0, 0.23, 0], 0.53, guard ? 0.54 : 0.44, 0.31, 0.62)
+  tapered(chest, 'leather', [0, -0.04, 0], 0.11, 0.37, 0.37, 0.78)
+  block(chest, 'gold', [0, -0.04, 0.283], 0.16, 0.13, 0.065)
+  if (guard) {
+    plate(chest, 'iron', [0, 0.25, 0.245], [
+      [-0.28, -0.23], [0.28, -0.23], [0.41, 0.05], [0.43, 0.23], [0.29, 0.28], [-0.29, 0.28], [-0.43, 0.23], [-0.41, 0.05],
+    ], 0.15)
+    plate(chest, cloth, [0, 0.23, 0.355], [[-0.11, 0.28], [0.11, 0.28], [0.11, -0.35], [0, -0.46], [-0.11, -0.35]], 0.018)
+    block(chest, 'silver', [0, 0.28, 0.387], 0.12, 0.12, 0.018).rotation.z = Math.PI / 4
+    crystal(head, 'iron', [0, 0.20, 0], [0.39, 0.43, 0.35], 1)
+    block(head, 'shadow', [0, 0.19, 0.30], 0.43, 0.12, 0.048)
+    block(head, 'orange', [0, 0.19, 0.334], 0.32, 0.036, 0.025, 0.011)
+    plate(head, 'rust', [0, 0.48, -0.03], [[-0.19, -0.06], [-0.16, 0.12], [0.07, 0.15], [0.21, 0.02], [0.17, -0.11]], 0.16).rotation.y = Math.PI / 2
+  } else {
+    const strap = block(chest, 'linen', [0.035, 0.25, 0.26], 0.11, 0.56, 0.035)
+    strap.rotation.z = -0.57
+    tapered(chest, 'mint', [0, 0.49, 0], 0.13, 0.30, 0.34, 0.92)
+    crystal(head, 'skin', [0, 0.20, 0.055], [0.28, 0.34, 0.27], 1)
+    crystal(head, 'hair', [0, 0.315, -0.038], [0.29, 0.25, 0.28], 1)
+    block(head, 'linen', [0, 0.285, 0.26], 0.39, 0.055, 0.024, 0.018)
+  }
+
+  const cape = joint('Cape', chest, [0, 0.43, -0.29])
+  plate(cape, guard ? 'rust' : 'green', [0, 0, 0], [
+    [-0.36, 0], [0.36, 0], [0.42, -0.66], [0.25, -0.83], [-0.30, -0.85], [-0.44, -0.71],
+  ], 0.055).rotation.x = 0.16
+  plate(cape, guard ? 'orange' : 'mint', [0, -0.12, -0.045], [[-0.07, 0], [0.07, 0], [0.07, -0.49], [0, -0.59], [-0.07, -0.49]], 0.012).rotation.x = 0.16
+
+  for (const [side, sign] of [['R', 1], ['L', -1]]) {
+    const shoulder = joint('Arm' + side, chest, [(guard ? 0.53 : 0.41) * sign, 0.40, 0])
+    const elbow = joint('Elbow' + side, shoulder, [0, -0.32, 0])
+    const hand = joint('Hand' + side, elbow, [0, -0.31, 0])
+    tapered(shoulder, cloth, [0, -0.15, 0], 0.31, guard ? 0.18 : 0.145, 0.12)
+    crystal(shoulder, guard ? 'silver' : side === 'L' ? 'steel' : 'green', [sign * 0.055, -0.065, 0],
+      guard ? [0.33, 0.24, 0.31] : [0.22, 0.18, 0.21], 1)
+    tapered(elbow, guard ? 'iron' : 'leather', [0, -0.16, 0], 0.29, 0.14, 0.12)
+    crystal(hand, guard ? 'shadow' : 'skin', [0, -0.05, 0], [0.13, 0.14, 0.12], 1)
+
+    const leg = joint('Leg' + side, hips, [sign * 0.205, 0, 0])
+    const knee = joint('Knee' + side, leg, [0, -0.43, 0])
+    const boot = joint('Boot' + side, knee, [0, -0.41, 0])
+    tapered(leg, 'shadow', [0, -0.21, 0], 0.43, 0.19, 0.155, 0.87)
+    tapered(knee, guard ? 'iron' : 'leather', [0, -0.18, 0], 0.37, 0.16, 0.12, 0.87)
+    if (guard) crystal(knee, 'silver', [0, -0.02, 0.128], [0.17, 0.17, 0.09])
+    block(boot, 'sole', [0, -0.055, 0.11], 0.24, 0.17, 0.41)
+  }
+
+  const socket = joint('WeaponSocket', joints.HandR, [0, -0.06, 0.055])
+  socket.rotation.z = -0.26
+  if (guard) {
+    tapered(socket, 'leather', [0, 0.30, 0], 1.07, 0.066, 0.065)
+    block(socket, 'iron', [0, 0.78, 0], 0.36, 0.38, 0.78, 0.07)
+    for (const z of [-0.39, 0.39]) block(socket, 'silver', [0, 0.78, z], 0.35, 0.34, 0.075)
+    block(socket, 'orange', [0, 0.78, 0.04], 0.386, 0.12, 0.15)
+  } else {
+    tapered(socket, 'leather', [0, 0.03, 0], 0.27, 0.051, 0.051)
+    block(socket, 'gold', [0, 0.18, 0], 0.37, 0.07, 0.09)
+    plate(socket, 'steel', [0, 0.19, 0], [[-0.11, 0], [0.11, 0], [0.085, 0.66], [0, 0.86], [-0.085, 0.66]], 0.06, 0.012)
+    plate(socket, 'linen', [0, 0.21, 0.045], [[-0.025, 0], [0.025, 0], [0, 0.75]], 0.01, 0)
+  }
+
+  const neutral = {
+    ArmR: [-0.2, 0, 0.28], ArmL: [-0.08, 0, -0.28], ElbowR: [-0.7, 0, 0], ElbowL: [-0.3, 0, 0],
+    Cape: [0.20, 0, 0],
+  }
+  const ready = { Chest: [-0.15, -0.52, 0.16], ArmR: [-2.67, 0.15, 0.56], ElbowR: [-0.42, 0, 0], ArmL: [-0.72, 0, -0.58], Cape: [0.39, -0.1, 0.1] }
+  const impact = { Chest: [0.43, 0.28, -0.19], ArmR: [-1.17, 0, 0.07], ElbowR: [-0.14, 0, 0], ArmL: [0.42, 0, -0.47], LegL: [-0.24, 0, 0], Cape: [0.72, 0.17, -0.18] }
+  const swordBack = { Chest: [-0.06, -0.55, 0.19], ArmR: [-1.64, 0, 1.25], ElbowR: [-0.76, 0, 0], ArmL: [-0.65, 0, -0.51], Cape: [0.38, -0.28, 0.1] }
+  const swordThrough = { Chest: [0.17, 0.53, -0.20], ArmR: [-1.41, -0.74, -0.39], ElbowR: [-0.31, 0, 0], ArmL: [0.25, 0, -0.56], Cape: [0.45, 0.28, -0.1] }
+
+  function clip(name, duration, frames) {
+    const keys = Object.keys(joints).filter(key => key !== 'WeaponSocket')
+    const times = frames.map(([phase]) => phase * duration)
+    const tracks = keys.map(key => {
+      const values = frames.flatMap(([, pose]) => {
+        const rotation = pose[key] ?? neutral[key] ?? [0, 0, 0]
+        return new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation, 'YXZ')).toArray()
+      })
+      return new THREE.QuaternionKeyframeTrack(key + '.quaternion', times, values)
+    })
+    return new THREE.AnimationClip(name, duration, tracks)
+  }
+
+  const stride = (swing, rightKnee, leftKnee) => ({
+    Chest: [guard ? 0.13 : 0.19, swing * 0.14, 0],
+    ArmR: [-0.23 - swing * 0.62, 0, 0.26], ArmL: [-0.19 + swing * 0.62, 0, -0.27],
+    LegR: [swing, 0, -0.08], LegL: [-swing, 0, 0.08],
+    KneeR: [rightKnee, 0, 0], KneeL: [leftKnee, 0, 0],
+    Cape: [0.54 + swing * 0.15, swing * 0.12, 0],
+  })
+  const clips = [
+    clip('Idle', 2.3, [[0, neutral], [0.5, { Chest: [-0.055, 0.045, 0.025], Head: [-0.034, 0, 0], Cape: [0.26, 0.06, 0] }], [1, neutral]]),
+    clip('Run', guard ? 0.69 : 0.48, [[0, stride(0.66, 0.22, 0.62)], [0.25, stride(0, 0.85, 0.13)],
+      [0.5, stride(-0.66, 0.62, 0.22)], [0.75, stride(0, 0.13, 0.85)], [1, stride(0.66, 0.22, 0.62)]]),
+    clip('Hit', 0.17, [[0, { Chest: [-0.31, -0.12, 0.21], Head: [-0.20, 0, -0.12], ArmL: [-0.46, 0, -0.58] }], [1, neutral]]),
+    clip('Die', 0.58, [[0, neutral], [0.35, { Stance: [-0.22, 0, -0.36], Chest: [0.35, 0, 0], LegL: [-0.4, 0, 0] }],
+      [1, { Stance: [-1.51, 0, -0.29], ArmR: [-0.55, 0, 0.85], ArmL: [0.36, 0, -0.54], LegL: [-0.23, 0, 0] }]]),
+  ]
+  const fall = clips.find(clip => clip.name === 'Die')
+  fall.tracks.push(new THREE.VectorKeyframeTrack('Stance.position', [0, 0.23, 0.58], [0, 0, 0, 0, 0, 0, 0, 0.32, 0]))
+  if (guard) {
+    clips.push(
+      clip('Windup', 1.05, [[0, neutral], [0.43, ready], [0.87, ready], [1, impact]]),
+      clip('Slam', 0.32, [[0, impact], [0.34, impact], [1, neutral]]),
+    )
+  } else {
+    clips.push(
+      clip('Attack', 0.44, [[0, neutral], [0.29, swordBack], [0.455, swordThrough], [0.72, swordThrough], [1, neutral]]),
+      clip('Cleave', 0.55, [[0, neutral], [0.26, { ...swordBack, Chest: [-0.2, -0.94, 0.23] }], [0.455, swordThrough], [0.72, swordThrough], [1, neutral]]),
+      clip('Cast', 0.49, [[0, neutral], [0.35, { ArmL: [-2.15, -0.18, -0.48], ElbowL: [-0.32, 0, 0] }],
+        [0.57, { Chest: [0.34, -0.28, 0.08], ArmL: [-1.49, 0, -0.17], ElbowL: [-0.1, 0, 0] }], [1, neutral]]),
+    )
+  }
+  return { root, clips }
+}
+
+const target = new URL('../public/models/', import.meta.url)
+await mkdir(target, { recursive: true })
+for (const [name, guard] of [['novice', false], ['gate-guard', true]]) {
+  const { root, clips } = buildCharacter(guard)
+  root.scale.setScalar(guard ? 1.20 : 1.07)
+  const bytes = await new GLTFExporter().parseAsync(root, { binary: true, animations: clips })
+  await writeFile(new URL(name + '.glb', target), Buffer.from(bytes))
+}

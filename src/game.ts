@@ -19,11 +19,21 @@ type Enemy = Actor & {
   cooldown: number; strike: Strike | null; path: Point[]; repath: number
 }
 export type Effect = {
-  center: Point; radius: number; kind: 'cleave' | 'burst' | 'enemy'
+  center: Point; radius: number; kind: 'attack' | 'cleave' | 'burst' | 'enemy'
   life: number; duration: number
 }
 const spawn = { x: 0, z: 6.7 }
 const attackRange = 1.65
+export const playerMoves = {
+  attack: { clip: 'Attack', impact: 0.20, duration: 0.44 },
+  cleave: { clip: 'Cleave', impact: 0.25, duration: 0.55 },
+  burst: { clip: 'Cast', impact: 0.28, duration: 0.49 },
+} as const
+type PlayerMove =
+  | { kind: 'attack'; target: Enemy }
+  | { kind: 'cleave' }
+  | { kind: 'burst'; center: Point }
+type PlayerAction = PlayerMove & { elapsed: number }
 
 function walk(actor: Actor, path: Point[], travel: number) {
   while (path.length && travel > 0) {
@@ -60,12 +70,14 @@ export class Game {
   path: Point[] = []
   effects: Effect[] = []
   cooldowns = { attack: 0, cleave: 0, burst: 0 }
+  playerAction: PlayerAction | null = null
   notice = 'Approach an enemy to begin.'
   phase: 'fighting' | 'defeated' | 'cleared' = 'fighting'
   private chaseRefresh = 0
 
   move(point: Point) {
     if (!this.player.hp) return
+    this.cancelBasicWindup()
     this.target = null
     this.destination = walkablePoint(point)
     this.path = findPath(this.player.position, this.destination)
@@ -73,6 +85,7 @@ export class Game {
 
   select(enemy: Enemy) {
     if (!this.player.hp || !enemy.hp) return
+    if (enemy !== this.target) this.cancelBasicWindup()
     this.target = enemy
     enemy.active = true
     this.destination = null
@@ -81,21 +94,54 @@ export class Game {
   }
 
   castCleave() {
-    if (!this.player.hp || this.cooldowns.cleave > 0) return
+    if (!this.canCast('cleave')) return
     this.cooldowns.cleave = skills.cleave.cooldown
-    this.player.swing = 0.38
-    this.areaHit(this.player.position, 'cleave')
+    this.playerAction = { kind: 'cleave', elapsed: 0 }
   }
 
   castBurst(point: Point) {
-    if (!this.player.hp || this.cooldowns.burst > 0) return false
+    if (!this.canCast('burst')) return false
     if (distance(this.player.position, point) > skills.burst.range) {
       this.notice = 'That location is out of range.'
       return false
     }
     this.cooldowns.burst = skills.burst.cooldown
-    this.areaHit(point, 'burst')
+    face(this.player, point)
+    this.playerAction = { kind: 'burst', center: { ...point }, elapsed: 0 }
     return true
+  }
+
+  canCast(skill: 'cleave' | 'burst') {
+    const action = this.playerAction
+    return this.phase === 'fighting' && this.cooldowns[skill] === 0
+      && (!action || action.kind === 'attack' || action.elapsed >= playerMoves[action.kind].impact)
+  }
+
+  private cancelBasicWindup() {
+    if (this.playerAction?.kind === 'attack' && this.playerAction.elapsed < playerMoves.attack.impact) {
+      this.playerAction = null
+    }
+  }
+
+  private stepPlayerAction(dt: number) {
+    const action = this.playerAction
+    if (!action) return
+    const previous = action.elapsed
+    const { impact, duration } = playerMoves[action.kind]
+    action.elapsed += dt
+    if (previous < impact && action.elapsed >= impact) {
+      if (action.kind === 'attack') {
+        const target = action.target
+        if (target.hp && distance(this.player.position, target.position) <= attackRange + 0.25
+          && clearLine(this.player.position, target.position)) {
+          this.effect(target.position, 0.7, 'attack')
+          this.hurtEnemy(target, 17)
+        }
+      } else {
+        this.areaHit(action.kind === 'burst' ? action.center : this.player.position, action.kind)
+      }
+    }
+    if (action.elapsed >= duration) this.playerAction = null
   }
 
   private areaHit(center: Point, skill: 'cleave' | 'burst') {
@@ -146,15 +192,15 @@ export class Game {
       this.cooldowns[key] = Math.max(0, this.cooldowns[key] - dt)
     }
     const player = this.player
+    this.stepPlayerAction(dt)
     if (this.target) {
       const target = this.target
       if (distance(player.position, target.position) <= attackRange && clearLine(player.position, target.position)) {
         this.path = []
-        face(player, target.position)
-        if (this.cooldowns.attack === 0) {
+        if (this.playerAction?.kind !== 'burst') face(player, target.position)
+        if (!this.playerAction && this.cooldowns.attack === 0) {
           this.cooldowns.attack = 0.82
-          player.swing = 0.29
-          this.hurtEnemy(target, 17)
+          this.playerAction = { kind: 'attack', target, elapsed: 0 }
         }
       } else if ((this.chaseRefresh -= dt) <= 0) {
         this.path = findPath(player.position, target.position)
@@ -192,6 +238,7 @@ export class Game {
         this.notice = enemy.name + ' hit you for ' + strike.damage + '.'
         if (!player.hp) {
           this.phase = 'defeated'
+          this.playerAction = null
           this.notice = 'You fell in the training yard.'
           this.destination = null
           this.target = null

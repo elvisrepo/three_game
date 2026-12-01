@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { Game, skills } from './game'
+import { Game, playerMoves, skills } from './game'
+import { loadCharacter, type Character } from './characters'
 import { arena, distance, obstacles, type Point } from './navigation'
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
@@ -35,6 +36,21 @@ function marker(color: number) {
 }
 type Marker = ReturnType<typeof marker>
 
+const sparkShape = new THREE.OctahedronGeometry(1)
+
+function impactEffect() {
+  const circle = marker(0xffffff)
+  const group = new THREE.Group()
+  group.add(circle.group)
+  const surface = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })
+  const sparks = Array.from({ length: 10 }, (_, index) => {
+    const spark = new THREE.Mesh(sparkShape, surface)
+    group.add(spark)
+    return { spark, angle: index * 2.39996 }
+  })
+  return { group, circle, surface, sparks }
+}
+
 function placeMarker(item: Marker, point: Point, radius: number, y = 0.024) {
   item.group.position.set(point.x, y, point.z)
   item.group.scale.set(radius, 1, radius)
@@ -66,7 +82,21 @@ function fighter(kind: 'player' | 'guard' | 'caster') {
     box(weapon, metal, 0.36, 0.08, 0.13, 0, -0.17, 0.2)
   }
   if (kind === 'guard') rig.scale.setScalar(1.16)
-  return { group, rig, legs, weapon, cloth, palette }
+  const model = { group, rig, legs, weapon, cloth, palette, character: null as Character | null, fellAt: null as number | null }
+  if (kind !== 'caster') {
+    const load = kind === 'player'
+      ? loadCharacter('mixamo-warrior').catch(error => {
+        console.warn('Could not load Mixamo warrior', error)
+        return loadCharacter('novice')
+      })
+      : loadCharacter('gate-guard')
+    load.then(character => {
+      group.remove(rig)
+      group.add(character.root)
+      model.character = character
+    }).catch(error => console.warn('Could not load ' + kind + ' model', error))
+  }
+  return model
 }
 
 export class ArenaView {
@@ -82,7 +112,7 @@ export class ArenaView {
   private feet = marker(0xb8edaa)
   private destination = marker(0xb8edaa)
   private aimMarker = marker(0x9addf6)
-  private effectMarkers: Marker[] = []
+  private effects: ReturnType<typeof impactEffect>[] = []
   private zoomLevel = 1
   private resetView = true
   private cameraFocus = new THREE.Vector3()
@@ -199,6 +229,21 @@ export class ArenaView {
       const actor = actors[index]
       model.group.position.set(actor.position.x, 0, actor.position.z)
       model.group.rotation.y = actor.facing
+      const character = model.character
+      if (actor.hp) model.fellAt = null
+      else model.fellAt ??= time
+      if (character) {
+        const strike = game.enemies[index - 1]?.strike
+        const action = index === 0 ? game.playerAction : null
+        let pose = character.loop(actor.moving ? 'Run' : 'Idle', time + index * 0.17)
+        if (model.fellAt !== null) pose = { clip: 'Die', time: time - model.fellAt }
+        else if (strike) pose = { clip: 'Windup', time: strike.duration - strike.remaining }
+        else if (action) pose = { clip: playerMoves[action.kind].clip, time: action.elapsed }
+        else if (actor.swing) pose = { clip: 'Slam', time: 0.32 - actor.swing }
+        else if (actor.flash) pose = { clip: 'Hit', time: Math.max(0, 0.17 - actor.flash) }
+        character.pose(pose, actor.flash > 0)
+        return
+      }
       model.rig.rotation.z = actor.hp ? 0 : -Math.PI / 2
       model.rig.position.y = actor.hp ? (actor.moving ? Math.abs(Math.sin(time * 11)) * 0.09 : 0) : 0.22
       model.legs.forEach((leg, legIndex) => { leg.rotation.x = actor.moving ? Math.sin(time * 14 + legIndex * Math.PI) * 0.45 : 0 })
@@ -226,22 +271,37 @@ export class ArenaView {
       item.fill.material.opacity = 0.12 + progress * 0.34
       placeMarker(item, strike.center, strike.radius, 0.048 + index * 0.002)
     })
-    while (this.effectMarkers.length < game.effects.length) {
-      const item = marker(0xffffff)
-      this.effectMarkers.push(item)
+    while (this.effects.length < game.effects.length) {
+      const item = impactEffect()
+      this.effects.push(item)
       this.scene.add(item.group)
     }
-    this.effectMarkers.forEach((item, index) => {
+    this.effects.forEach((item, index) => {
       const effect = game.effects[index]
       item.group.visible = !!effect
       if (!effect) return
       const alpha = effect.life / effect.duration
-      const color = { cleave: 0xd7f6af, burst: 0xacdefe, enemy: 0xffa273 }[effect.kind]
-      item.fill.material.color.setHex(color)
-      item.rim.material.color.setHex(color)
-      item.fill.material.opacity = alpha * 0.42
-      item.rim.material.opacity = alpha
-      placeMarker(item, effect.center, effect.radius * (1.08 - alpha * 0.18), 0.063)
+      const progress = 1 - alpha
+      const color = { attack: 0xffdf9a, cleave: 0xd7f6af, burst: 0xacdefe, enemy: 0xffa273 }[effect.kind]
+      const { circle } = item
+      circle.group.visible = effect.kind !== 'attack'
+      if (circle.group.visible) {
+        circle.fill.material.color.setHex(color)
+        circle.rim.material.color.setHex(color)
+        circle.fill.material.opacity = alpha * 0.42
+        circle.rim.material.opacity = alpha
+        placeMarker(circle, effect.center, effect.radius * (1.08 - alpha * 0.18), 0.063)
+      }
+      item.surface.color.setHex(color)
+      item.surface.opacity = Math.min(1, alpha * 1.65)
+      item.sparks.forEach(({ spark, angle }, sparkIndex) => {
+        const reach = effect.radius * (0.18 + progress * (0.64 + sparkIndex % 3 * 0.14))
+        const rise = Math.sin(Math.PI * progress) * (0.33 + sparkIndex % 4 * 0.13)
+        const originY = effect.kind === 'attack' ? 0.95 : 0.14
+        spark.position.set(effect.center.x + Math.cos(angle) * reach, originY + rise, effect.center.z + Math.sin(angle) * reach)
+        spark.rotation.set(angle, -angle, progress * 4 + angle)
+        spark.scale.set(0.125 * alpha, 0.035 * alpha, 0.04 * alpha)
+      })
     })
     this.renderer.render(this.scene, this.camera)
   }
