@@ -36,7 +36,8 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 #world canvas { display: block; touch-action: none; }
 #world .gen2-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #world.aiming { cursor: crosshair; }
-.encounter, .target, .feed { position: absolute; padding: 10px 12px; border: 1px solid #475346; border-radius: 6px; background: #172019ee; pointer-events: none; font-size: .78rem; }
+.encounter, .target, .feed, .fps-counter { position: absolute; padding: 10px 12px; border: 1px solid #475346; border-radius: 6px; background: #172019ee; pointer-events: none; font-size: .78rem; }
+.fps-counter { top: 14px; right: 14px; min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; z-index: 1; }
 .encounter { top: 14px; left: 14px; display: flex; align-items: center; gap: 9px; color: #c7d0c2; }
 .encounter-mark { color: var(--green); }
 .encounter strong { color: #f1eee2; font-variant-numeric: tabular-nums; }
@@ -147,6 +148,8 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .game-dialog h2 { font-size: clamp(1.65rem, 5vw, 2.15rem); }
 .dialog-note { color: #b8c5b7; line-height: 1.45; margin: 10px 0; font-size: .88rem; }
 .game-dialog label { display: block; margin-bottom: 6px; font-size: .8rem; color: #c4cdbf; }
+.game-dialog .checkbox-setting { display: flex; align-items: center; gap: 8px; margin-top: 16px; cursor: pointer; }
+.checkbox-setting input { margin: 0; accent-color: var(--green); }
 .save-form-row, .slot-actions { display: flex; align-items: center; gap: 8px; }
 .save-form-row input { flex: 1; min-width: 0; }
 .game-dialog input[type="text"], .game-dialog select {

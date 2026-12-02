@@ -241,7 +241,7 @@ function updateHud() {
 }
 
 async function start() {
-  const menu = game.spellLab ? { paused: false, keepProgress() {} } : await createMenu(game, () => {
+  const menu = await createMenu(game, () => {
     aiming = null
     view?.resetTracking()
   })
@@ -348,6 +348,15 @@ async function start() {
   const tick = 1 / 60
   let last = performance.now()
   let accumulator = 0
+  const fpsCounter = html('fps-counter')
+  let sampleStart: number | undefined
+  let frames = 0
+  function resetFps() {
+    sampleStart = undefined
+    frames = 0
+    setText(fpsCounter, '— FPS')
+  }
+  document.addEventListener('visibilitychange', resetFps)
   function frame(now: number) {
     accumulator = menu.paused || inventory.paused || game.portalOpen || cooldownDialog?.open
       ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
@@ -376,6 +385,23 @@ async function start() {
         : { point, radius: game.kit.burst.radius, valid: game.canAimAt(point),
           arrowEnd: game.className === 'Archer' ? game.arrowAimEnd(point) : undefined } : null
     view.render(game, indicator, now / 1000, simulationDelta)
+    const showFps = menu.showFps
+    if (fpsCounter.hidden === showFps) {
+      fpsCounter.hidden = !showFps
+      resetFps()
+    }
+    if (showFps && !document.hidden) {
+      if (sampleStart === undefined) sampleStart = now
+      else {
+        frames++
+        const elapsed = now - sampleStart
+        if (elapsed >= 500) {
+          setText(fpsCounter, Math.round(frames * 1000 / elapsed) + ' FPS')
+          sampleStart = now
+          frames = 0
+        }
+      }
+    }
     updateLandmarks()
     requestAnimationFrame(frame)
   }
@@ -435,7 +461,7 @@ function createSpellLab(link: HTMLAnchorElement) {
   url.searchParams.delete('spell-lab')
   link.href = url.href
   link.textContent = 'Exit Spell Lab'
-  for (const id of ['open-inventory', 'open-saves', 'open-settings']) html(id).hidden = true
+  for (const id of ['open-inventory', 'open-saves']) html(id).hidden = true
   document.querySelector<HTMLElement>('.combat-bar .abilities')!.hidden = true
   for (const id of ['level-label', 'xp-value', 'xp-progress']) html(id).parentElement!.hidden = true
   document.querySelector<HTMLElement>('.controls')!.hidden = true

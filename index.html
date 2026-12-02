@@ -30,6 +30,7 @@
       </div>
       <section class="arena" aria-label="Game world">
         <div id="world"></div>
+        <div id="fps-counter" class="fps-counter" hidden>— FPS</div>
         <div id="landmarks" class="landmarks"></div>
         <div id="encounter" class="encounter" hidden><span class="encounter-mark" aria-hidden="true">◈</span><span>Enemies defeated</span><strong id="kills"></strong></div>
         <div id="target" class="target" hidden>
@@ -168,9 +169,12 @@
       <h2 id="settings-title">Settings</h2>
       <button class="reset" type="button" data-close aria-label="Close settings">✕</button>
     </div>
-    <p class="dialog-note">The XP rate applies to new XP earned across all save slots on this browser.</p>
-    <label for="xp-rate">Experience rate</label>
-    <select id="xp-rate"></select>
+    <div id="xp-settings">
+      <p class="dialog-note">The XP rate applies to new XP earned across all save slots on this browser.</p>
+      <label for="xp-rate">Experience rate</label>
+      <select id="xp-rate"></select>
+    </div>
+    <label class="checkbox-setting"><input id="show-fps" type="checkbox"> Show FPS counter</label>
     <p id="settings-status" class="dialog-note" role="status"></p>
   </dialog>
   <script type="module" src="/src/main.ts"></script>

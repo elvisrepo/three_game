@@ -22,12 +22,17 @@ export type Snapshot = {
   unclaimedLoot: Loot[]
 }
 export type SaveSlot = { kind: 'manual'; id: string; label: string; updated: number; snapshot: Snapshot }
+type Settings = { xpRate: XpRate; showFps: boolean }
 type RecordData = SaveSlot
   | { kind: 'continue'; id: 'continue'; snapshot: Snapshot }
-  | { kind: 'settings'; id: 'settings'; xpRate: XpRate }
+  | ({ kind: 'settings'; id: 'settings' } & Settings)
 
 export function readRate(value: unknown): XpRate {
   return xpRates.find(rate => rate === value) ?? 1
+}
+
+function readSettings(settings?: Partial<Settings>): Settings {
+  return { xpRate: readRate(settings?.xpRate), showFps: settings?.showFps === true }
 }
 
 export function readSnapshot(value: unknown): Snapshot | null {
@@ -138,13 +143,28 @@ export async function openSaves() {
         return snapshot ? [{ ...entry, snapshot }] : []
       }).sort((a, b) => b.updated - a.updated)
     },
-    async readStartup() {
+    async readStartup(includeProgress = true) {
       const store = db.transaction('saves').objectStore('saves')
-      const [latest, settings] = await Promise.all([read(store.get('continue')), read(store.get('settings'))])
-      return { snapshot: readSnapshot(latest?.snapshot), xpRate: readRate(settings?.xpRate) }
+      const [latest, settings] = await Promise.all([
+        includeProgress ? read(store.get('continue')) : undefined,
+        read(store.get('settings')),
+      ])
+      return { snapshot: readSnapshot(latest?.snapshot), ...readSettings(settings) }
     },
     keep(snapshot: Snapshot) { return put({ kind: 'continue', id: 'continue', snapshot }) },
-    setRate(xpRate: XpRate) { return put({ kind: 'settings', id: 'settings', xpRate }) },
+    updateSettings(changes: Partial<Settings>) {
+      return new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction('saves', 'readwrite')
+        const store = transaction.objectStore('saves')
+        const request = store.get('settings')
+        request.onsuccess = () => {
+          store.put({ kind: 'settings', id: 'settings', ...readSettings(request.result), ...changes })
+        }
+        transaction.oncomplete = () => resolve()
+        transaction.onabort = () => reject(transaction.error)
+        transaction.onerror = () => reject(transaction.error)
+      })
+    },
     save(label: string, snapshot: Snapshot) {
       const id = 'manual-' + Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
       return put({ kind: 'manual', id, label, snapshot, updated: Date.now() })

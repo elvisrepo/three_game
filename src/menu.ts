@@ -11,6 +11,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   const saves = element<HTMLDialogElement>('saves')
   const settings = element<HTMLDialogElement>('settings')
   const rate = element<HTMLSelectElement>('xp-rate')
+  const fps = element<HTMLInputElement>('show-fps')
   const saveStatus = element('save-status')
   const settingsStatus = element('settings-status')
   const list = element('save-list')
@@ -29,18 +30,20 @@ export async function createMenu(game: Game, resetView: () => void) {
 
   try {
     storage = await openSaves()
-    const { snapshot, xpRate } = await storage.readStartup()
+    const { snapshot, xpRate, showFps } = await storage.readStartup(!game.spellLab)
     game.xpRate = xpRate
+    fps.checked = showFps
     if (snapshot) game.restore(snapshot)
   } catch {
     storage = null
   }
   rate.value = String(game.xpRate)
+  element('xp-settings').hidden = game.spellLab
 
   const store = storage
   const unavailable = 'Browser storage is unavailable. Named checkpoints cannot be saved here.'
   function keepProgress() {
-    if (!store) return
+    if (!store || game.spellLab) return
     const key = [game.zone, game.phase, game.className, game.specialization, game.xp, game.defeats, game.dungeonClears, game.gearRevision].join('|')
     if (key === lastKey || performance.now() < retryAt) return
     lastKey = key
@@ -170,7 +173,10 @@ export async function createMenu(game: Game, resetView: () => void) {
   rate.addEventListener('change', () => {
     game.xpRate = readRate(Number(rate.value))
     settingsStatus.textContent = 'New XP is earned at ×' + game.xpRate + '.'
-    store?.setRate(game.xpRate).catch(() => { settingsStatus.textContent = 'Could not keep this setting after reload.' })
+    store?.updateSettings({ xpRate: game.xpRate }).catch(() => { settingsStatus.textContent = 'Could not keep this setting after reload.' })
+  })
+  fps.addEventListener('change', () => {
+    store?.updateSettings({ showFps: fps.checked }).catch(() => { settingsStatus.textContent = 'Could not keep this setting after reload.' })
   })
   form.addEventListener('submit', async event => {
     event.preventDefault()
@@ -206,5 +212,5 @@ export async function createMenu(game: Game, resetView: () => void) {
       upload.value = ''
     }
   })
-  return { get paused() { return saves.open || settings.open }, keepProgress }
+  return { get paused() { return saves.open || settings.open }, get showFps() { return fps.checked }, keepProgress }
 }
