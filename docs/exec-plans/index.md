@@ -1,6 +1,6 @@
 # Execution plans
 
-Keep each plan with its baseline, next action, and acceptance check. Move it from [active](active/) to [completed](completed/) once the check passes and the evidence is recorded. Update this index when a plan moves.
+Keep each plan with its baseline, next action, agreed acceptance criteria, and evidence table. Record the criterion, check, result, and revision and environment. Use the shared [Definition of Done](../../AGENTS.md#definition-of-done) for the quality bar. Move a plan from [active](active/) to [completed](completed/) once the agreed outcome is verified and required checks pass or have an explicitly agreed deferral. Update this index when a plan moves.
 
 | Status | Plan |
 | --- | --- |
