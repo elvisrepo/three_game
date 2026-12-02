@@ -1,6 +1,7 @@
 # Floodgate repository guide
 
 - Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing any route, storage record, or gameplay flow. Use its entry-point map and verification references to trace the change beyond the entry file.
+- Read the [current C4 system model](docs/design-docs/c4-sys-design/README.md) when tracing system boundaries, browser components, or deployment topology.
 - Use the [design decisions](docs/design-docs/index.md) for rationale, [product specs](docs/product-specs/index.md) for player intent, and [execution plans](docs/exec-plans/index.md) for work in progress.
 - Use the [workflow pipeline](docs/exec-plans/index.md#workflow-pipeline) for substantial or uncertain work. For a clear, small change, agree on a brief and verify the result against the same completion bar.
 - Preserve the recorded architecture and do-not-regress rules. Bring structural trade-offs to the human owner before changing a boundary, persistence model, or renderer strategy. Record approved changes in the architecture document and update the affected checks in the same change.
