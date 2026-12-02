@@ -7,6 +7,12 @@
   <title>Floodgate</title>
   <link rel="stylesheet" href="/src/style.css" />
   <script>
+    window.addEventListener("contextmenu", event => {
+      const target = event.target;
+      if (target instanceof Element && (target.closest("input, textarea, select") ||
+          target instanceof HTMLElement && target.isContentEditable)) return;
+      event.preventDefault();
+    }, { capture: true });
     if ("%DEV%" === "true" && new URLSearchParams(location.search).get("spell-lab") === "gen2") {
       document.documentElement.dataset.gen2Loading = "";
     }
@@ -90,7 +96,7 @@
         </div>
         <section id="spell-lab-bar" class="spell-lab-bar" aria-label="Training Yard spells" hidden></section>
       </section>
-      <p class="controls"><span><strong>Right click</strong> Move or auto-attack</span><span><strong>Left click</strong> <span id="left-click-action">Interact or cast aimed skill</span></span><span><strong>Scroll</strong> Zoom</span><span><strong>I</strong> Inventory</span></p>
+      <p class="controls"><span><strong>Left click</strong> <span id="left-click-action">Move or interact</span></span><span><strong>Right click</strong> Move or auto-attack</span><span><strong>Scroll</strong> Zoom</span><span><strong>I</strong> Inventory</span></p>
     </main>
   </div>
   <dialog id="lab-cooldowns" class="game-dialog" aria-labelledby="lab-cooldowns-title">

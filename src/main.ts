@@ -174,7 +174,7 @@ function updateHud() {
   hud.encounter.hidden = game.zone === 'city'
   setText(hud.title, game.spellLab ? 'Training Yard · Spell Lab' : game.region.name)
   setText(hud.subtitle, game.spellLab ? (labBank === 'cinematic'
-    ? 'Aim an area spell at the ground or hover a foe for a targeted spell. Press 1–9 to cast.'
+    ? 'Left-click to move. Aim at the ground or hover a foe, then press 1–9 to cast.'
     : labBank === 'gen2' ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.') : game.region.subtitle)
   setText(hud.resetLabel, game.spellLab ? 'Reset encounter' : isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
@@ -205,7 +205,7 @@ function updateHud() {
   hud.burst.title = game.kit.burst.description
   if (game.className === 'Mage') hud.burst.removeAttribute('aria-pressed')
   else hud.burst.setAttribute('aria-pressed', String(aiming === 'burst'))
-  setText(hud.leftClickAction, game.className === 'Mage' ? 'Interact or face a direction' : 'Interact or cast aimed skill')
+  setText(hud.leftClickAction, aiming ? 'Cast aimed skill' : 'Move or interact')
   setText(hud.cleaveName, game.kit.cleave.name)
   setText(hud.burstName, game.kit.burst.name)
   setText(hud.cleaveState, cooldowns.cleave > 0 ? cooldowns.cleave.toFixed(1) + 's' : 'Ready')
@@ -277,7 +277,6 @@ async function start() {
   labLink.hidden = !labAvailable
   const labControls = game.spellLab ? createSpellLab(labLink) : []
   const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
-  canvas.addEventListener('contextmenu', event => event.preventDefault())
   canvas.addEventListener('pointermove', event => {
     pointer = event
     world.classList.toggle('portal-hover', game.zone === 'city' && view.hitsPortal(event))
@@ -287,31 +286,60 @@ async function start() {
     pointer = null
     world.classList.remove('portal-hover')
   })
-  canvas.addEventListener('pointerdown', event => {
+  function handleWorldClick(event: MouseEvent, rightClick: boolean) {
     pointer = event
     if (game.phase === 'defeated') return
-    if ((event.button === 0 || event.button === 2) && game.zone === 'city' && view.hitsPortal(event)) {
+    if (game.zone === 'city' && view.hitsPortal(event)) {
       event.preventDefault()
       aiming = null
       game.openPortal()
       portal.update()
       return
     }
-    const { point, enemyIndex } = view.pick(event, game, event.button === 2)
-    if (event.button === 2) {
+    const { point, enemyIndex } = view.pick(event, game, rightClick)
+    if (rightClick) {
       event.preventDefault()
       aiming = null
       const enemy = game.enemies[enemyIndex]
       if (enemy?.hp) game.select(enemy)
       else if (!game.spellLab && inArena(point)) game.move(point)
-    } else if (event.button === 0 && inArena(point)) {
-      if (game.spellLab) game.move(point)
-      else if (aiming) {
+    } else if (inArena(point)) {
+      if (aiming) {
         const cast = aiming === 'trap' ? game.useSpecialization(point) : game.castBurst(point)
         if (cast) aiming = null
-      } else if (game.className === 'Mage') game.turnToward(point)
+      } else game.move(point)
     }
+  }
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button === 0) handleWorldClick(event, false)
   })
+  let secondaryPress: { x: number; y: number; at: number } | undefined
+  function handleSecondaryClick(event: MouseEvent) {
+    // Chrome can send a mouse context-menu event with placeholder coordinates.
+    const lostPosition = event instanceof PointerEvent && event.pointerType === 'mouse'
+      && event.type === 'contextmenu' && event.button === -1 && event.clientX <= 1 && event.clientY <= 1
+    const click = lostPosition ? pointer : event
+    if (!click || (!lostPosition && event.button !== 2) || gen2LoadingVisible() || trainer.open || game.portalOpen
+      || menu.paused || inventory.paused || cooldownDialog?.open) return
+    if (click.target instanceof Element && click.target.closest('button, a, dialog, input, select, textarea')) return
+    const { clientX, clientY } = click
+    const { timeStamp } = event
+    const { left, right, top, bottom } = canvas.getBoundingClientRect()
+    if (clientX < left || clientX >= right || clientY < top || clientY >= bottom) return
+    if (event.type === 'contextmenu') {
+      const press = secondaryPress
+      secondaryPress = undefined
+      // Chrome can dispatch both events for a single secondary click.
+      if (press && timeStamp - press.at < 750
+        && Math.abs(clientX - press.x) <= 1 && Math.abs(clientY - press.y) <= 1) return
+    } else {
+      secondaryPress = { x: clientX, y: clientY, at: timeStamp }
+    }
+    if (lostPosition) event.preventDefault()
+    handleWorldClick(click, true)
+  }
+  window.addEventListener('pointerdown', handleSecondaryClick, { capture: true })
+  window.addEventListener('contextmenu', handleSecondaryClick, { capture: true })
   canvas.addEventListener('wheel', event => {
     event.preventDefault()
     view.zoom(event.deltaY)

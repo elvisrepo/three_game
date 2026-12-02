@@ -395,11 +395,30 @@ export class ArenaView {
     this.aimRay(event)
     const hit = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3())
     const actors = targetEnemies ? this.enemies.map(enemy => enemy.group) : []
-    const living = actors.filter((_, index) => game.enemies[index]?.hp)
+    const living = actors.filter((actor, index) => actor.visible && game.enemies[index]?.hp)
     const [enemyHit] = this.ray.intersectObjects(living, true)
     let root: THREE.Object3D | null = enemyHit?.object ?? null
     while (root && root.parent !== this.scene) root = root.parent
+    if (!root && living.length) root = this.pickEnemyNearRay(living)
     return { point: hit ? { x: hit.x, z: hit.z } : null, enemyIndex: root ? actors.indexOf(root as THREE.Group) : -1 }
+  }
+
+  private pickEnemyNearRay(actors: THREE.Group[]) {
+    // A body-sized hit area covers gaps between animated limbs and equipment.
+    const feet = new THREE.Vector3()
+    const head = new THREE.Vector3()
+    let closest: THREE.Group | null = null
+    let nearestDistanceSquared = 0.5 ** 2
+    for (const actor of actors) {
+      actor.getWorldPosition(feet)
+      head.copy(feet).y += 1.5
+      feet.y += 0.15
+      const distanceSquared = this.ray.ray.distanceSqToSegment(feet, head)
+      if (distanceSquared >= nearestDistanceSquared) continue
+      nearestDistanceSquared = distanceSquared
+      closest = actor
+    }
+    return closest
   }
 
   private renderArchery(game: Game, time: number) {

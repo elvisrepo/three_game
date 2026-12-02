@@ -23,7 +23,7 @@ The campaign has Floodgate City, the Briarfields enemy camps, and four dungeon d
 | Embervault | Level 15 and a normal Furnace Warden clear | Emberbound enemies guard Ashwing’s roost. The dragon uses a breath cone, a tail sweep, and a telegraphed dive. |
 | Heroic Furnace | Level 15 specialization and a normal Furnace Warden clear | The heroic Warden adds boiler bursts that can overlap the heated floor. |
 
-Right-click moves in the campaign or selects an enemy for auto-attacks. The game supports attacks with visible windups, ranged projectiles, ground effects, slow, root, burn, stagger, block, shields, room retries, and city respawns. Mage attacks such as Arcane Bolt and Frost Field cast immediately along the character’s facing without requiring an enemy selection. Blink teleports toward the cursor within its range and uses the character’s facing when the cursor is outside the arena.
+Left-click the ground to move in the campaign or Spell Lab. When a campaign skill is waiting for a target, left-click places the skill. Right-click an enemy to select it for auto-attacks. Right-clicking empty ground also moves in the campaign. The game supports attacks with visible windups, ranged projectiles, ground effects, slow, root, burn, stagger, block, shields, room retries, and city respawns. Mage attacks such as Arcane Bolt and Frost Field cast immediately along the character’s facing without requiring an enemy selection. Blink teleports toward the cursor within its range and uses the character’s facing when the cursor is outside the arena.
 
 | Milestone | What the player gets |
 | --- | --- |
