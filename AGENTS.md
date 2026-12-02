@@ -2,8 +2,19 @@
 
 - Read [ARCHITECTURE.md](ARCHITECTURE.md) before changing any route, storage record, or gameplay flow. Use its entry-point map and verification references to trace the change beyond the entry file.
 - Use the [design decisions](docs/design-docs/index.md) for rationale, [product specs](docs/product-specs/index.md) for player intent, and [execution plans](docs/exec-plans/index.md) for work in progress.
+- Use the [workflow pipeline](docs/exec-plans/index.md#workflow-pipeline) for substantial or uncertain work. For a clear, small change, agree on a brief and verify the result against the same completion bar.
 - Preserve the recorded architecture and do-not-regress rules. Bring structural trade-offs to the human owner before changing a boundary, persistence model, or renderer strategy. Record approved changes in the architecture document and update the affected checks in the same change.
 - Run `npm test` for behavioural regressions and `npm run build` for the production bundle. Use the browser checks in the architecture document for UI, storage, or renderer changes.
+
+## Agent skills
+
+### Issue tracker
+
+Specs and tickets live under `.scratch/<feature-slug>/`. See [issue tracker](docs/agents/issue-tracker.md).
+
+### Domain docs
+
+Floodgate uses a single-context layout. See [domain docs](docs/agents/domain.md).
 
 ## Definition of Done
 
