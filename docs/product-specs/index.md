@@ -1,0 +1,7 @@
+# Product specs
+
+These specs describe the intended player experience. Use the [project status](../../PROJECT-STATUS.md) for what is playable today and [Architecture](../../ARCHITECTURE.md) for implementation contracts.
+
+| Spec | Player experience |
+| --- | --- |
+| [First playable chapter](first-playable-chapter.md) | Start as a Novice, earn a promotion, clear a dungeon, equip a boss drop, and resume from a checkpoint. |

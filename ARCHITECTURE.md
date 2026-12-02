@@ -1,6 +1,6 @@
 # Floodgate architecture
 
-Use this map before changing an entry point, stored record, or player flow. Follow the linked owners and verification IDs. The [project status](PROJECT-STATUS.md) describes playable features and performance findings. The [plan](plan.md) records proposed work.
+Use this map before changing an entry point, stored record, or player flow. Follow the linked owners and verification IDs. The [project status](PROJECT-STATUS.md) describes playable features and performance findings. The [design decisions](docs/design-docs/index.md) explain the rationale. The [product specs](docs/product-specs/index.md) capture player intent, and the [execution plans](docs/exec-plans/index.md) track changes in progress.
 
 ## Structural decisions and ownership
 

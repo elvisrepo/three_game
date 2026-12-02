@@ -1,0 +1,29 @@
+# Rendering and VFX
+
+**Status:** Implemented
+
+## Decision and rationale
+
+| Decision | Rationale |
+| --- | --- |
+| Keep the campaign, Combat Lab, and Cinematic Lab on the main WebGL renderer. Load Gen 2 on demand with its own Three.js renderer and canvas. | Gen 2 brings an authored TSL and post-processing pipeline. Loading it on demand keeps the existing campaign renderer available and keeps development-only effects out of the production build. |
+| Prefer a WebGPU device for Gen 2 and use the Three.js WebGL 2 backend when a device is unavailable. | Chrome on the tested Radeon 780M reported an available adapter in its diagnostics, but Core and Compatibility requests from the game tab both returned none. The WebGL 2 backend ran the same Gen 2 effect assets in that browser. |
+| Share gameplay state, camera framing, and input across the Lab renderers. | One encounter model makes it possible to evaluate a cast with Floodgate’s controls, targeting, and practice enemies. Switching a renderer should preserve the player’s ability to aim, move, and reset. |
+| Preserve the source spell choreography and visual materials. | Playtesting identified the layered particles, glowing marble, runes, and reflections as important to the intended look. Treat a visible quality reduction as a product trade-off. |
+
+The separate renderer brings additional GPU resources and render passes while Gen 2 is selected. Changes to that renderer boundary or the visual-quality target belong to the human project owner. The current contracts and browser checks are in [Architecture](../../ARCHITECTURE.md#structural-decisions-and-ownership).
+
+## Implementation boundaries
+
+| Boundary | Owners |
+| --- | --- |
+| Campaign rules and combat hit timing | [Game](../../src/game.ts), [AbilityBook](../../src/abilities.ts), and the class skill definitions |
+| Actor poses, world art, camera, and picking | [ArenaView](../../src/scene.ts) and [character loading](../../src/characters.ts) |
+| Lab effect timelines and practice hits | [Cinematic runtime](../../src/cinematic-vfx/runtime.js) and [Gen 2 runtime](../../src/gen2-vfx/runtime.js) |
+| Gen 2 scene passes | [Marble and runes](../../src/gen2-vfx/world/Ground.js), [planar reflection](../../src/gen2-vfx/world/PlanarReflection.js), and [post-processing](../../src/gen2-vfx/postprocessing/PostProcessing.js) |
+
+## Verification
+
+Use [G5 and G6](../../ARCHITECTURE.md#do-not-regress) for facing-based cast and Lab isolation rules. Use [B4 and B5](../../ARCHITECTURE.md#browser-verification) for animation timing, bank switching, visual output, and both Gen 2 backends. The [execution plans index](../exec-plans/index.md) owns the current performance investigation.
+
+[Cinematic source and asset credits](../../src/cinematic-vfx/ATTRIBUTION.md) · [Gen 2 source and asset credits](../../src/gen2-vfx/ATTRIBUTION.md)

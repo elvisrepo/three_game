@@ -70,7 +70,7 @@ Gen 2 draws depth, planar reflections, and distortion before compositing the sce
 
 Target **steady 60 FPS during the heaviest encounter** first. Treat 120 or 144 FPS as higher-refresh targets for hardware with enough headroom. Floodgate simulates gameplay at 60 updates per second and renders with `requestAnimationFrame`, so rendering can already exceed 60 FPS when the browser and display allow it. If movement looks stepped at higher refresh rates, render interpolation can smooth positions between simulation ticks. If an empty scene sits at exactly 60 FPS, check the display’s configured refresh rate. [Floodgate frame loop](src/main.ts) · [Browser animation timing](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame)
 
-Profile the same spell’s first and second casts in Chrome DevTools. If the trace confirms first-use shader or setup work, try warming the expensive spell resources during loading. If later casts also exceed the frame budget, try lowering the resolution or update frequency of reflections, distortion, and volumetrics before reducing visible spell detail.
+Profile the same spell’s first and second casts in Chrome DevTools. If the trace confirms first-use shader or setup work, try warming the expensive spell resources during loading. If later casts also exceed the frame budget, try lowering the resolution or update frequency of reflections, distortion, and volumetrics before reducing visible spell detail. [Execution plans](docs/exec-plans/index.md)
 
 ## Loot, saves, and settings
 
