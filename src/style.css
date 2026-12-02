@@ -34,6 +34,7 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .arena { position: relative; isolation: isolate; border: 1px solid #425045; border-radius: 11px 11px 0 0; overflow: hidden; height: clamp(300px, calc(100dvh - 278px), 760px); background: #171e18; }
 #world { position: absolute; inset: 0; }
 #world canvas { display: block; touch-action: none; }
+#world .gen2-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #world.aiming { cursor: crosshair; }
 .encounter, .target, .feed { position: absolute; padding: 10px 12px; border: 1px solid #475346; border-radius: 6px; background: #172019ee; pointer-events: none; font-size: .78rem; }
 .encounter { top: 14px; left: 14px; display: flex; align-items: center; gap: 9px; color: #c7d0c2; }
@@ -77,17 +78,17 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .spell-lab-bar .ability-text { white-space: normal; }
 .spell-lab-banks { display: flex; gap: 3px; }
 .spell-lab-banks button[aria-pressed="true"] { border-color: #8ab187; color: #d9f3cc; }
-.spell-lab-bar.cinematic { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.spell-lab-bar.extended { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .lab-cooldown-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .lab-cooldown-values input { width: 100%; margin-top: 5px; border: 1px solid #526451; border-radius: 5px;
   background: #131b14; color: #f1eee2; font: inherit; padding: 7px 8px; }
 .lab-cooldown-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .lab-cooldown-apply { margin-left: auto; background: #364c33; }
 @media (max-width: 1000px) { .spell-lab-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 1000px) { .spell-lab-bar.cinematic { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1000px) { .spell-lab-bar.extended { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .spell-lab-bar { flex-basis: auto; } }
 @media (max-width: 490px) { .spell-lab-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 490px) { .spell-lab-bar.cinematic { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 490px) { .spell-lab-bar.extended { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) {
   .topbar { padding-inline: 14px; height: 48px; }
   main { width: calc(100% - 24px); padding-top: 14px; }

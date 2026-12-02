@@ -1,0 +1,281 @@
+import {
+  ACESFilmicToneMapping, Color, DirectionalLight, EquirectangularReflectionMapping,
+  HemisphereLight, OrthographicCamera, PlaneGeometry, Scene, Vector3,
+  WebGPURenderer,
+} from 'three/webgpu'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { GPUFeatureName } from 'three/src/renderers/webgpu/utils/WebGPUConstants.js'
+import { abilities } from '../abilities'
+import { buildCourtyard } from '../courtyard'
+import { isGen2Spell } from '../gen2-spells'
+import { AbilityManager } from './abilities/AbilityManager.js'
+import { settings, zoneRadiusOf } from './config/settings.js'
+import { frame } from './core/FrameUniforms.js'
+import { LAYER } from './core/Layers.js'
+import { BurstSystem } from './effects/BurstSphere.js'
+import { CameraShake } from './effects/CameraShake.js'
+import { DecalSystem } from './effects/GroundDecals.js'
+import { FissureSystem } from './effects/GroundFissures.js'
+import { LightPool } from './effects/LightPool.js'
+import { ScreenFlash } from './effects/ScreenFlash.js'
+import { preloadModels } from './loaders/ModelCache.js'
+import { ParticleEngine } from './particles/ParticleEngine.js'
+import { PostProcessing } from './postprocessing/PostProcessing.js'
+import { Dummies } from './world/Dummies.js'
+import { Ground } from './world/Ground.js'
+import { PlanarReflection } from './world/PlanarReflection.js'
+import { RuneCircle } from './world/RuneCircle.js'
+
+const sky = new URL('./spruit_sunrise.hdr', import.meta.url).href
+
+class EncounterDummies extends Dummies {
+  bind(game, cast, radius) {
+    this.game = game
+    const candidates = cast ? game.enemies.filter(enemy =>
+      enemy.hp && Math.hypot(enemy.position.x - cast.end.x, enemy.position.z - cast.end.z) <= radius,
+    ) : []
+    for (const entry of this._entries.values()) {
+      const { spec } = entry
+      const x = (cast?.end.x ?? 0) + entry.ringX
+      const z = (cast?.end.z ?? 0) + entry.ringZ
+      candidates.sort((a, b) => (
+        Math.hypot(a.position.x - x, a.position.z - z) - Math.hypot(b.position.x - x, b.position.z - z)
+      ))
+      entry.enemy = candidates.shift()
+      spec.x = entry.enemy?.position.x ?? x
+      spec.z = entry.enemy?.position.z ?? z
+    }
+  }
+
+  constructor(environment) {
+    super(environment)
+    for (const entry of this._entries.values()) {
+      entry.ringX = entry.spec.x
+      entry.ringZ = entry.spec.z
+    }
+    this.resetAll()
+  }
+
+  hidesEnemy(id) {
+    return [...this._entries.values()].some(entry => entry.enemy?.id === id)
+  }
+
+  resetAll() {
+    super.resetAll()
+    this.hideUnused()
+  }
+
+  hideUnused() {
+    for (const entry of this._entries.values()) if (!entry.enemy) entry.root.visible = false
+  }
+
+  trackEnemies() {
+    for (const entry of this._entries.values()) {
+      if (entry.enemy?.hp) {
+        const { x, z } = entry.enemy.position
+        entry.root.position.x = x
+        entry.root.position.z = z
+      }
+    }
+  }
+
+  hit(name, options) {
+    super.hit(name, options)
+    if (options?.strength === 0) return
+    for (const { enemy } of this._resolveTargets(name)) {
+      if (enemy?.hp) this.game.hitCinematicTarget(enemy)
+    }
+  }
+}
+
+export async function createGen2Runtime(width, height) {
+  const gpu = navigator.gpu
+  let device
+  if (gpu) {
+    try {
+      const adapter = await gpu.requestAdapter() ?? await gpu.requestAdapter({ featureLevel: 'compatibility' })
+      if (adapter) {
+        const requiredFeatures = Object.values(GPUFeatureName).filter(feature => adapter.features.has(feature))
+        device = await adapter.requestDevice({ requiredFeatures })
+      }
+    } catch (error) {
+      console.warn('Gen 2 is trying WebGL 2 after WebGPU initialization failed.', error)
+    }
+  }
+  const renderer = new WebGPURenderer({ antialias: true, device, forceWebGL: !device })
+  try {
+    await renderer.init()
+    if (!renderer.backend.isWebGPUBackend) device?.destroy()
+    renderer.toneMapping = ACESFilmicToneMapping
+    renderer.toneMappingExposure = settings.post.exposure
+    renderer.shadowMap.enabled = true
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
+    renderer.setSize(Math.max(1, width), Math.max(1, height), false)
+    const [hdr] = await Promise.all([new HDRLoader().loadAsync(sky), preloadModels()])
+    return new Runtime(renderer, hdr)
+  } catch (error) {
+    try {
+      await renderer.dispose()
+    } finally {
+      device?.destroy()
+    }
+    throw error
+  }
+}
+
+class Runtime {
+  constructor(renderer, hdr) {
+    this.renderer = renderer
+    this.backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'
+    this.canvas = renderer.domElement
+    this.canvas.className = 'gen2-canvas'
+    this.canvas.dataset.backend = this.backend
+    this.canvas.setAttribute('aria-hidden', 'true')
+    this.scene = new Scene()
+    this.scene.background = new Color(0x111826)
+    hdr.mapping = EquirectangularReflectionMapping
+    this.scene.environment = hdr
+    this.scene.environmentIntensity = 0.6
+    frame.uEnvMap.value = hdr
+
+    this.camera = new OrthographicCamera()
+    this.camera.coordinateSystem = renderer.coordinateSystem
+    this.camera.layers.enable(LAYER.VFX)
+    this.rig = { shakeOffset: new Vector3(), shakeRoll: 0 }
+    const sun = new DirectionalLight(0xffedda, 2.3)
+    sun.position.set(-8, 20, 10)
+    sun.castShadow = true
+    Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, far: 55 })
+    sun.shadow.mapSize.set(1024, 1024)
+    sun.shadow.normalBias = 0.035
+    this.scene.add(sun, new HemisphereLight(0xe5f1ff, 0x343f44, 1.35))
+    frame.uLightDir.value.copy(sun.position).normalize()
+
+    const nativeRenderer = { gl: renderer }
+    const environment = { renderer: nativeRenderer, scene: this.scene }
+    this.yard = buildCourtyard(undefined, false).room
+    this.runes = new RuneCircle(renderer.getMaxAnisotropy())
+    this.reflection = new PlanarReflection(nativeRenderer)
+    this.ground = new Ground(environment, this.runes, this.reflection)
+    this.ground.mesh.geometry.dispose()
+    this.ground.mesh.geometry = new PlaneGeometry(26.6, 20.55)
+    this.ground.mesh.position.y = 0.001
+    this.ground.mesh.updateMatrix()
+    this.dummies = new EncounterDummies(environment)
+    this.scene.add(this.yard, this.ground.mesh, this.dummies.group)
+
+    this.particles = new ParticleEngine(this.scene)
+    this.lights = new LightPool(this.scene)
+    this.decals = new DecalSystem(this.scene)
+    this.fissures = new FissureSystem(this.scene)
+    this.bursts = new BurstSystem(this.scene)
+    this.shake = new CameraShake(this.rig)
+    this.flash = new ScreenFlash()
+    this.manager = new AbilityManager({
+      scene: this.scene, camera: this.camera, environment, particles: this.particles,
+      lights: this.lights, decals: this.decals, fissures: this.fissures, bursts: this.bursts,
+      shake: this.shake, flash: this.flash, runes: this.runes, dummies: this.dummies,
+    })
+    this.post = new PostProcessing(nativeRenderer, this.scene, this.camera)
+    this.elapsed = 0
+    this.cast = null
+  }
+
+  setSize(width, height) {
+    this.renderer.setSize(width, height, false)
+    const ratio = this.renderer.getPixelRatio()
+    this.reflection.setSize(width, height, ratio)
+    this.post.setSize(width, height, ratio)
+  }
+
+  hidesEnemy(id) {
+    return this.dummies.hidesEnemy(id)
+  }
+
+  reset() {
+    this.cast = null
+    this.dummies.bind(null, null, 0)
+    this.manager.clear()
+    this.runes.reset()
+    this.particles.reset()
+    this.lights.reset()
+    this.decals.clear()
+    this.fissures.clear()
+    this.bursts.clear()
+    this.shake.reset()
+    this.flash.reset()
+  }
+
+  update(game, delta) {
+    const casts = game.abilityBook.casts.filter(cast => isGen2Spell(cast.id))
+    const next = casts.at(-1)
+    if (this.enemies !== game.enemies) {
+      this.reset()
+      this.enemies = game.enemies
+    }
+    if (next && next !== this.cast) {
+      for (const cast of casts.slice(0, -1)) game.abilityBook.finish(cast)
+      this.reset()
+      this.cast = next
+      const { element } = abilities[next.id]
+      this.dummies.bind(game, next, zoneRadiusOf(element))
+      this.ground.uniforms.uRuneCentre.value.set(next.end.x, next.end.z)
+      this.manager.cast(new Vector3(next.end.x, 0, next.end.z),
+        new Vector3(next.direction.x, 0, next.direction.z), 0, element)
+    } else if (!next && this.cast) {
+      this.reset()
+    }
+
+    this.dummies.trackEnemies()
+    if (!delta) return
+    this.elapsed += delta
+    frame.uTime.value = this.elapsed
+    frame.uDelta.value = delta
+    frame.uShaderIntensity.value = settings.global.shaderIntensity
+    frame.uGlobalGlow.value = settings.global.glow
+    this.runes.update(this.elapsed)
+    this.ground.update(this.elapsed)
+    this.manager.update(delta)
+    this.particles.flush()
+    this.decals.update(delta)
+    this.fissures.update(delta)
+    this.bursts.update(delta)
+    this.lights.update(delta)
+    this.shake.update(delta)
+    this.flash.update(delta)
+    this.dummies.hideUnused()
+    if (this.cast && !this.manager.focus) {
+      game.abilityBook.finish(this.cast)
+      this.cast = null
+      this.dummies.bind(null, null, 0)
+      this.dummies.resetAll()
+    }
+  }
+
+  render(source, actors) {
+    const { camera } = this
+    const { left, right, top, bottom, near, far, zoom } = source
+    Object.assign(camera, { left, right, top, bottom, near, far, zoom })
+    camera.position.copy(source.position).add(this.rig.shakeOffset)
+    camera.quaternion.copy(source.quaternion)
+    camera.rotateZ(this.rig.shakeRoll)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    frame.uCameraNear.value = near
+    frame.uCameraFar.value = far
+
+    // Both renderers use the same courtyard coordinates and live character poses.
+    const parents = actors.map(actor => actor.parent)
+    this.scene.add(...actors)
+    try {
+      this.reflection.updateCamera(camera)
+      this.post.renderDepth()
+      this.manager.preRender(this.renderer, camera, this.reflection.reflectCamera)
+      this.reflection.render(this.scene, camera, [this.yard, this.ground.mesh])
+      this.post.sync(this.elapsed, this.flash)
+      this.post.render()
+    } finally {
+      actors.forEach((actor, index) => parents[index].add(actor))
+    }
+  }
+}

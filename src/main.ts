@@ -9,6 +9,7 @@ import { snare } from './archery'
 import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
 import { abilities, abilityIds, combatAbilityIds, type AbilityId } from './abilities'
 import { cinematicSpellIds, isCinematicSpell } from './cinematic-spells'
+import { gen2SpellIds, isGen2Spell } from './gen2-spells'
 import './style.css'
 
 const html = (id: string) => document.getElementById(id)!
@@ -32,8 +33,19 @@ const hud = {
   landmarks: html('landmarks'), trainerNote: html('trainer-note'), classOptions: html('class-options'),
 }
 const labAvailable = import.meta.env.DEV
-const game = new Game(labAvailable && new URLSearchParams(location.search).has('spell-lab'))
-let labBank: 'combat' | 'cinematic' = new URLSearchParams(location.search).get('spell-lab') === 'cinematic' ? 'cinematic' : 'combat'
+const labQuery = new URLSearchParams(location.search)
+const game = new Game(labAvailable && labQuery.has('spell-lab'))
+const labSpells: Record<LabBank, readonly AbilityId[]> = {
+  combat: combatAbilityIds, cinematic: cinematicSpellIds, gen2: gen2SpellIds,
+}
+type LabBank = 'combat' | 'cinematic' | 'gen2'
+const requestedBank = labQuery.get('spell-lab')
+let labBank: LabBank = requestedBank === 'gen2' || requestedBank === 'cinematic' ? requestedBank : 'combat'
+let gen2Failed = false
+
+function bankFor(id: AbilityId): LabBank {
+  return isGen2Spell(id) ? 'gen2' : isCinematicSpell(id) ? 'cinematic' : 'combat'
+}
 let aiming: 'burst' | 'trap' | null = null
 let pointer: MouseEvent | null = null
 let labCursor: Point | undefined
@@ -144,6 +156,7 @@ function updateHud() {
   setText(hud.title, game.spellLab ? 'Training Yard · Spell Lab' : game.region.name)
   setText(hud.subtitle, game.spellLab ? (labBank === 'cinematic'
     ? 'Aim an area spell at the ground or hover a foe for a targeted spell. Press 1–9 to cast.'
+    : labBank === 'gen2' ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.') : game.region.subtitle)
   setText(hud.resetLabel, game.spellLab ? 'Reset encounter' : isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
@@ -316,7 +329,7 @@ async function start() {
     if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open
       || game.portalOpen || menu.paused || inventory.paused || cooldownDialog?.open) return
     if (game.spellLab) {
-      const id = (labBank === 'cinematic' ? cinematicSpellIds : combatAbilityIds)[Number(event.key) - 1]
+      const id = /^[0-9]$/.test(event.key) ? labSpells[labBank][event.key === '0' ? 9 : Number(event.key) - 1] : undefined
       if (id) castLabAbility(id)
       else if (event.key.toLowerCase() === 'r') reset()
       return
@@ -348,9 +361,10 @@ async function start() {
     updateHud()
     for (const { id, control, status } of labControls) {
       const remaining = game.abilityBook.cooldown(id)
-      const loading = isCinematicSpell(id) && !view.cinematicsReady
+      const bank = bankFor(id)
+      const loading = bank === 'cinematic' && !view.cinematicsReady || bank === 'gen2' && !view.gen2Ready
       control.disabled = loading || !game.canUseAbility(id)
-      setText(status, loading ? 'Loading…' : remaining > 0 ? remaining.toFixed(1) + 's'
+      setText(status, bank === 'gen2' && gen2Failed ? 'Unavailable' : loading ? 'Loading…' : remaining > 0 ? remaining.toFixed(1) + 's'
         : abilities[id].aim === 'facing' ? 'Line shot' : abilities[id].aim === 'target' ? 'Enemy target' : 'Ground target')
     }
     portal.update()
@@ -370,7 +384,8 @@ async function start() {
 
 function castLabAbility(id: AbilityId) {
   const targeted = abilities[id].aim === 'target'
-  if (isCinematicSpell(id) && !view.cinematicsReady) return
+  if (bankFor(id) !== labBank || isCinematicSpell(id) && !view.cinematicsReady
+    || isGen2Spell(id) && !view.gen2Ready) return
   if (pointer) rememberLabAim(pointer, targeted)
   game.useAbility(id, labCursor, targeted ? labTarget : undefined)
 }
@@ -425,13 +440,14 @@ function createSpellLab(link: HTMLAnchorElement) {
   for (const id of ['level-label', 'xp-value', 'xp-progress']) html(id).parentElement!.hidden = true
   document.querySelector<HTMLElement>('.controls')!.hidden = true
   const bar = html('spell-lab-bar')
-  const combatBank = button('spell-lab-combat')
-  const cinematicBank = button('spell-lab-cinematic')
+  const banks = (Object.keys(labSpells) as LabBank[]).map(bank => ({
+    bank, control: button('spell-lab-' + bank),
+  }))
   html('spell-lab-banks').hidden = false
   bar.hidden = false
   const controls = abilityIds.map(id => {
     const { name, icon, color, description, range } = abilities[id]
-    const hotkey = isCinematicSpell(id) ? cinematicSpellIds.indexOf(id) + 1 : combatAbilityIds.indexOf(id) + 1
+    const hotkey = (labSpells[bankFor(id)].indexOf(id) + 1) % 10
     const control = document.createElement('button')
     control.type = 'button'
     control.className = 'ability'
@@ -456,24 +472,36 @@ function createSpellLab(link: HTMLAnchorElement) {
     return { id, control, status }
   })
   function selectBank(bank: typeof labBank) {
+    if (bank !== labBank && (bank === 'gen2' || labBank === 'gen2')) {
+      for (const cast of game.abilityBook.casts) game.abilityBook.finish(cast)
+    }
     labBank = bank
-    const cinematic = bank === 'cinematic'
-    combatBank.setAttribute('aria-pressed', String(!cinematic))
-    cinematicBank.setAttribute('aria-pressed', String(cinematic))
-    bar.classList.toggle('cinematic', cinematic)
-    for (const { id, control } of controls) control.hidden = isCinematicSpell(id) !== cinematic
-    if (cinematic && !view.cinematicsReady) {
+    for (const { bank: name, control } of banks) control.setAttribute('aria-pressed', String(bank === name))
+    bar.classList.toggle('extended', bank !== 'combat')
+    for (const { id, control } of controls) control.hidden = bankFor(id) !== bank
+    view.setGen2Active(bank === 'gen2')
+    if (bank === 'gen2' && !view.gen2Ready) {
+      gen2Failed = false
+      game.notice = 'Loading Gen 2 effects…'
+      view.loadGen2().then(() => {
+        if (labBank === 'gen2') game.notice = 'Gen 2 spells ready on ' + view.gen2Backend + '.'
+      }).catch(error => {
+        console.error(error)
+        gen2Failed = true
+        if (labBank === 'gen2') game.notice = 'Could not start Gen 2. See the browser console for details.'
+      })
+    }
+    if (bank === 'cinematic' && !view.cinematicsReady) {
       game.notice = 'Loading cinematic effects…'
       view.loadCinematics().then(() => {
         if (game.notice === 'Loading cinematic effects…') game.notice = 'Cinematic spells ready.'
       }).catch(error => {
         console.error(error)
-        game.notice = 'Could not load cinematic effects. Select Cinematic to retry.'
+        if (labBank === 'cinematic') game.notice = 'Could not load cinematic effects. Select Cinematic to retry.'
       })
     }
   }
-  combatBank.addEventListener('click', () => selectBank('combat'))
-  cinematicBank.addEventListener('click', () => selectBank('cinematic'))
+  for (const { bank, control } of banks) control.addEventListener('click', () => selectBank(bank))
   selectBank(labBank)
   return controls
 }

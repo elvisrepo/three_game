@@ -1,3 +1,4 @@
+import { gen2Spells, gen2SpellIds, type Gen2SpellId } from './gen2-spells'
 import { cinematicSpells, cinematicSpellIds } from './cinematic-spells'
 import { direction, project, travelDistance } from './archery'
 import { heading } from './mage'
@@ -10,6 +11,7 @@ type Line = { shape: 'line'; aim: 'facing'; width: number; speed: number }
 type Meteor = { shape: 'meteor'; aim: 'cursor'; radius: number; flight: number; pulse: number; pulseDamage: number }
 type Beam = { shape: 'beam'; aim: 'facing'; width: number; pulse: number }
 type Cinematic = { shape: 'cinematic'; aim: 'cursor' | 'target'; element: string }
+type Gen2 = { shape: 'gen2'; aim: 'cursor'; element: string }
 type Field = { shape: 'field'; aim: 'cursor'; radius: number; innerRadius: number }
 
 const combatAbilities = {
@@ -38,7 +40,10 @@ type CinematicId = keyof typeof cinematicSpells
 const cinema = Object.fromEntries(cinematicSpellIds.map(id => [id, {
   ...cinematicSpells[id], shape: 'cinematic', animation: 'GroundCast', duration: 30, damage: 0,
 }])) as Record<CinematicId, Definition & Cinematic>
-export const abilities = { ...combatAbilities, ...cinema }
+const gen2 = Object.fromEntries(gen2SpellIds.map(id => [id, {
+  ...gen2Spells[id], shape: 'gen2', aim: 'cursor', animation: 'GroundCast', range: 12, cooldown: 8, duration: 8, damage: 0,
+}])) as Record<Gen2SpellId, Definition & Gen2>
+export const abilities = { ...combatAbilities, ...cinema, ...gen2 }
 export const combatAbilityIds = Object.keys(combatAbilities) as CombatAbilityId[]
 
 export type AbilityId = keyof typeof abilities
@@ -156,8 +161,8 @@ export class AbilityBook {
   }
 
   private resolve(cast: AbilityCast, world: World, previousAge = 0) {
-    const skill: Definition & (Line | Meteor | Beam | Field | Cinematic) = abilities[cast.id]
-    if (skill.shape === 'cinematic') return
+    const skill: Definition & (Line | Meteor | Beam | Field | Cinematic | Gen2) = abilities[cast.id]
+    if (skill.shape === 'cinematic' || skill.shape === 'gen2') return
     if (skill.shape === 'meteor' || skill.shape === 'beam') {
       while (cast.nextPulse <= cast.age + 0.00001 && cast.nextPulse < cast.lifetime - 0.00001) {
         if (skill.shape === 'beam') {

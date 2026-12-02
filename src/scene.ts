@@ -6,6 +6,7 @@ import { buildCity, buildDungeon, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
 import { AbilityEffects } from './ability-effects'
+import type { Gen2Runtime } from './gen2-vfx/runtime.js'
 import type { CinematicRuntime } from './cinematic-vfx/runtime.js'
 import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
@@ -218,6 +219,9 @@ export class ArenaView {
   private priorViewTime: number | undefined
   private cinematics: CinematicRuntime | undefined
   private loadingCinematics: Promise<void> | undefined
+  private gen2: Gen2Runtime | undefined
+  private loadingGen2: Promise<void> | undefined
+  private gen2Active = false
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game) {
@@ -316,6 +320,32 @@ export class ArenaView {
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height)
     this.cinematics?.setSize(width, height, this.renderer.getPixelRatio())
+    this.gen2?.setSize(width, height)
+  }
+
+  get gen2Ready() { return !!this.gen2 }
+  get gen2Backend() { return this.gen2?.backend }
+
+  loadGen2() {
+    if (!import.meta.env.DEV) return Promise.resolve()
+    this.loadingGen2 ??= import('./gen2-vfx/runtime.js').then(async ({ createGen2Runtime }) => {
+      this.gen2 = await createGen2Runtime(this.host.clientWidth, this.host.clientHeight)
+      this.gen2.canvas.hidden = !this.gen2Active
+      this.host.append(this.gen2.canvas)
+      this.resize()
+    }).catch(error => {
+      this.loadingGen2 = undefined
+      throw error
+    })
+    return this.loadingGen2
+  }
+
+  setGen2Active(active: boolean) {
+    if (this.gen2Active === active) return
+    this.gen2Active = active
+    if (!this.gen2) return
+    this.gen2.canvas.hidden = !active
+    if (!active) this.gen2.reset()
   }
 
   get cinematicsReady() { return !!this.cinematics }
@@ -616,6 +646,19 @@ export class ArenaView {
         spark.scale.set(0.125 * alpha * scale, 0.035 * alpha * scale, 0.04 * alpha * scale)
       })
     })
+    const gen2 = this.gen2Active && this.gen2
+    if (gen2) {
+      gen2.update(game, simulationDelta)
+      const actors = this.enemies.filter((model, index) => {
+        model.group.visible = true
+        return !gen2.hidesEnemy(game.enemies[index].id)
+      }).map(model => model.group)
+      gen2.render(this.camera, [this.player.group, this.feet.group, this.destination.group,
+        this.facing, this.selection.group, ...actors])
+      // Picking and HUD projection continue to use the WebGL camera.
+      this.camera.updateMatrixWorld()
+      return
+    }
     if (this.cinematics) {
       this.cinematics.update(game, simulationDelta)
       this.enemies.forEach((view, index) => {

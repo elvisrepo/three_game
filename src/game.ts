@@ -159,7 +159,7 @@ export class Game {
   useAbility(id: AbilityId, cursor?: Point, targetId?: string) {
     if (!this.canUseAbility(id)) return false
     const skill = abilities[id]
-    if (skill.shape === 'cinematic' && !this.spellLab) return false
+    if ((skill.shape === 'cinematic' || skill.shape === 'gen2') && !this.spellLab) return false
     this.stopChannel()
     if (this.spellLab) {
       this.stopPlayerMovement()

@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { abilities, type AbilityCast, type AbilityId } from './abilities'
-import { isCinematicSpell, type CinematicSpellId } from './cinematic-spells'
 import { FrostLance } from './spell-vfx/FrostLance'
 import { StormLance } from './spell-vfx/StormLance'
 import { MeteorRocks } from './spell-vfx/MeteorRocks'
@@ -81,9 +80,13 @@ const drivers = {
       clear: () => effect.clear(),
     }
   },
-} satisfies Record<Exclude<AbilityId, CinematicSpellId>, (group: THREE.Group) => EffectDriver>
+} satisfies Record<typeof import('./abilities').combatAbilityIds[number], (group: THREE.Group) => EffectDriver>
 
 type EffectModel = { group: THREE.Group; driver: EffectDriver; cast: AbilityCast | null; age: number }
+
+function isCombatAbility(id: AbilityId): id is keyof typeof drivers {
+  return Object.hasOwn(drivers, id)
+}
 
 export class AbilityEffects {
   readonly group = new THREE.Group()
@@ -96,7 +99,7 @@ export class AbilityEffects {
     frame.uTime.value = time
     for (const model of this.models.values()) model.group.visible = false
     for (const cast of casts) {
-      if (isCinematicSpell(cast.id)) continue
+      if (!isCombatAbility(cast.id)) continue
       let model = this.models.get(cast.id)
       if (!model) {
         const group = new THREE.Group()
