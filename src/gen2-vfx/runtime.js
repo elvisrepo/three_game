@@ -21,6 +21,7 @@ import { ScreenFlash } from './effects/ScreenFlash.js'
 import { preloadModels } from './loaders/ModelCache.js'
 import { ParticleEngine } from './particles/ParticleEngine.js'
 import { PostProcessing } from './postprocessing/PostProcessing.js'
+import { rng } from './utils/rng.js'
 import { Dummies } from './world/Dummies.js'
 import { Ground } from './world/Ground.js'
 import { PlanarReflection } from './world/PlanarReflection.js'
@@ -88,7 +89,7 @@ class EncounterDummies extends Dummies {
   }
 }
 
-export async function createGen2Runtime(width, height) {
+export async function createGen2Runtime(width, height, sourceCamera, onSpellsPrepared) {
   const gpu = navigator.gpu
   let device
   if (gpu) {
@@ -105,26 +106,19 @@ export async function createGen2Runtime(width, height) {
   const renderer = new WebGPURenderer({ antialias: true, device, forceWebGL: !device })
   try {
     await renderer.init()
-    if (!renderer.backend.isWebGPUBackend) device?.destroy()
+    const isWebGL = !renderer.backend.isWebGPUBackend
+    if (isWebGL) device?.destroy()
     renderer.toneMapping = ACESFilmicToneMapping
     renderer.toneMappingExposure = settings.post.exposure
     renderer.shadowMap.enabled = true
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     renderer.setSize(Math.max(1, width), Math.max(1, height), false)
-    const hdrReady = Promise.withResolvers()
-    // Keep the texture identity stable from program compilation through the
-    // first render. Three includes the environment in its render cache key.
-    const hdr = new HDRLoader().load(sky, hdrReady.resolve, undefined, hdrReady.reject)
-    const runtime = new Runtime(renderer, hdr)
-    const models = preloadModels(undefined, key => {
-      if (key === 'prism/cathedral' && runtime.backend === 'WebGL 2') {
-        return runtime.prepareFirstCastPrograms()
-      }
-    })
-    // Both tasks must settle before the renderer can be disposed on failure.
-    const [skyResult, modelsResult] = await Promise.allSettled([hdrReady.promise, models])
-    if (skyResult.status === 'rejected') throw skyResult.reason
-    if (modelsResult.status === 'rejected') throw modelsResult.reason
+    const runtime = new Runtime(renderer)
+    const [hdr] = await Promise.all([new HDRLoader().loadAsync(sky), preloadModels()])
+    hdr.mapping = EquirectangularReflectionMapping
+    runtime.scene.environment = hdr
+    frame.uEnvMap.value = hdr
+    if (isWebGL) await runtime.prepareFirstCasts(sourceCamera, onSpellsPrepared)
     return runtime
   } catch (error) {
     try {
@@ -137,7 +131,7 @@ export async function createGen2Runtime(width, height) {
 }
 
 class Runtime {
-  constructor(renderer, hdr) {
+  constructor(renderer) {
     this.renderer = renderer
     this.backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'
     this.canvas = renderer.domElement
@@ -146,10 +140,7 @@ class Runtime {
     this.canvas.setAttribute('aria-hidden', 'true')
     this.scene = new Scene()
     this.scene.background = new Color(0x111826)
-    hdr.mapping = EquirectangularReflectionMapping
-    this.scene.environment = hdr
     this.scene.environmentIntensity = 0.6
-    frame.uEnvMap.value = hdr
 
     this.camera = new OrthographicCamera()
     this.camera.coordinateSystem = renderer.coordinateSystem
@@ -174,6 +165,7 @@ class Runtime {
     this.ground.mesh.geometry = new PlaneGeometry(26.6, 20.55)
     this.ground.mesh.position.y = 0.001
     this.ground.mesh.updateMatrix()
+    this.reflectionExclusions = [this.yard, this.ground.mesh]
     this.dummies = new EncounterDummies(environment)
     this.scene.add(this.yard, this.ground.mesh, this.dummies.group)
 
@@ -201,29 +193,49 @@ class Runtime {
     this.post.setSize(width, height, ratio)
   }
 
-  async prepareFirstCastPrograms() {
-    const visibility = new Map()
-    const shots = ['prism', 'orbital'].map(element => this.manager.prewarm(element, 1)[0])
-
-    // Compile the first-second meshes against the HDR reflection pass, which
-    // encounters these programs before the main scene does.
-    for (const shot of shots) {
-      for (const mesh of shot.firstCastMeshes) {
-        for (let object = mesh; object !== this.scene; object = object.parent) {
-          if (!visibility.has(object)) visibility.set(object, object.visible)
-          object.visible = true
-        }
-      }
-    }
-    for (const object of [this.yard, this.ground.mesh]) {
-      visibility.set(object, object.visible)
-      object.visible = false
-    }
+  async prepareFirstCasts(sourceCamera, onSpellsPrepared) {
+    const origin = new Vector3()
+    const direction = new Vector3(0, 0, 1)
+    const tick = 1 / 60
+    const drawn = new Set()
+    const elements = this.manager.elements
+    let prepared = 0
+    let lastYield = performance.now()
     try {
-      await this.reflection.compileAsync(this.scene)
+      onSpellsPrepared(0, elements.length)
+      for (const element of elements) {
+        this.reset()
+        this.updateCamera(sourceCamera)
+        // No gameplay encounter is bound during preparation. The dummy rigs
+        // still exercise shadows and every spell's target-specific effects.
+        this.manager.cast(origin, direction, 0, element)
+        this.dummies.setVisible(true)
+        while (this.manager.focus) {
+          let newMesh = false
+          this.scene.traverseVisible(object => {
+            if (!object.isMesh || drawn.has(object)) return
+            drawn.add(object)
+            newMesh = true
+          })
+          // A mesh can debut in a later phase or in a separate render pass.
+          // Draw those frames on the detached canvas using the live passes.
+          if (newMesh) this.draw()
+          this.advanceEffects(tick)
+          if (performance.now() - lastYield >= 12) {
+            await new Promise(resolve => setTimeout(resolve, 0))
+            lastYield = performance.now()
+          }
+        }
+        onSpellsPrepared(++prepared, elements.length)
+      }
     } finally {
-      for (const [object, visible] of visibility) object.visible = visible
+      this.reset()
+      this.elapsed = frame.uTime.value = frame.uDelta.value = 0
+      this.ground.update(0)
+      rng.seed()
     }
+    this.updateCamera(sourceCamera)
+    this.draw()
   }
 
   hidesEnemy(id) {
@@ -266,6 +278,17 @@ class Runtime {
 
     this.dummies.trackEnemies()
     if (!delta) return
+    this.advanceEffects(delta)
+    this.dummies.hideUnused()
+    if (this.cast && !this.manager.focus) {
+      game.abilityBook.finish(this.cast)
+      this.cast = null
+      this.dummies.bind(null, null, 0)
+      this.dummies.resetAll()
+    }
+  }
+
+  advanceEffects(delta) {
     this.elapsed += delta
     frame.uTime.value = this.elapsed
     frame.uDelta.value = delta
@@ -281,16 +304,9 @@ class Runtime {
     this.lights.update(delta)
     this.shake.update(delta)
     this.flash.update(delta)
-    this.dummies.hideUnused()
-    if (this.cast && !this.manager.focus) {
-      game.abilityBook.finish(this.cast)
-      this.cast = null
-      this.dummies.bind(null, null, 0)
-      this.dummies.resetAll()
-    }
   }
 
-  render(source, actors) {
+  updateCamera(source) {
     const { camera } = this
     const { left, right, top, bottom, near, far, zoom } = source
     Object.assign(camera, { left, right, top, bottom, near, far, zoom })
@@ -301,19 +317,27 @@ class Runtime {
     camera.updateMatrixWorld()
     frame.uCameraNear.value = near
     frame.uCameraFar.value = far
+  }
 
+  render(source, actors) {
+    this.updateCamera(source)
     // Both renderers use the same courtyard coordinates and live character poses.
     const parents = actors.map(actor => actor.parent)
     this.scene.add(...actors)
     try {
-      this.reflection.updateCamera(camera)
-      this.post.renderDepth()
-      this.manager.preRender(this.renderer, camera, this.reflection.reflectCamera)
-      this.reflection.render(this.scene, camera, [this.yard, this.ground.mesh])
-      this.post.sync(this.elapsed, this.flash)
-      this.post.render()
+      this.draw()
     } finally {
       actors.forEach((actor, index) => parents[index].add(actor))
     }
+  }
+
+  draw() {
+    const { camera } = this
+    this.reflection.updateCamera(camera)
+    this.post.renderDepth()
+    this.manager.preRender(this.renderer, camera, this.reflection.reflectCamera)
+    this.reflection.render(this.scene, camera, this.reflectionExclusions)
+    this.post.sync(this.elapsed, this.flash)
+    this.post.render()
   }
 }

@@ -472,6 +472,7 @@ export class ParticleSystem {
     );
 
     this.mesh = new Mesh(geometry, this.material);
+    this.mesh.visible = false;
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
     this.mesh.layers.set(LAYER.VFX);
@@ -516,6 +517,7 @@ export class ParticleSystem {
    */
   emit(count, p) {
     if (count <= 0) return;
+    this.mesh.visible = true;
     count = Math.min(count, this.capacity);
 
     const {
@@ -680,6 +682,8 @@ export class ParticleSystem {
   }
 
   reset() {
+    if (!this.mesh.visible) return;
+    this.mesh.visible = false;
     const raw = this._raw;
     for (let i = 0; i < this.capacity; i++) {
       const base = i * STRIDE;

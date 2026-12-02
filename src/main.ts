@@ -10,11 +10,13 @@ import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
 import { abilities, abilityIds, combatAbilityIds, type AbilityId } from './abilities'
 import { cinematicSpellIds, isCinematicSpell } from './cinematic-spells'
 import { gen2SpellIds, isGen2Spell } from './gen2-spells'
-import './style.css'
 
 const html = (id: string) => document.getElementById(id)!
 const button = (id: string) => html(id) as HTMLButtonElement
 const world = html('world')
+const loadingProgress = html('gen2-loading-progress') as HTMLProgressElement
+const loadingStatus = html('gen2-loading-status')
+const loadingRetry = html('gen2-loading-retry')
 const trainer = html('trainer') as HTMLDialogElement
 const hud = {
   encounter: html('encounter'), kills: html('kills'), notice: html('notice'),
@@ -54,6 +56,23 @@ let view: ArenaView
 let zone: Zone | null = null
 let landmarkKey = ''
 let landmarkButtons: HTMLButtonElement[] = []
+
+function gen2LoadingVisible() {
+  return document.documentElement.hasAttribute('data-gen2-loading')
+}
+
+function showGen2Loading(show: boolean) {
+  document.documentElement.toggleAttribute('data-gen2-loading', show)
+  html('game-shell').inert = show
+  if (show) html('gen2-loading-title').focus({ preventScroll: true })
+}
+
+function showGen2LoadError() {
+  setText(loadingStatus, 'Could not start Gen 2.')
+  loadingProgress.hidden = true
+  loadingRetry.hidden = false
+  loadingRetry.focus({ preventScroll: true })
+}
 
 function setText(element: HTMLElement, value: string) {
   if (element.textContent !== value) element.textContent = value
@@ -241,6 +260,7 @@ function updateHud() {
 }
 
 async function start() {
+  if (gen2LoadingVisible()) showGen2Loading(true)
   const menu = await createMenu(game, () => {
     aiming = null
     view?.resetTracking()
@@ -326,7 +346,7 @@ async function start() {
   button('choose-archer').addEventListener('click', () => game.promote('Archer'))
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
-    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open
+    if (gen2LoadingVisible() || event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open
       || game.portalOpen || menu.paused || inventory.paused || cooldownDialog?.open) return
     if (game.spellLab) {
       const id = /^[0-9]$/.test(event.key) ? labSpells[labBank][event.key === '0' ? 9 : Number(event.key) - 1] : undefined
@@ -358,7 +378,15 @@ async function start() {
   }
   document.addEventListener('visibilitychange', resetFps)
   function frame(now: number) {
-    accumulator = menu.paused || inventory.paused || game.portalOpen || cooldownDialog?.open
+    const loading = gen2LoadingVisible()
+    if (loading && !view.gen2Ready) {
+      last = now
+      accumulator = 0
+      if (sampleStart !== undefined) resetFps()
+      requestAnimationFrame(frame)
+      return
+    }
+    accumulator = loading || menu.paused || inventory.paused || game.portalOpen || cooldownDialog?.open
       ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
     last = now
     let simulationDelta = 0
@@ -385,6 +413,10 @@ async function start() {
         : { point, radius: game.kit.burst.radius, valid: game.canAimAt(point),
           arrowEnd: game.className === 'Archer' ? game.arrowAimEnd(point) : undefined } : null
     view.render(game, indicator, now / 1000, simulationDelta)
+    if (loading) {
+      showGen2Loading(false)
+      button('spell-lab-gen2').focus({ preventScroll: true })
+    }
     const showFps = menu.showFps
     if (fpsCounter.hidden === showFps) {
       fpsCounter.hidden = !showFps
@@ -497,8 +529,12 @@ function createSpellLab(link: HTMLAnchorElement) {
     bar.append(control)
     return { id, control, status }
   })
+  function announceGen2Ready() {
+    game.notice = 'Gen 2 spells ready on ' + view.gen2Backend + '.'
+  }
   function selectBank(bank: typeof labBank) {
-    if (bank !== labBank && (bank === 'gen2' || labBank === 'gen2')) {
+    const changedBank = bank !== labBank
+    if (changedBank && (bank === 'gen2' || labBank === 'gen2')) {
       for (const cast of game.abilityBook.casts) game.abilityBook.finish(cast)
     }
     labBank = bank
@@ -507,15 +543,31 @@ function createSpellLab(link: HTMLAnchorElement) {
     for (const { id, control } of controls) control.hidden = bankFor(id) !== bank
     view.setGen2Active(bank === 'gen2')
     if (bank === 'gen2' && !view.gen2Ready) {
+      if (gen2Failed) {
+        loadingProgress.removeAttribute('value')
+        loadingProgress.hidden = false
+        loadingRetry.hidden = true
+        setText(loadingStatus, 'Loading spell assets…')
+      }
       gen2Failed = false
-      game.notice = 'Loading Gen 2 effects…'
-      view.loadGen2().then(() => {
-        if (labBank === 'gen2') game.notice = 'Gen 2 spells ready on ' + view.gen2Backend + '.'
+      showGen2Loading(true)
+      view.loadGen2((prepared, total) => {
+        loadingProgress.max = total
+        loadingProgress.value = prepared
+        setText(loadingStatus, `Preparing spells… ${prepared} of ${total}`)
+      }).then(() => {
+        if (labBank === 'gen2') announceGen2Ready()
       }).catch(error => {
         console.error(error)
         gen2Failed = true
-        if (labBank === 'gen2') game.notice = 'Could not start Gen 2. See the browser console for details.'
+        if (labBank === 'gen2') showGen2LoadError()
       })
+    } else if (bank === 'gen2' && changedBank) {
+      announceGen2Ready()
+    }
+    if (bank !== 'gen2' && gen2LoadingVisible()) {
+      showGen2Loading(false)
+      button('spell-lab-' + bank).focus({ preventScroll: true })
     }
     if (bank === 'cinematic' && !view.cinematicsReady) {
       game.notice = 'Loading cinematic effects…'
@@ -527,6 +579,10 @@ function createSpellLab(link: HTMLAnchorElement) {
       })
     }
   }
+  html('gen2-loading-back').addEventListener('click', event => {
+    event.preventDefault()
+    selectBank('combat')
+  })
   for (const { bank, control } of banks) control.addEventListener('click', () => selectBank(bank))
   selectBank(labBank)
   return controls
@@ -534,6 +590,10 @@ function createSpellLab(link: HTMLAnchorElement) {
 
 start().catch(error => {
   console.error(error)
+  if (gen2LoadingVisible()) {
+    showGen2LoadError()
+    return
+  }
   hud.end.hidden = false
   hud.endTitle.textContent = 'Unable to load Floodgate'
   hud.endMessage.textContent = 'Try a desktop browser with WebGL 2 enabled.'

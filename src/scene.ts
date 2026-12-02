@@ -326,10 +326,10 @@ export class ArenaView {
   get gen2Ready() { return !!this.gen2 }
   get gen2Backend() { return this.gen2?.backend }
 
-  loadGen2() {
+  loadGen2(onSpellsPrepared: (prepared: number, total: number) => void) {
     if (!import.meta.env.DEV) return Promise.resolve()
     this.loadingGen2 ??= import('./gen2-vfx/runtime.js').then(async ({ createGen2Runtime }) => {
-      this.gen2 = await createGen2Runtime(this.host.clientWidth, this.host.clientHeight)
+      this.gen2 = await createGen2Runtime(this.host.clientWidth, this.host.clientHeight, this.camera.clone(), onSpellsPrepared)
       this.gen2.canvas.hidden = !this.gen2Active
       this.host.append(this.gen2.canvas)
       this.resize()

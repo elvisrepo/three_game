@@ -376,11 +376,6 @@ export class PrismAbility extends ShotAbility {
     this.dummyShardMesh.instanceMatrix.needsUpdate = true;
   }
 
-  get firstCastMeshes() {
-    return [this.beamCoreMesh, this.beamHaloMesh, this.prismMesh, this.shardMesh,
-      this.floorPoolMesh, this.fanMesh];
-  }
-
   get instanceCount() {
     let count = 0;
     if (this.shardMesh?.visible) count += TOTAL_SHARD_COUNT;

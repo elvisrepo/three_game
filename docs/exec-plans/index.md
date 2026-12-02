@@ -23,4 +23,5 @@ Keep each plan with its baseline, next action, agreed acceptance criteria, and e
 
 | Status | Plan |
 | --- | --- |
-| Active | [Reduce the Gen 2 first-cast hitch](active/gen2-first-cast-hitch.md) |
+| Active | [Prepare all Gen 2 first casts](active/gen2-all-spell-warmup.md) |
+| Completed | [Reduce the Gen 2 first-cast hitch](completed/gen2-first-cast-hitch.md) |

@@ -272,17 +272,6 @@ export class PlanarReflection {
     gl.setRenderTarget(prevTarget);
   }
 
-  async compileAsync(scene) {
-    const gl = this.gl;
-    const previousTarget = gl.getRenderTarget();
-    gl.setRenderTarget(this.targetA);
-    try {
-      await gl.compileAsync(scene, this.reflectCamera);
-    } finally {
-      gl.setRenderTarget(previousTarget);
-    }
-  }
-
   dispose() {
     this.targetA.dispose();
     this.targetB.dispose();

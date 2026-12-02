@@ -748,11 +748,6 @@ export class OrbitalAbility extends ShotAbility {
     this._resetVisualState();
   }
 
-  get firstCastMeshes() {
-    return [this.laserCoreMesh, this.laserGlowMesh, this.floorRingsMesh,
-      ...this.reticleGroups[0].children, this.targetDotMeshes[0]];
-  }
-
   get instanceCount() {
     let count = 0;
     if (this.lightningMesh?.visible) count += LIGHTNING_BOLTS;

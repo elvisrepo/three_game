@@ -3,14 +3,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 /**
  * Preloaded GLB models for the shots, built headless in Blender (see blender/).
  *
- * `App#load` awaits `preloadModels()` before any ability is constructed, so an
- * ability can read its model synchronously in its constructor with
- * `getModel('aurora/whale')` — nothing loads during a cast, and the `?shot`
- * seek stays deterministic. A missing file is not fatal: `getModel` returns
- * null and the ability falls back to its procedural geometry.
+ * Gen 2 awaits `preloadModels()` before constructing shots.
+ * Ability constructors read the cached model synchronously with `getModel`.
+ * A missing file leaves a null entry for the ability's procedural fallback.
  *
  * To add a model: export it to `public/models/<shot>/<name>.glb` and add
- * `'<shot>/<name>'` to MODEL_KEYS.
+ * `'<shot>/<name>'` to MODEL_URLS.
  */
 const MODEL_URLS = {
   'aurora/whale': new URL('../models/aurora/whale.glb', import.meta.url).href,
@@ -22,7 +20,7 @@ const MODEL_KEYS = Object.keys(MODEL_URLS);
 
 const cache = new Map();
 
-export async function preloadModels(onProgress, onModelLoaded) {
+export async function preloadModels(onProgress) {
   const loader = new GLTFLoader();
   let done = 0;
   await Promise.all(
@@ -35,7 +33,6 @@ export async function preloadModels(onProgress, onModelLoaded) {
         cache.set(key, null);
       }
       onProgress?.(++done / MODEL_KEYS.length);
-      await onModelLoaded?.(key);
     })
   );
 }

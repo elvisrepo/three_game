@@ -5,9 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#141914" />
   <title>Floodgate</title>
+  <link rel="stylesheet" href="/src/style.css" />
+  <script>
+    if ("%DEV%" === "true" && new URLSearchParams(location.search).get("spell-lab") === "gen2") {
+      document.documentElement.dataset.gen2Loading = "";
+    }
+  </script>
 </head>
 <body>
-  <div class="shell">
+  <section class="gen2-loading" aria-labelledby="gen2-loading-title">
+    <div class="gen2-loading-card">
+      <h1 id="gen2-loading-title" tabindex="-1">Gen 2 Spell Lab</h1>
+      <p id="gen2-loading-status" role="status">Loading spell assets…</p>
+      <progress id="gen2-loading-progress" aria-label="Spell preparation progress"></progress>
+      <div class="gen2-loading-actions">
+        <a id="gen2-loading-back" href="?spell-lab=combat">Back to Combat</a>
+        <a id="gen2-loading-retry" href="?spell-lab=gen2" hidden>Try again</a>
+      </div>
+    </div>
+  </section>
+  <div id="game-shell" class="shell">
     <header class="topbar">
       <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>FLOODGATE</span></div>
       <div class="top-actions">

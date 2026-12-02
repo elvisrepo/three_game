@@ -11,4 +11,5 @@ export type Gen2Runtime = {
   hidesEnemy(id: string): boolean
 }
 
-export function createGen2Runtime(width: number, height: number): Promise<Gen2Runtime>
+export function createGen2Runtime(width: number, height: number, camera: OrthographicCamera,
+  onSpellsPrepared: (prepared: number, total: number) => void): Promise<Gen2Runtime>
