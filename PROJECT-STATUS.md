@@ -2,6 +2,8 @@
 
 Floodgate is a playable single-player, isometric action RPG for desktop browsers. The current game starts in Floodgate City, takes a Novice through the Briarfields to the class trainer, and opens a series of replayable dungeon encounters. A separate Spell Lab runs in the development build for testing new skills and visual effects.
 
+See [Architecture](ARCHITECTURE.md) for entry points, data contracts, and regression checks.
+
 ## Technology and runtime
 
 - **TypeScript and JavaScript** implement gameplay, rendering, and the asset pipeline. **Three.js 0.187** handles the 3D world, camera, raycasting, skeletal animation, lighting, shadows, and effects. **Vite 8** serves the project locally and produces the static browser build. The HUD and menus use HTML and CSS.
@@ -53,12 +55,30 @@ Campaign effects include attack arcs, projectiles, hit flashes, rune markers, fi
 
 [Combat ability definitions](src/abilities.ts) · [Combat VFX license](public/licenses/elemental-sandbox.txt) · [Cinematic VFX credits](src/cinematic-vfx/ATTRIBUTION.md) · [Gen 2 VFX credits](src/gen2-vfx/ATTRIBUTION.md)
 
+## Frame rate and first-cast performance
+
+On the tested Chrome and Radeon 780M setup, some Gen 2 spells briefly dropped from about **60 FPS to 15 FPS on their first cast**. Repeated casts did not reproduce the drop. That pattern points to one-time work such as shader or pipeline compilation, creating the effect instance, or uploading its resources. The FPS counter reports a half-second average, so a performance trace is needed to identify the exact cost and duration.
+
+Gen 2 draws depth, planar reflections, and distortion before compositing the scene with bloom and color grading. Some spells add further work, such as Orbital Lance’s offscreen volumetric pass. For a slowdown that persists on repeat casts, GPU cost depends on render resolution, overlapping translucent particles, and how much of the screen the effect covers. CPU cost depends on animated actors, particle updates, draw calls, and first-use setup. If repeat casts get faster in a smaller viewport, that is a useful clue that pixel work is contributing. [Gen 2 renderer](src/gen2-vfx/runtime.js) · [Chrome performance profiling](https://developer.chrome.com/docs/devtools/performance/reference) · [WebGL rendering guidance](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices)
+
+| Frame rate | Time per frame |
+| --- | ---: |
+| 60 FPS | 16.7 ms |
+| 120 FPS | 8.3 ms |
+| 144 FPS | 6.9 ms |
+| 15 FPS | 66.7 ms |
+
+Target **steady 60 FPS during the heaviest encounter** first. Treat 120 or 144 FPS as higher-refresh targets for hardware with enough headroom. Floodgate simulates gameplay at 60 updates per second and renders with `requestAnimationFrame`, so rendering can already exceed 60 FPS when the browser and display allow it. If movement looks stepped at higher refresh rates, render interpolation can smooth positions between simulation ticks. If an empty scene sits at exactly 60 FPS, check the display’s configured refresh rate. [Floodgate frame loop](src/main.ts) · [Browser animation timing](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame)
+
+Profile the same spell’s first and second casts in Chrome DevTools. If the trace confirms first-use shader or setup work, try warming the expensive spell resources during loading. If later casts also exceed the frame budget, try lowering the resolution or update frequency of reflections, distortion, and volumetrics before reducing visible spell detail.
+
 ## Loot, saves, and settings
 
 - Dungeon bosses roll a random reward from weighted dungeon-specific loot tables. Each unclaimed reward is stored with its clear, so reloading a cleared room preserves the roll. Rewards can be claimed and equipped in weapon, armor, and trinket slots.
 - Equipment changes Strength, Agility, Intelligence, and Armor. Some items add passive effects, including Counter or bonus direct-hit damage against slowed enemies. The Floodgate Sigil grants the active **Tide Ward** shield.
 - **IndexedDB** stores the Continue autosave, named manual checkpoints, and settings. The player can load, overwrite, import, and export checkpoints. A level 10 Novice checkpoint can branch into multiple class runs by loading it before each promotion and saving each branch in its own slot. The current snapshot format is version 5 and accepts older supported versions through validation and migration. Saves resume from a room checkpoint.
 - Settings include **×1, ×2, ×5, and ×10 XP**. This setting applies to newly earned XP across saves in the current browser. Campaign saves are local to the browser origin.
+- **Show FPS counter** is off by default. The preference is saved and shared by the campaign and Spell Lab.
 
 [Item definitions and loot tables](src/items.ts) · [Inventory](src/inventory.ts) · [Save format and storage](src/saves.ts) · [Save and settings UI](src/menu.ts)
 

@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "assets:characters": "node scripts/build-character-assets.mjs"
+    "assets:characters": "node scripts/build-character-assets.mjs",
+    "test": "node --test --test-isolation=none tests/*.test.mjs"
   },
   "private": true,
   "devDependencies": {

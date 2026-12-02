@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict'
+import { after, test } from 'node:test'
+import { createServer } from 'vite'
+
+const vite = await createServer({
+  configFile: false,
+  appType: 'custom',
+  server: { middlewareMode: true, ws: false, watch: null },
+})
+after(() => vite.close())
+
+const { Game } = await vite.ssrLoadModule('/src/game.ts')
+const { readSnapshot } = await vite.ssrLoadModule('/src/saves.ts')
+const { maxXp, noviceXpCap } = await vite.ssrLoadModule('/src/progression.ts')
+
+function restore(overrides) {
+  const game = new Game()
+  const snapshot = readSnapshot({ ...game.snapshot(), ...overrides })
+  assert.ok(snapshot, 'Fixture must pass the real checkpoint validator')
+  game.restore(snapshot)
+  return game
+}
+
+test('G1: portal rechecks promotion, clear history, and specialization when traveling', () => {
+  const novice = restore({ xp: noviceXpCap })
+  novice.openPortal()
+  assert.match(novice.dungeonLock('sluice'), /Choose a class/)
+  assert.equal(novice.travelThroughPortal('sluice'), false)
+
+  const warrior = restore({ className: 'Warrior', xp: maxXp })
+  assert.equal(warrior.travelThroughPortal('sluice'), false)
+  warrior.openPortal()
+  for (const zone of ['intake', 'heroic', 'emberhall']) assert.equal(warrior.travelThroughPortal(zone), false)
+  assert.equal(warrior.travelThroughPortal('sluice'), true)
+  assert.equal(warrior.zone, 'sluice')
+  assert.ok(warrior.landmarkLock('cistern'))
+
+  const veteran = restore({ className: 'Warrior', xp: maxXp, dungeonClears: 2, pumpworksClears: 1 })
+  veteran.openPortal()
+  assert.match(veteran.dungeonLock('heroic'), /specialization/)
+  assert.equal(veteran.travelThroughPortal('heroic'), false)
+  assert.equal(veteran.travelThroughPortal('emberhall'), true)
+  const specialist = restore({
+    className: 'Warrior', xp: maxXp, dungeonClears: 2, pumpworksClears: 1, specialization: 'Vanguard',
+  })
+  specialist.openPortal()
+  assert.equal(specialist.travelThroughPortal('heroic'), true)
+})
+
+test('G2: a level 10 Novice checkpoint can branch into independent promotions', () => {
+  const game = restore({ xp: noviceXpCap })
+  const checkpoint = game.snapshot()
+  for (const className of ['Warrior', 'Mage', 'Archer']) {
+    game.restore(checkpoint)
+    game.promote(className)
+    assert.equal(game.className, 'Novice', 'Requires the trainer')
+    game.approach('trainer')
+    // The landmark interaction walks to the trainer before opening its dialog.
+    for (let i = 0; i < 360 && !game.trainerOpen; i++) game.step(1 / 60)
+    assert.equal(game.trainerOpen, true)
+    game.promote(className)
+    assert.equal(game.snapshot().className, className)
+    assert.equal(checkpoint.className, 'Novice')
+  }
+})
+
+test('G3: one boss clear yields one persisted roll and a single claim', () => {
+  const game = restore({ className: 'Warrior', xp: noviceXpCap, zone: 'guardian' })
+  const boss = game.enemies[0]
+  boss.hp = 1
+  game.player.position = { x: boss.position.x, z: boss.position.z + 1.1 }
+  game.castCleave()
+  for (let i = 0; i < 45; i++) game.step(1 / 60)
+  const cleared = game.snapshot()
+  assert.equal(cleared.dungeonClears, 1)
+  assert.equal(cleared.roomCleared, true)
+  assert.equal(cleared.unclaimedLoot.length, 1)
+  const [reward] = cleared.unclaimedLoot
+  game.restore(readSnapshot(cleared))
+  game.returnToSpawn()
+  assert.deepEqual(game.snapshot().unclaimedLoot, [reward])
+  assert.equal(game.claimLoot(reward.clear), true)
+  assert.equal(game.claimLoot(reward.clear), false)
+  assert.equal(game.inventory[reward.item], 1)
+  game.restore(readSnapshot(game.snapshot()))
+  assert.equal(game.claimLoot(reward.clear), false)
+})
+
+test('G4: the checkpoint reader upgrades version 1 and rejects invalid equipment or duplicate rewards', () => {
+  const base = new Game().snapshot()
+  const legacy = { version: 1, zone: 'guardian', className: 'Warrior', xp: noviceXpCap,
+    fieldDefeats: [], roomCleared: true, dungeonClears: 1 }
+  const migrated = readSnapshot(legacy)
+  assert.equal(migrated.version, 5)
+  assert.equal(migrated.unclaimedLoot.length, 1)
+  assert.deepEqual(readSnapshot(legacy), migrated)
+  for (const version of [2, 3, 4]) {
+    assert.equal(readSnapshot({ ...base, version }).version, 5)
+  }
+  assert.equal(readSnapshot({ ...base, version: 99 }), null)
+  assert.equal(readSnapshot({ ...base, equipment: { armor: 'guardian-plate' } }), null)
+  assert.equal(readSnapshot({
+    ...base, inventory: { 'guardian-plate': 1 }, equipment: { weapon: 'guardian-plate' },
+  }), null)
+  assert.equal(readSnapshot({
+    ...base, inventory: { 'sluice-longbow': 1 }, equipment: { weapon: 'sluice-longbow' },
+  }), null)
+  const reward = { clear: 1, item: 'guardian-plate', dungeon: 'floodgate' }
+  assert.equal(readSnapshot({ ...base, dungeonClears: 1, unclaimedLoot: [reward, reward] }), null)
+})
+
+test('G5: Arcane Bolt fires along the Mage’s facing without a selected target', () => {
+  const game = restore({ className: 'Mage', xp: noviceXpCap, zone: 'yard' })
+  game.turnToward({ x: game.player.position.x + 4, z: game.player.position.z })
+  game.castCleave()
+  assert.equal(game.target, null)
+  assert.equal(game.projectiles[0].kind, 'arcane')
+  assert.ok(Math.abs(game.projectiles[0].direction.x - 1) < 0.001)
+  assert.ok(Math.abs(game.projectiles[0].direction.z) < 0.001)
+  game.castCleave()
+  assert.equal(game.projectiles.length, 1)
+})
+
+test('G6: showcase spells stay in the Lab and zero cooldown still owns one live cast per spell', () => {
+  const campaign = restore({ className: 'Mage', xp: noviceXpCap, zone: 'yard' })
+  assert.equal(campaign.useAbility('prismCathedral'), false)
+  assert.equal(campaign.useAbility('abyssalMaw'), false)
+  const lab = new Game(true)
+  assert.equal(lab.useAbility('prismCathedral'), true)
+  assert.equal(lab.useAbility('prismCathedral'), false)
+  lab.abilityBook.setCooldownDuration('prismCathedral', 0)
+  assert.equal(lab.useAbility('prismCathedral'), true)
+  assert.equal(lab.abilityBook.casts.filter(cast => cast.id === 'prismCathedral').length, 1)
+  lab.returnToSpawn()
+  assert.equal(lab.abilityBook.casts.length, 0)
+  assert.equal(lab.abilityBook.cooldownDuration('prismCathedral'), 0)
+})
+
+test('G7: navigation detours around blockers while direct projectiles remain obstructed', async () => {
+  const { createNavigation } = await vite.ssrLoadModule('/src/navigation.ts')
+  const world = createNavigation([{ x: 0, z: 0, width: 2, depth: 4 }])
+  const start = { x: -4, z: 0 }
+  const end = { x: 4, z: 0 }
+  assert.equal(world.clearShot(start, end), false)
+  const path = world.findPath(start, end)
+  assert.ok(path.length > 1)
+  assert.deepEqual(path.at(-1), end)
+  assert.ok(path.every((point, index) => world.clearLine(index === 0 ? start : path[index - 1], point)))
+})

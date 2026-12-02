@@ -1,0 +1,87 @@
+# Floodgate architecture
+
+Use this map before changing an entry point, stored record, or player flow. Follow the linked owners and verification IDs. The [project status](PROJECT-STATUS.md) describes playable features and performance findings. The [plan](plan.md) records proposed work.
+
+## Structural decisions and ownership
+
+| Decision | Current contract |
+| --- | --- |
+| Browser-first single-player | The browser owns the simulation and serves as the player’s save boundary. The repository ships one static app. Multiplayer, accounts, and cloud saves would change who owns game state and need a human decision. |
+| Simulation and presentation | `Game` and its domain modules own combat, navigation, progression, and loot. The DOM and Three.js read that state. In the Lab, authored spell timelines call back into `Game.hitCinematicTarget` at scripted hit beats. |
+| Practice and campaign | The development-only Spell Lab starts its own yard encounter. It shares display preferences with the campaign and skips the campaign Continue record. The campaign uses its class kit and progression rules. |
+| Renderer selection | Campaign, Combat, and Cinematic use the main WebGL renderer. Gen 2 tries Core WebGPU, then Compatibility WebGPU when no Core adapter is returned, and can use the Three.js WebGL 2 backend. The authored shaders and models are shared across Gen 2 backends. |
+
+The human project owner decides changes to these boundaries and any business trade-offs they imply. The agent can trace impacts, propose options, and implement an agreed decision. Treat this table as the current contract and record an approved change here with its rationale and checks.
+
+## Browser routes and assets
+
+| Entry | Handler or owner | Access gate | Verification |
+| --- | --- | --- | --- |
+| `GET /` | [index.html](index.html) loads [main.ts](src/main.ts), which starts the campaign at Continue or a fresh city spawn | Public page | B1, B2 |
+| `GET /?spell-lab`, `/?spell-lab=combat` | `main.ts` selects the Combat tab. Empty and unrecognized Lab values start on Combat. | Public page, Lab selection requires `import.meta.env.DEV` | G6, B1 |
+| `GET /?spell-lab=cinematic` | `main.ts` selects Cinematic and calls [scene.ts](src/scene.ts) to load the Cinematic runtime | Development only | G6, B5 |
+| `GET /?spell-lab=gen2` | `main.ts` selects Gen 2 and calls [scene.ts](src/scene.ts) to load the [Gen 2 runtime](src/gen2-vfx/runtime.js) | Development only. Browser graphics support is checked during renderer startup. | G6, B5 |
+| Static JS, CSS, models, textures and attribution | Vite resolves source imports during development and emits the production assets. [characters.ts](src/characters.ts) loads campaign GLBs from `BASE_URL + models/`. The Lab runtimes resolve their own imported assets. | Public static resources wherever served | B1, B4, B5 |
+
+The application has one HTML entry and zero server API endpoints, auth tiers, middleware, or app-owned response headers. Zone changes are in-memory gameplay transitions. MIME types, caching, and deployment headers belong to the static host. Check origin changes explicitly because IndexedDB saves are scoped to scheme, host, and port. File import and export use browser file APIs. WebGPU detection happens in the browser and requires a secure context where the API is exposed.
+
+## Runtime pipeline
+
+1. Vite serves the HTML and module graph. `main.ts` selects campaign or Lab using the build flag and query string.
+2. [menu.ts](src/menu.ts) opens IndexedDB, reads settings, and validates any campaign Continue record through [saves.ts](src/saves.ts). Campaign restore enters the saved zone at its checkpoint. Lab starts a fresh yard encounter.
+3. DOM and canvas input enter `main.ts`. It routes by mode, pointer button or shortcut, target, and dialog state. Three.js picks world positions and visible actors. Domain handlers enforce their own state, range, progression, and cooldown gates.
+4. The frame loop advances `Game.step` at a fixed 60 Hz. Save, settings, inventory, portal, and Lab cooldown dialogs pause simulation. The render loop continues while those dialogs are open.
+5. The HUD and menus read the current state. In the campaign, the Continue writer saves when its progress key changes. Manual save and settings writes use independent IndexedDB transactions.
+6. `ArenaView` maps simulation state to actors, animations, camera, and effects. Gen 2 uses a separate canvas for rendering while the original canvas retains input and picking. The FPS counter samples render cadence, and landmark labels update against the current camera.
+
+## Flow and handler map
+
+| Flow | UI entry → handler | Domain gates and downstream owner | Verification |
+| --- | --- | --- | --- |
+| Move, aim, target, zoom, retry | Canvas click and wheel, zoom buttons, `R` → `main.ts`, `ArenaView.pick/zoom`, `Game.move/turnToward/select/returnToSpawn` | Campaign right-click moves or targets. Lab left-click moves. Aimed clicks resolve against walkable terrain and line of sight. Retry behavior follows the current room and phase. | G3, G7, B4 |
+| Campaign skills and auto-attacks | Skill buttons, `Q`, `E`, `3`, `4`, `F`, selected enemy → `Game` skill and attack methods | Class kit, phase, unlocks, cooldowns, and skill-specific targeting govern casts. `Escape` cancels active click aiming. [progression.ts](src/progression.ts), [mage.ts](src/mage.ts), and [archery.ts](src/archery.ts) define class behavior. | G5, B4 |
+| Trainer and level progression | Trainer landmark → `Game.approach` → promotion or specialization controls | The trainer opens on approach. Promotion requires a level-eligible Novice in the city. Specialization checks class and unlock level. XP and available kits come from `progression.ts`. | G2 |
+| World travel, dungeon entrances and exits | Landmark buttons and city portal → `Game.approach`, [portal-menu.ts](src/portal-menu.ts), `Game.travelThroughPortal` | [world.ts](src/world.ts) owns all zone IDs and landmarks. Main routes are city ↔ field, Training Yard, and portal destinations `sluice`, `intake`, `heroic`, and `emberhall`. Passages `sluice → cistern → guardian`, `intake → furnace`, and `emberhall → roost` require a room clear. Portal travel rechecks level, promotion, and relevant prior clears or specialization. | G1, G7, B4 |
+| Encounters, boss rewards, equipment | Fixed-step combat → enemy defeat → chest or [inventory.ts](src/inventory.ts) → `Game.claimLoot/equip/unequip` | A boss clear creates one reward keyed to the overall clear number. Claims move it into owned item counts. Equip checks ownership, slot, and class. [items.ts](src/items.ts) owns item IDs, stat effects, and loot tables. | G3, G4, B4 |
+| Inventory preview | `I` and Inventory button → `createInventory` → [character-preview.ts](src/character-preview.ts) | [characters.ts](src/characters.ts) loads, clones, and samples the GLB rig. [gear-view.ts](src/gear-view.ts) attaches visuals to the same sockets used in the world. | B4 |
+| Continue, named saves, and JSON | Startup and Save & Load → `createMenu` → `openSaves`, `readSnapshot`, `Game.restore` | Continue writes are campaign-only. Overwrite requires confirmation and compares the displayed update timestamp in a transaction. Import checks file size, parses JSON, validates the snapshot, and creates a new slot. Export writes a JSON file. | G2–G4, B2 |
+| Settings | Settings → XP select or FPS toggle → `openSaves.updateSettings` | IndexedDB merges the changed field into the existing record in one transaction. Lab exposes the FPS preference. XP rate applies to newly earned XP. | B3 |
+| Lab tabs, spells, and cooldowns | Query or tab, spell button or number key, Cooldowns dialog → `createSpellLab` and `Game.useAbility` → [AbilityBook](src/abilities.ts) | Mode, bank readiness, cooldown, and targeting gate the cast. Combat uses `AbilityBook` for hits. Cinematic and Gen 2 use their renderer timelines for practice hits. Gen 2 replaces the active shot on a new cast. Switching across Gen 2 cancels live lab casts. | G6, B1, B5 |
+
+## Data model and rules
+
+| Data | Authority and stored shape | Rules |
+| --- | --- | --- |
+| Regions, progression, items, abilities | TypeScript catalogs in `world.ts`, `progression.ts`, `items.ts`, and `abilities.ts` | Persisted IDs identify content across versions. A renamed or retired ID needs migration where older saves can contain it. |
+| Live encounter | `Game` and `AbilityBook` in browser memory | A room entry reconstructs the encounter. Positions, paths, current HP, live casts, and cooldowns are transient. |
+| Continue and named checkpoints | IndexedDB database `floodgate`, database version 1, object store `saves`, key path `id`. The `continue` record stores a snapshot. A manual record adds `manual-…` ID, label, and update time. | Snapshot version 5 stores zone, XP, class, specialization, field defeats, room clear state, per-dungeon clear counts, inventory, equipment, and unclaimed loot. The reader supports versions 1–5 and migrates accepted data to version 5. Restore starts at the room spawn. |
+| Inventory and equipment | Item counts keyed by item ID, plus one item ID for each equipped weapon, armor, and trinket slot | Counts must be positive integers. Equipped IDs must be owned, fit the slot, and be allowed for the class. |
+| Unclaimed reward | `{ clear, item, dungeon }` inside the snapshot | Each unclaimed reward has a unique clear number. Reload preserves the rolled item. Claim consumes the unclaimed entry and increments the owned count. |
+| Preferences | `settings` record with `xpRate` and `showFps` | XP rate accepts 1, 2, 5, or 10. Older records without the FPS field default to off and retain their XP rate. |
+| Export format | Local JSON object `{ label, snapshot }` | The import limit is 50,000 bytes. The snapshot reader checks item and zone IDs, progression consistency, equipment and reward validity before a manual slot is written. |
+
+## Do not regress
+
+Run `npm test` with Node 24. The IDs below are in the [automated regression suite](tests/architecture.test.mjs).
+
+| Check | Invariant |
+| --- | --- |
+| G1 | A dungeon lock remains enforced at the travel handler even if the portal UI is bypassed. Room exit gates depend on an actual clear. |
+| G2 | A level-eligible Novice checkpoint can be restored before each promotion. Promotion requires the trainer and leaves the source checkpoint reusable. |
+| G3 | The same boss clear keeps its original roll after a reload. The reward can be claimed once from that restored state. |
+| G4 | Earlier accepted snapshots migrate, with a deterministic legacy reward. Unsupported versions, incompatible equipment, and duplicate reward IDs are rejected. |
+| G5 | Arcane Bolt fires on the facing vector without an enemy selection and respects its cooldown. |
+| G6 | Cinematic and Gen 2 ability IDs cannot cast in campaign. Zero cooldown can recast a Lab spell and retains only one live cast for that ID. Reset clears live casts and preserves the configured duration. |
+| G7 | Movement can detour around a wall while a direct shot through it is still blocked. |
+
+## Browser verification
+
+Use a disposable browser profile for storage tests. These checks exercise browser behaviors outside the automated simulation suite.
+
+| Check | How to verify |
+| --- | --- |
+| B1 · Build and entry points | Run `npm run dev` and open each Lab URL above. Run `npm run build` and `npm run preview`. Open the same URLs in preview and verify the campaign boots with no Lab tab. |
+| B2 · Checkpoint lifecycle | Save a level 10 Novice, promote, save a second slot, reload the Novice, and promote differently. Overwrite one slot and check the other remains available. Export and reimport a slot, then reload the page and check Continue. |
+| B3 · Settings and isolation | Set XP to ×5, enable FPS, and reload. Open the Lab on the same origin, turn FPS off, reset the encounter, and return to campaign. Check the XP rate and Continue checkpoint are intact. |
+| B4 · Campaign presentation | Move around a blocker, cast at a dungeon enemy, clear a room, and travel. Equip a reward and check its attachment in both the animated preview and world. Check that boss damage aligns with the visible windup and release. |
+| B5 · Lab rendering | Cast from each bank and switch across Gen 2 during a cast. Check for stale effects and stuck input. Test Gen 2 with WebGPU available and with WebGPU disabled. Confirm the ready message names the active backend and each spell renders and hits on both. For first-cast hitch diagnosis, follow the [project performance notes](PROJECT-STATUS.md#frame-rate-and-first-cast-performance). |
