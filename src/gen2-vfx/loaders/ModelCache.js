@@ -22,7 +22,7 @@ const MODEL_KEYS = Object.keys(MODEL_URLS);
 
 const cache = new Map();
 
-export async function preloadModels(onProgress) {
+export async function preloadModels(onProgress, onModelLoaded) {
   const loader = new GLTFLoader();
   let done = 0;
   await Promise.all(
@@ -35,6 +35,7 @@ export async function preloadModels(onProgress) {
         cache.set(key, null);
       }
       onProgress?.(++done / MODEL_KEYS.length);
+      await onModelLoaded?.(key);
     })
   );
 }

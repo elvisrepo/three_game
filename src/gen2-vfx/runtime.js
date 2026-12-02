@@ -111,8 +111,21 @@ export async function createGen2Runtime(width, height) {
     renderer.shadowMap.enabled = true
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     renderer.setSize(Math.max(1, width), Math.max(1, height), false)
-    const [hdr] = await Promise.all([new HDRLoader().loadAsync(sky), preloadModels()])
-    return new Runtime(renderer, hdr)
+    const hdrReady = Promise.withResolvers()
+    // Keep the texture identity stable from program compilation through the
+    // first render. Three includes the environment in its render cache key.
+    const hdr = new HDRLoader().load(sky, hdrReady.resolve, undefined, hdrReady.reject)
+    const runtime = new Runtime(renderer, hdr)
+    const models = preloadModels(undefined, key => {
+      if (key === 'prism/cathedral' && runtime.backend === 'WebGL 2') {
+        return runtime.prepareFirstCastPrograms()
+      }
+    })
+    // Both tasks must settle before the renderer can be disposed on failure.
+    const [skyResult, modelsResult] = await Promise.allSettled([hdrReady.promise, models])
+    if (skyResult.status === 'rejected') throw skyResult.reason
+    if (modelsResult.status === 'rejected') throw modelsResult.reason
+    return runtime
   } catch (error) {
     try {
       await renderer.dispose()
@@ -186,6 +199,31 @@ class Runtime {
     const ratio = this.renderer.getPixelRatio()
     this.reflection.setSize(width, height, ratio)
     this.post.setSize(width, height, ratio)
+  }
+
+  async prepareFirstCastPrograms() {
+    const visibility = new Map()
+    const shots = ['prism', 'orbital'].map(element => this.manager.prewarm(element, 1)[0])
+
+    // Compile the first-second meshes against the HDR reflection pass, which
+    // encounters these programs before the main scene does.
+    for (const shot of shots) {
+      for (const mesh of shot.firstCastMeshes) {
+        for (let object = mesh; object !== this.scene; object = object.parent) {
+          if (!visibility.has(object)) visibility.set(object, object.visible)
+          object.visible = true
+        }
+      }
+    }
+    for (const object of [this.yard, this.ground.mesh]) {
+      visibility.set(object, object.visible)
+      object.visible = false
+    }
+    try {
+      await this.reflection.compileAsync(this.scene)
+    } finally {
+      for (const [object, visible] of visibility) object.visible = visible
+    }
   }
 
   hidesEnemy(id) {

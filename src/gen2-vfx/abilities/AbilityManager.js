@@ -69,16 +69,15 @@ export class AbilityManager {
   }
 
   /**
-   * Build an ability's pooled instances behind the loading screen so the first
-   * cast does not pay geometry or shader compilation cost.
+   * Build pooled instances so the first cast can reuse their meshes and materials.
    *
    * @returns {import('./Ability.js').Ability[]}
    */
-  prewarm(element) {
+  prewarm(element, count = MAX_CONCURRENT) {
     const pool = this.pools.get(element);
     if (!pool) return [];
     const warmed = [];
-    for (let i = 0; i < MAX_CONCURRENT; i++) warmed.push(pool.acquire());
+    for (let i = 0; i < count; i++) warmed.push(pool.acquire());
     for (const ability of warmed) pool.release(ability);
     return warmed;
   }
