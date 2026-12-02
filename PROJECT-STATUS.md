@@ -1,0 +1,72 @@
+# Floodgate project status
+
+Floodgate is a playable single-player, isometric action RPG for desktop browsers. The current game starts in Floodgate City, takes a Novice through the Briarfields to the class trainer, and opens a series of replayable dungeon encounters. A separate Spell Lab runs in the development build for testing new skills and visual effects.
+
+## Technology and runtime
+
+- **TypeScript and JavaScript** implement gameplay, rendering, and the asset pipeline. **Three.js 0.187** handles the 3D world, camera, raycasting, skeletal animation, lighting, shadows, and effects. **Vite 8** serves the project locally and produces the static browser build. The HUD and menus use HTML and CSS.
+- The browser samples input and renders with `requestAnimationFrame`. Gameplay runs at a fixed 60 updates per second. `Game` owns health, movement, cooldowns, AI, damage, and progression. `ArenaView` reads that state to pose characters and draw the scene.
+- The world uses a fixed-angle orthographic camera with zoom. The Spell Lab camera follows the character. Mouse rays pick targets and ground points, and navigation routes around rectangular obstacles using visible corners as waypoints. Separate line-of-sight checks stop applicable projectiles and attacks at walls.
+
+[Browser entry point](src/main.ts) · [Game simulation](src/game.ts) · [Arena rendering](src/scene.ts) · [Navigation](src/navigation.ts)
+
+## World, progression, and combat
+
+The campaign has Floodgate City, the Briarfields enemy camps, and four dungeon destinations. Clicking the animated city portal opens a destination menu with unlock requirements. The blue ring, runic floor, and vertical light use animated Three.js shader materials. World geometry is assembled in code from reusable stone, timber, grate, and water pieces. The courtyard batches repeated geometry with instanced meshes. Dungeon rooms have their own boundaries, blockers, enemy placements, encounter gates, and routes back.
+
+| Destination | Unlock | Encounter |
+| --- | --- | --- |
+| Ruined Floodgate | Level 10 and a class promotion | Sluice and Cistern lead to the Stone Guardian, which uses hammer sweeps and marked rune strikes. |
+| Ashen Pumpworks | Level 12 and a Stone Guardian clear | The Intake leads to the Furnace Warden, with heated lanes and Cinderling adds. |
+| Embervault | Level 15 and a normal Furnace Warden clear | Emberbound enemies guard Ashwing’s roost. The dragon uses a breath cone, a tail sweep, and a telegraphed dive. |
+| Heroic Furnace | Level 15 specialization and a normal Furnace Warden clear | The heroic Warden adds boiler bursts that can overlap the heated floor. |
+
+Right-click moves in the campaign or selects an enemy for auto-attacks. The game supports attacks with visible windups, ranged projectiles, ground effects, slow, root, burn, stagger, block, shields, room retries, and city respawns. Mage attacks such as Arcane Bolt and Frost Field cast immediately along the character’s facing without requiring an enemy selection. Blink teleports toward the cursor within its range and uses the character’s facing when the cursor is outside the arena.
+
+| Milestone | What the player gets |
+| --- | --- |
+| Novice | Cleave and Rune Burst |
+| Level 10 | Warrior with Sweeping Strike and Shield Rush, Mage with Arcane Bolt and Frost Field, or Archer with Piercing Shot and Hamstring Shot |
+| Level 12 | Seismic Slam, Blink, or Backstep for Warrior, Mage, or Archer respectively |
+| Level 15 | One specialization per class. Warrior chooses Vanguard or Berserker, Mage chooses Frostweaver or Pyromancer, and Archer chooses Marksman or Warden. Each grants its own skill. |
+
+[World and encounters](src/world.ts) · [Terrain and props](src/regions-view.ts) · [Portal effect](src/portal-view.ts) · [Class and skill data](src/progression.ts)
+
+## Models, animation, and equipment visuals
+
+- **Generated character assets.** A Node script builds stylized Three.js meshes and articulated joint hierarchies, adds keyframed clips, and exports binary glTF files with `GLTFExporter`. The generated assets cover the Novice fallback, playable Mage and Archer, guards, rune casters, the Stone Guardian, and the Furnace Warden. Briar Scouts reuse the guard model with a smaller scale and a material variant. Ashwing has a separate dragon builder with an articulated neck, jaw, wings, legs, and tail.
+- **Imported character asset.** The primary Novice and Warrior model is the supplied Mixamo FBX character. The importer reads the embedded textures, processes them with ImageMagick, retains the skeleton’s animation bindings, and packages the mesh and clips in `mixamo-warrior.glb`. Horizontal root motion is removed so gameplay controls movement. Attack and cleave clips are retimed so the weapon reaches the target on the damage tick. The importer also builds a short off-hand cast from the idle pose.
+- **Animation in the browser.** `GLTFLoader` loads and caches each asset, and `SkeletonUtils.clone` gives each actor its own animated rig. `AnimationMixer` samples named clips according to the actor’s action and elapsed time. Idle and movement loop, while attacks, casting, hits, and deaths use timed poses. Bosses have dedicated windup and release clips driven by encounter timing. The 3D character preview and the live actor share the equipment attachment code.
+- **Visible equipment.** Item meshes attach to the weapon socket or hand, chest, and hips. This lets the equipped weapon, armor, and trinket move with the actor. The inventory includes a rotatable model, equipped slots, a backpack, and stat comparisons.
+
+[Character exporter](scripts/build-character-assets.mjs) · [Mixamo importer](scripts/import-warrior.mjs) · [Dragon builder](scripts/dragon-model.mjs) · [GLB loading and animation](src/characters.ts) · [Equipment attachments](src/gear-view.ts)
+
+## Skill effects and the Spell Lab
+
+Campaign effects include attack arcs, projectiles, hit flashes, rune markers, fire breath, floor hazards, and shader-based Mage effects. The Spell Lab brings a wider skill library into the Training Yard with the existing character, camera, and encounter. It has three tabs with **25 test spells** in total. The Lab provides adjustable per-spell cooldowns, a zero-cooldown option, and an encounter reset. It uses a separate practice session from campaign saves.
+
+| Lab tab | What is implemented |
+| --- | --- |
+| **Combat** | Six combat abilities, including Frost Lance, Cinder Fall, and Nova Beam. The ability definitions specify range, cooldown, shape, damage, and statuses. The simulation resolves hits from line, impact, beam, and area geometry, with adapted GLSL effects for the visuals. |
+| **Cinematic** | Nine authored spell sequences from AbilityCastingThreeJS, adapted to the yard camera, cursor and enemy targeting, and Floodgate rigs. The integration includes the original spell models where applicable and locally adapted creature rigs. |
+| **Gen 2** | Ten ground-targeted sequences from VFX Playground Gen 2, including Prism Cathedral and Aurora Leviathan. They retain the source models, procedural particles, reactive dummies, and Three.js Shading Language (TSL) materials. A dedicated renderer draws the marble floor, cast runes, blurred reflections, distortion, bloom, and final color grading. It selects WebGPU when available and falls back to WebGL 2 when the browser cannot supply a WebGPU device. Starting a new Gen 2 cast replaces the current effect. |
+
+[Combat ability definitions](src/abilities.ts) · [Combat VFX license](public/licenses/elemental-sandbox.txt) · [Cinematic VFX credits](src/cinematic-vfx/ATTRIBUTION.md) · [Gen 2 VFX credits](src/gen2-vfx/ATTRIBUTION.md)
+
+## Loot, saves, and settings
+
+- Dungeon bosses roll a random reward from weighted dungeon-specific loot tables. Each unclaimed reward is stored with its clear, so reloading a cleared room preserves the roll. Rewards can be claimed and equipped in weapon, armor, and trinket slots.
+- Equipment changes Strength, Agility, Intelligence, and Armor. Some items add passive effects, including Counter or bonus direct-hit damage against slowed enemies. The Floodgate Sigil grants the active **Tide Ward** shield.
+- **IndexedDB** stores the Continue autosave, named manual checkpoints, and settings. The player can load, overwrite, import, and export checkpoints. A level 10 Novice checkpoint can branch into multiple class runs by loading it before each promotion and saving each branch in its own slot. The current snapshot format is version 5 and accepts older supported versions through validation and migration. Saves resume from a room checkpoint.
+- Settings include **×1, ×2, ×5, and ×10 XP**. This setting applies to newly earned XP across saves in the current browser. Campaign saves are local to the browser origin.
+
+[Item definitions and loot tables](src/items.ts) · [Inventory](src/inventory.ts) · [Save format and storage](src/saves.ts) · [Save and settings UI](src/menu.ts)
+
+## Run locally
+
+```sh
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite. Append `?spell-lab`, `?spell-lab=cinematic`, or `?spell-lab=gen2` to open a specific Lab tab in development. Use `npm run build` to create the production build and `npm run assets:characters` to regenerate the locally generated GLB assets.
