@@ -6,3 +6,4 @@ These specs describe the intended player experience. Use the [project status](..
 | --- | --- |
 | [First playable chapter](first-playable-chapter.md) | Start as a Novice, earn a promotion, clear a dungeon, equip a boss drop, and resume from a checkpoint. |
 | [Campaign objective and mechanics](campaign-mechanics.md) | Campaign victory, progression, dungeon design, and the shared City Vault. |
+| [Game assets](game-assets.md) | Current 3D assets and the proposed art and sound pass for Ruined Floodgate. |
