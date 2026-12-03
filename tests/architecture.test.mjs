@@ -14,8 +14,7 @@ const { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds } = await vite.ssrLoadModule
 const { readSnapshot } = await vite.ssrLoadModule('/src/saves.ts')
 const { maxXp, noviceXpCap } = await vite.ssrLoadModule('/src/progression.ts')
 
-function restore(overrides) {
-  const game = new Game()
+function restore(overrides, game = new Game()) {
   const snapshot = readSnapshot({ ...game.snapshot(), ...overrides })
   assert.ok(snapshot, 'Fixture must pass the real checkpoint validator')
   game.restore(snapshot)
@@ -199,6 +198,36 @@ test('G10: Dodge clips at obstacles and avoids hits only during its movement', (
   assert.equal(lab.dodge(), false)
   assert.equal(lab.useAbility('frostLance'), true)
   assert.equal(lab.mana, manaRules.maximum)
+})
+
+test('G11: campaign cues follow attack beats, evasion, and completed reward actions', () => {
+  const sounds = []
+  const game = new Game(false, cue => sounds.push(cue))
+  restore({ className: 'Warrior', xp: noviceXpCap, zone: 'guardian' }, game)
+  game.player.position = { x: 0, z: 0 }
+  const boss = game.enemies[0]
+  boss.active = true
+  boss.cooldown = 0
+  game.step(1 / 60)
+  assert.deepEqual(sounds, ['guardian-sweep-windup'])
+  assert.equal(game.dodge(), true)
+  assert.deepEqual(sounds, ['guardian-sweep-windup'], 'Empty dodges have no evade cue')
+  const strike = { ...boss.strike, remaining: 0 }
+  boss.strike = { ...strike }
+  game.step(1 / 60)
+  boss.strike = { ...strike }
+  game.step(1 / 60)
+  assert.deepEqual(sounds, ['guardian-sweep-windup', 'guardian-impact', 'dodge-evade', 'guardian-impact'])
+  boss.cooldown = 0
+  game.step(1 / 60)
+  assert.equal(sounds.at(-1), 'guardian-rune-windup')
+
+  restore({ className: 'Warrior', xp: noviceXpCap, zone: 'sluice', dungeonClears: 1,
+    unclaimedLoot: [{ clear: 1, item: 'floodgate-sigil', dungeon: 'floodgate' }] }, game)
+  game.enemies.forEach(enemy => game.hurtEnemy(enemy, enemy.hp))
+  assert.equal(game.claimLoot(1), true)
+  assert.equal(game.claimLoot(1), false)
+  assert.deepEqual(sounds.slice(-2), ['passage-open', 'loot-claimed'])
 })
 
 test('G6: showcase spells stay in the Lab and zero cooldown still owns one live cast per spell', () => {

@@ -53,8 +53,10 @@ type PlayerMove =
   | { kind: 'deadeye'; target: Enemy }
   | { kind: 'mage-cast'; clip?: string }
   | { kind: 'channel' }
-  | { kind: 'dodge'; origin: Point; end: Point }
+  | { kind: 'dodge'; origin: Point; end: Point; evadedHit?: boolean }
 type PlayerAction = PlayerMove & { elapsed: number }
+export type CampaignSoundCue = 'guardian-sweep-windup' | 'guardian-rune-windup' | 'guardian-impact'
+  | 'dodge-evade' | 'passage-open' | 'loot-claimed'
 
 function walk(actor: Actor, path: Point[], travel: number) {
   while (path.length && travel > 0) {
@@ -159,7 +161,7 @@ export class Game {
   }
   get gearBonuses() { return gearStats(this.equipment) }
 
-  constructor(readonly spellLab = false) {
+  constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void) {
     if (!spellLab) return
     this.className = 'Mage'
     this.player.maxHp = this.kit.maxHp
@@ -289,6 +291,7 @@ export class Game {
     this.unclaimedLoot = this.unclaimedLoot.filter(drop => drop !== reward)
     this.gearRevision++
     this.notice = 'Collected ' + itemDefinition(reward.item).name + '. Open Inventory to equip it.'
+    this.playCue?.('loot-claimed')
     return true
   }
 
@@ -946,8 +949,10 @@ export class Game {
         this.notice = 'Dungeon cleared' + (earned ? ' · +' + earned + ' XP.' : '.')
           + (priorLevel < specializationLevel && this.canSpecialize ? ' Visit the trainer to specialize.'
             : priorLevel < masteryLevel && learned ? ' Learned ' + learned.name + '.' : ' Collect the chest.')
-      } else if (inDungeon(this.zone)) this.notice = 'Passage opened. Continue through the north gate.'
-      else this.notice = 'Yard cleared. Restart the encounter or return to the city.'
+      } else if (inDungeon(this.zone)) {
+        this.notice = 'Passage opened. Continue through the north gate.'
+        this.playCue?.('passage-open')
+      } else this.notice = 'Yard cleared. Restart the encounter or return to the city.'
     }
   }
 
@@ -991,7 +996,12 @@ export class Game {
   }
 
   private injurePlayer(rawDamage: number, source: string, attacker?: Enemy) {
-    if (this.dodging) return
+    const action = this.playerAction
+    if (action?.kind === 'dodge') {
+      if (!action.evadedHit) this.playCue?.('dodge-evade')
+      action.evadedHit = true
+      return
+    }
     const armoredDamage = Math.max(1, rawDamage - this.gearBonuses.Armor)
     const blocked = Math.min(this.riposteHealth, armoredDamage)
     this.riposteHealth -= blocked
@@ -1135,6 +1145,7 @@ export class Game {
       if (strike.pattern === 'dive') enemy.position = flightPosition(strike)
       if (strike.remaining > 0) return
       enemy.strike = null
+      if (enemy.kind === 'guardian') this.playCue?.('guardian-impact')
       enemy.swing = dragon ? dragonTiming.recovery : 0.32
       enemy.cooldown = dragon ? 1.72 : guardian ? 1.65 : caster ? 1.55 : 1.05
       enemy.lastPattern = strike.pattern
@@ -1188,6 +1199,7 @@ export class Game {
           return
         }
         enemy.strike = guardianStrike(enemy.position, enemy.facing, player.position, this.guardianSequence++, walkablePoint)
+        this.playCue?.(enemy.strike.pattern === 'sweep' ? 'guardian-sweep-windup' : 'guardian-rune-windup')
         this.notice = enemy.strike.pattern === 'sweep' ? 'Hammer Sweep · Move outside the fan.' : 'Runic Eruption · Leave the marked circles.'
         return
       }

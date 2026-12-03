@@ -45,6 +45,8 @@ Left-click the ground to move in the campaign or Spell Lab. When a campaign skil
 
 ## Skill effects and the Spell Lab
 
+Campaign audio includes distinct Stone Guardian windups, a Guardian impact, a successful Dodge cue, a passage opening, and a loot claim. [Game assets spec](docs/product-specs/game-assets.md)
+
 Campaign effects include attack arcs, projectiles, hit flashes, rune markers, fire breath, floor hazards, and shader-based Mage effects. The Spell Lab brings a wider skill library into the Training Yard with the existing character, camera, and encounter. It has six tabs with **48 spells and self-buffs** in total. The Lab provides adjustable per-spell cooldowns, a zero-cooldown option, and an encounter reset. It uses a separate practice session from campaign saves.
 
 | Lab tab | What is implemented |

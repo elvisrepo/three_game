@@ -4,6 +4,7 @@ import { ArenaView } from './scene'
 import { createMenu } from './menu'
 import { createInventory } from './inventory'
 import { createVault } from './vault'
+import { createCampaignAudio } from './campaign-audio'
 import { createPortalMenu } from './portal-menu'
 import { specializations, xpProgress, type Specialization } from './progression'
 import { snare } from './archery'
@@ -41,7 +42,9 @@ const hud = {
 }
 const labAvailable = import.meta.env.DEV
 const labQuery = new URLSearchParams(location.search)
-const game = new Game(labAvailable && labQuery.has('spell-lab'))
+const spellLab = labAvailable && labQuery.has('spell-lab')
+const campaignAudio = spellLab ? undefined : createCampaignAudio()
+const game = new Game(spellLab, campaignAudio?.play)
 const labSpells: Record<LabBank, readonly AbilityId[]> = {
   combat: combatAbilityIds, 'path-casting': drawnSpellIds, cinematic: cinematicSpellIds, 'linear-ext': linearExtSpellIds, gen2: gen2SpellIds, 'gen2-vol2': gen2Vol2SpellIds,
 }
@@ -121,6 +124,7 @@ function setText(element: HTMLElement, value: string) {
 }
 
 function reset() {
+  campaignAudio?.stop()
   cancelPathDrawing()
   game.returnToSpawn()
   labCursor = undefined
@@ -220,6 +224,7 @@ function updateLandmarks() {
   const sites = game.landmarks
   const key = sites.map(site => site.id).join('|')
   if (zone !== game.zone || key !== landmarkKey) {
+    if (zone !== game.zone && zone !== null) campaignAudio?.stop()
     zone = game.zone
     landmarkKey = key
     landmarkButtons = sites.map(site => {
@@ -361,6 +366,7 @@ async function start() {
   if (game.spellLab) showSpellLoading(labBank)
   const menu = await createMenu(game, () => {
     aiming = null
+    campaignAudio?.stop()
     view?.resetTracking()
   })
   const inventory = createInventory(game, menu.keepProgress)
