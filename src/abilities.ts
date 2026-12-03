@@ -1,7 +1,7 @@
 import { gen2AbilityMetadata, gen2SpellIds, gen2Vol2SpellIds, type Gen2SpellId } from './gen2-spells'
 import { cinematicSpells, cinematicSpellIds } from './cinematic-spells'
 import { linearExtSpells, linearExtSpellIds, type LinearExtSpellId } from './linear-ext-spells'
-import { drawnFire, firePathLength, firePathMinimum, prepareFirePath } from './drawn-fire'
+import { drawnSpells, drawnPathLength, isDrawnSpell, pathMinimum, prepareDrawnPath, type DrawnSpellId } from './path-casting'
 import { direction, project, travelDistance } from './archery'
 import { heading } from './mage'
 import { distance, type Point } from './navigation'
@@ -49,7 +49,7 @@ const gen2 = Object.fromEntries([...gen2SpellIds, ...gen2Vol2SpellIds].map(id =>
 const linearExt = Object.fromEntries(linearExtSpellIds.map(id => [id, {
   ...linearExtSpells[id], shape: 'linear-ext', duration: Infinity, damage: 0,
 }])) as Record<LinearExtSpellId, Definition & LinearExt>
-export const abilities = { ...combatAbilities, ...cinema, ...gen2, ...linearExt, fireTrail: drawnFire }
+export const abilities = { ...combatAbilities, ...cinema, ...gen2, ...linearExt, ...drawnSpells }
 export const combatAbilityIds = Object.keys(combatAbilities) as CombatAbilityId[]
 
 export type AbilityId = keyof typeof abilities
@@ -125,7 +125,7 @@ export class AbilityBook {
   cast(id: AbilityId, origin: Point, facing: number, cursor: Point | undefined, world: World, targetId?: string) {
     if (this.cooldown(id) > 0) return false
     const skill = abilities[id]
-    if (skill.shape === 'path-fire' || skill.shape === 'beam' && this.channeling) return false
+    if (skill.shape === 'drawn-path' || skill.shape === 'beam' && this.channeling) return false
     const forward = heading(facing)
     const candidate = skill.aim === 'target'
       ? world.enemies().find(unit => unit.id === targetId && unit.hp > 0 && distance(origin, unit.position) <= skill.range
@@ -146,23 +146,25 @@ export class AbilityBook {
     return true
   }
 
-  castDrawnFire(origin: Point, stroke: readonly Point[], world: World) {
-    if (this.cooldown('fireTrail') > 0) return undefined
-    const path = prepareFirePath(origin, stroke, world)
-    const length = firePathLength(path)
-    if (length < firePathMinimum) return undefined
+  castDrawnSpell(id: DrawnSpellId, origin: Point, stroke: readonly Point[], world: World) {
+    if (this.cooldown(id) > 0) return undefined
+    const skill = drawnSpells[id]
+    const path = prepareDrawnPath(origin, stroke, world, skill.range)
+    const length = drawnPathLength(path)
+    if (length < pathMinimum) return undefined
     const cast: AbilityCast = {
-      id: 'fireTrail', path, origin: path[0], end: path[path.length - 1],
+      id, path, origin: path[0], end: path[path.length - 1],
       direction: direction(path[0], path[1])!,
-      length, age: 0, lifetime: drawnFire.duration, nextPulse: 0, touched: new Set(),
+      length, age: 0, lifetime: skill.duration, nextPulse: 0, touched: new Set(),
     }
     this.register(cast)
     return cast
   }
 
-  impactDrawnFire(cast: AbilityCast, world: World) {
-    if (cast.id === 'fireTrail' && this.casts.includes(cast)) {
-      this.hitArea(cast, world, drawnFire.radius, 0, drawnFire.damage, undefined, true)
+  impactDrawnSpell(cast: AbilityCast, world: World) {
+    if (isDrawnSpell(cast.id) && this.casts.includes(cast)) {
+      const { radius, damage } = drawnSpells[cast.id]
+      this.hitArea(cast, world, radius, 0, damage, undefined, true)
     }
   }
 
@@ -192,8 +194,8 @@ export class AbilityBook {
   }
 
   private resolve(cast: AbilityCast, world: World, previousAge = 0) {
-    const skill: Definition & (Line | Meteor | Beam | Field | Cinematic | Gen2 | LinearExt | typeof drawnFire) = abilities[cast.id]
-    if (skill.shape === 'cinematic' || skill.shape === 'gen2' || skill.shape === 'linear-ext' || skill.shape === 'path-fire') return
+    const skill: Definition & (Line | Meteor | Beam | Field | Cinematic | Gen2 | LinearExt | typeof drawnSpells[DrawnSpellId]) = abilities[cast.id]
+    if (skill.shape === 'cinematic' || skill.shape === 'gen2' || skill.shape === 'linear-ext' || skill.shape === 'drawn-path') return
     if (skill.shape === 'meteor' || skill.shape === 'beam') {
       while (cast.nextPulse <= cast.age + 0.00001 && cast.nextPulse < cast.lifetime - 0.00001) {
         if (skill.shape === 'beam') {

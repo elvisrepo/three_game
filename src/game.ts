@@ -1,3 +1,4 @@
+import type { DrawnSpellId } from './path-casting'
 import { distance, type Point } from './navigation'
 import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, noviceXpCap, promotionLevel,
   specializationLevel, specializations, type ClassName, type Promotion, type Specialization } from './progression'
@@ -159,7 +160,7 @@ export class Game {
   useAbility(id: AbilityId, cursor?: Point, targetId?: string) {
     if (!this.canUseAbility(id)) return false
     const skill = abilities[id]
-    if (skill.shape === 'path-fire') return false
+    if (skill.shape === 'drawn-path') return false
     if ((skill.shape === 'cinematic' || skill.shape === 'gen2' || skill.shape === 'linear-ext') && !this.spellLab) return false
     if (skill.aim === 'self') {
       if (!this.abilityBook.cast(id, this.player.position, this.player.facing, undefined, this.abilityWorld)) return false
@@ -180,25 +181,25 @@ export class Game {
     return true
   }
 
-  beginDrawnFire() {
-    if (!this.spellLab || !this.canUseAbility('fireTrail')) return false
+  beginDrawnSpell(id: DrawnSpellId) {
+    if (!this.spellLab || !this.canUseAbility(id)) return false
     this.stopChannel()
     this.stopPlayerMovement()
     return true
   }
 
-  useDrawnFire(stroke: readonly Point[]) {
-    if (!this.spellLab || !this.canUseAbility('fireTrail')) return false
-    const cast = this.abilityBook.castDrawnFire(this.player.position, stroke, this.abilityWorld)
+  useDrawnSpell(id: DrawnSpellId, stroke: readonly Point[]) {
+    if (!this.spellLab || !this.canUseAbility(id)) return false
+    const cast = this.abilityBook.castDrawnSpell(id, this.player.position, stroke, this.abilityWorld)
     if (!cast || !cast.path) return false
     face(this.player, cast.path[1])
-    this.beginMageCast(abilities.fireTrail.animation)
-    this.notice = abilities.fireTrail.name + '.'
+    this.beginMageCast(abilities[id].animation)
+    this.notice = abilities[id].name + '.'
     return true
   }
 
-  impactDrawnFire(cast: Parameters<AbilityBook['impactDrawnFire']>[0]) {
-    if (this.spellLab) this.abilityBook.impactDrawnFire(cast, this.abilityWorld)
+  impactDrawnSpell(cast: Parameters<AbilityBook['impactDrawnSpell']>[0]) {
+    if (this.spellLab) this.abilityBook.impactDrawnSpell(cast, this.abilityWorld)
   }
 
   hitCinematicTarget(enemy: Game['enemies'][number]) {

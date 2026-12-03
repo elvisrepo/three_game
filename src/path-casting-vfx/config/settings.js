@@ -363,9 +363,9 @@ export const settings = {
     // Water body — this is a raymarched surface, so these are volume parameters
     // A stream, not a pipe: thin enough that the eye reads a moving body of
     // water rather than a tube, and long enough to arc across the stage.
-    radius: 0.1, // tube radius in metres
+    radius: 0.26, // width tuned for the Training Yard camera
     headSize: 1.9, // crest radius at the head, × radius
-    crest: 1.5, // upward stretch of the cross-section
+    crest: 1.8, // upward stretch of the cross-section
     streamLength: 12.0, // length of the body trailing the head
     waveAmplitude: 0.26, // how far the waves displace the surface
     waveFrequency: 1.8, // swells per metre along the body

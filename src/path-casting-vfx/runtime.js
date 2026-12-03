@@ -1,6 +1,9 @@
 import { CurvePath, Group, LineCurve3, Vector3 } from 'three'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { isDrawnSpell } from '../path-casting'
 import { AbilityPhase } from './abilities/Ability.js'
 import { FireAbility } from './abilities/FireAbility.js'
+import { WaterAbility } from './abilities/WaterAbility.js'
 import { settings } from './config/settings.js'
 import { frame } from './core/FrameUniforms.js'
 import { LAYER } from './core/Layers.js'
@@ -11,6 +14,9 @@ import { ScreenFlash } from './effects/ScreenFlash.js'
 import { ParticleEngine } from './particles/ParticleEngine.js'
 import { PostProcessing } from './postprocessing/PostProcessing.js'
 
+const sky = new URL('../gen2-vfx/spruit_sunrise.hdr', import.meta.url).href
+const nextTask = () => new Promise(resolve => setTimeout(resolve, 0))
+
 function flightCurve(path) {
   const curve = new CurvePath()
   const points = path.map(({ x, z }) => new Vector3(x, 0, z))
@@ -20,8 +26,9 @@ function flightCurve(path) {
   return curve
 }
 
-export async function createDrawnFireRuntime(options, onProgress) {
-  const runtime = new Runtime(options)
+export async function createPathCastingRuntime(options, onProgress) {
+  const hdr = await new HDRLoader().loadAsync(sky)
+  const runtime = new Runtime(options, hdr)
   try {
     await runtime.prepare(onProgress)
     return runtime
@@ -32,23 +39,30 @@ export async function createDrawnFireRuntime(options, onProgress) {
 }
 
 class Runtime {
-  constructor({ renderer, scene, camera }) {
+  constructor({ renderer, scene, camera }, hdr) {
+    this.hdr = hdr
+    frame.uEnvMap.value = hdr
     this.renderer = renderer
     this.scene = scene
     this.camera = camera
     this.stage = new Group()
-    this.stage.name = 'Fire Trail spell effects'
+    this.stage.name = 'Path Casting spell effects'
     this.particles = new ParticleEngine(this.stage)
     this.decals = new DecalSystem(this.stage)
     this.bursts = new BurstSystem(this.stage)
     this.lights = new LightPool(this.stage)
     this.flash = new ScreenFlash()
     const shake = { add: strength => { this.shake = Math.min(0.16, this.shake + strength * 0.025) } }
-    this.ability = new FireAbility({
+    const context = {
       scene: this.stage, camera, particles: this.particles, decals: this.decals,
       bursts: this.bursts, lights: this.lights, flash: this.flash, shake,
-    })
-    this.stage.add(this.ability.group)
+    }
+    this.abilities = new Map([
+      ['fireTrail', new FireAbility(context)],
+      ['waterSurge', new WaterAbility(context)],
+    ])
+    this.active = new Map()
+    for (const ability of this.abilities.values()) this.stage.add(ability.group)
     this.post = new PostProcessing({ gl: renderer }, scene, camera)
     // Match the yard's base color. The authored bloom, distortion and flash
     // still apply while the spell is visible.
@@ -64,14 +78,14 @@ class Runtime {
   }
 
   reset() {
-    this.cast = undefined
-    this.ability.destroy()
+    this.active.clear()
+    for (const ability of this.abilities.values()) ability.destroy()
     this.particles.reset()
     this.decals.clear()
     this.bursts.clear()
     this.lights.reset()
     this.flash.reset()
-    this.elapsed = this.tail = this.shake = 0
+    this.elapsed = this.shake = 0
   }
 
   update(game, dt) {
@@ -79,73 +93,100 @@ class Runtime {
       this.reset()
       this.enemies = game.enemies
     }
-    const next = game.abilityBook.casts.find(cast => cast.id === 'fireTrail')
-    if (next?.path && next !== this.cast) {
-      this.reset()
-      this.cast = next
-      this.ability.spawn(flightCurve(next.path))
-    } else if (!next && this.cast) this.reset()
-    if (!dt || !this.cast) return
+    const book = game.abilityBook
+    const casts = book.casts.filter(cast => cast.path && isDrawnSpell(cast.id))
+    for (const [id, record] of this.active) {
+      if (casts.includes(record.cast)) continue
+      record.ability.destroy()
+      this.active.delete(id)
+    }
+    for (const cast of casts) {
+      if (this.active.has(cast.id)) continue
+      const ability = this.abilities.get(cast.id)
+      ability.spawn(flightCurve(cast.path))
+      this.active.set(cast.id, { cast, ability, tail: 0 })
+    }
+    if (!dt || !this.active.size) return
 
-    if (this.simulate(dt)) game.impactDrawnFire(this.cast)
-    if (this.ability.isFinished) {
-      this.tail += dt
-      if (this.tail >= 1.2) {
-        game.abilityBook.finish(this.cast)
-        this.reset()
+    this.advanceClock(dt)
+    for (const [id, record] of this.active) {
+      const { cast, ability } = record
+      if (this.advanceAbility(ability, dt)) game.impactDrawnSpell(cast)
+      if (!ability.isFinished) continue
+      record.tail += dt
+      if (record.tail >= 1.2) {
+        book.finish(cast)
+        ability.destroy()
+        this.active.delete(id)
       }
     }
+    this.updateEffects(dt)
+    if (!this.active.size) this.reset()
   }
 
-  simulate(dt) {
+  advanceClock(dt) {
     this.elapsed += dt
     frame.uTime.value = this.elapsed
     frame.uDelta.value = dt
     frame.uShaderIntensity.value = settings.global.shaderIntensity
     frame.uGlobalGlow.value = settings.global.glow
     this.shake *= Math.exp(-12 * dt)
-    const wasTravelling = this.ability.phase === AbilityPhase.TRAVEL
-    this.ability.update(dt)
+  }
+
+  advanceAbility(ability, dt) {
+    const wasTravelling = ability.phase === AbilityPhase.TRAVEL
+    ability.update(dt)
+    return wasTravelling && ability.phase === AbilityPhase.IMPACT
+  }
+
+  updateEffects(dt) {
     this.particles.flush()
     this.decals.update(dt)
     this.bursts.update(dt)
     this.lights.update(dt)
     this.flash.update(dt)
-    return wasTravelling && this.ability.phase === AbilityPhase.IMPACT
   }
 
   async prepare(onProgress) {
-    onProgress(0, 1)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    onProgress(0, this.abilities.size)
+    await nextTask()
     const { width, height } = this.renderer.domElement
     const scale = Math.min(1, 480 / Math.max(1, width), 300 / Math.max(1, height))
     this.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)), 1)
     const path = [{ x: 0, z: 3 }, { x: -1, z: 1 }, { x: 0, z: -1 }, { x: 2, z: -2 }]
-    this.ability.spawn(flightCurve(path))
     const drawn = new Set()
+    let prepared = 0
     let lastYield = performance.now()
+    const tick = 1 / 60
     try {
-      while (!this.ability.isFinished) {
-        let draw = this.simulate(1 / 60)
-        this.stage.traverseVisible(node => {
-          if (!node.isMesh || node.geometry.drawRange.count === 0 || drawn.has(node)) return
-          drawn.add(node)
-          draw = true
-        })
-        if (draw) this.render(false)
-        if (performance.now() - lastYield >= 12) {
-          await new Promise(resolve => setTimeout(resolve, 0))
-          lastYield = performance.now()
+      for (const ability of this.abilities.values()) {
+        ability.spawn(flightCurve(path))
+        while (!ability.isFinished) {
+          this.advanceClock(tick)
+          let draw = this.advanceAbility(ability, tick)
+          this.updateEffects(tick)
+          this.stage.traverseVisible(node => {
+            if (!node.isMesh || node.geometry.drawRange.count === 0 || drawn.has(node)) return
+            drawn.add(node)
+            draw = true
+          })
+          if (draw) this.render(false)
+          if (performance.now() - lastYield >= 12) {
+            await nextTask()
+            lastYield = performance.now()
+          }
         }
+        this.reset()
+        onProgress(++prepared, this.abilities.size)
+        await nextTask()
       }
     } finally {
       this.reset()
     }
-    onProgress(1, 1)
   }
 
   render(toScreen = true) {
-    if (toScreen && !this.cast) return false
+    if (toScreen && !this.active.size) return false
     const { camera, scene, renderer } = this
     const mask = camera.layers.mask
     const { shadowMap } = renderer
@@ -175,7 +216,9 @@ class Runtime {
 
   dispose() {
     this.reset()
-    this.ability.dispose()
+    for (const ability of this.abilities.values()) ability.dispose()
+    this.hdr.dispose()
+    frame.uEnvMap.value = null
     this.particles.dispose()
     this.decals.dispose()
     this.bursts.dispose()

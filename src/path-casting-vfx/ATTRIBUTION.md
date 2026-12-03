@@ -1,0 +1,3 @@
+# Path Casting
+
+Fire Trail’s fire volume and Water Surge’s reflective surface, foam, and splash come from [AvatarCastingAbilitiesThreeJS by Achref Elouafi](https://github.com/achrefelouafi/AvatarCastingAbilitiesThreeJS/tree/4f8bb5a03bdb4992fa5c4f6433d724efece00c34) under the [MIT license](LICENSE.txt). Floodgate supplies its own character, arena, input, and path validation. The ray and billboard calculations use the yard’s orthographic camera. The yard uses a wider water stream for readability at its normal zoom. Water reflects the [Spruit Sunrise HDRI](https://polyhaven.com/a/spruit_sunrise) shared with the other Lab banks.

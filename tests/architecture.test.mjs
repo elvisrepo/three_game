@@ -161,36 +161,39 @@ test('G6: showcase spells stay in the Lab and zero cooldown still owns one live 
   assert.equal(lab.abilityBook.cooldownDuration('prismCathedral'), 0)
 })
 
-test('G6: Fire Trail clips drawn routes and deals damage once at impact in the Lab', async () => {
-  const { firePathLength, prepareFirePath } = await vite.ssrLoadModule('/src/drawn-fire.ts')
+test('G6: drawn spells clip routes and deal damage once at impact in the Lab', async () => {
+  const { drawnPathLength, prepareDrawnPath } = await vite.ssrLoadModule('/src/path-casting.ts')
   const { yardNavigation } = await vite.ssrLoadModule('/src/navigation.ts')
   const campaign = restore({ className: 'Mage', xp: noviceXpCap, zone: 'yard' })
-  assert.equal(campaign.beginDrawnFire(), false)
-  assert.equal(campaign.useDrawnFire([{ x: 0, z: 0 }]), false)
+  for (const [id, damage] of [['fireTrail', 52], ['waterSurge', 46]]) {
+    assert.equal(campaign.beginDrawnSpell(id), false)
+    assert.equal(campaign.useDrawnSpell(id, [{ x: 0, z: 0 }]), false)
 
-  const lab = new Game(true)
-  assert.equal(lab.useAbility('fireTrail'), false)
-  assert.equal(lab.beginDrawnFire(), true)
-  assert.equal(lab.useDrawnFire([{ x: 0, z: 5.7 }]), false)
-  assert.equal(lab.abilityBook.cooldown('fireTrail'), 0)
-  const enemy = lab.enemies[0]
-  const health = enemy.hp
-  assert.equal(lab.useDrawnFire([{ x: 0, z: 4 }, { x: -1.5, z: 1.5 }, enemy.position]), true)
-  const [cast] = lab.abilityBook.casts
-  assert.deepEqual(cast.end, enemy.position)
-  assert.ok(cast.path.length > 4)
-  assert.equal(enemy.hp, health)
-  assert.equal(lab.useDrawnFire([{ x: 0, z: 3 }]), false)
-  lab.impactDrawnFire(cast)
-  assert.equal(enemy.hp, health - 52)
-  lab.impactDrawnFire(cast)
-  assert.equal(enemy.hp, health - 52)
+    const lab = new Game(true)
+    assert.equal(lab.useAbility(id), false)
+    assert.equal(lab.beginDrawnSpell(id), true)
+    assert.equal(lab.useDrawnSpell(id, [{ x: 0, z: 5.7 }]), false)
+    assert.equal(lab.abilityBook.cooldown(id), 0)
+    const enemy = lab.enemies[0]
+    const health = enemy.hp
+    assert.equal(lab.useDrawnSpell(id, [{ x: 0, z: 4 }, { x: -1.5, z: 1.5 }, enemy.position]), true)
+    const [cast] = lab.abilityBook.casts
+    assert.equal(cast.id, id)
+    assert.deepEqual(cast.end, enemy.position)
+    assert.ok(cast.path.length > 4)
+    assert.equal(enemy.hp, health)
+    assert.equal(lab.useDrawnSpell(id, [{ x: 0, z: 3 }]), false)
+    lab.impactDrawnSpell(cast)
+    assert.equal(enemy.hp, health - damage)
+    lab.impactDrawnSpell(cast)
+    assert.equal(enemy.hp, health - damage)
+  }
 
-  const blocked = prepareFirePath({ x: -8, z: 0 }, [{ x: -2, z: 0 }], yardNavigation)
+  const blocked = prepareDrawnPath({ x: -8, z: 0 }, [{ x: -2, z: 0 }], yardNavigation, 12)
   assert.ok(blocked.at(-1).x < -6.2)
   assert.ok(yardNavigation.clearShot(blocked[0], blocked.at(-1)))
-  const capped = prepareFirePath({ x: 0, z: 7 }, [{ x: 0, z: -9 }], yardNavigation)
-  assert.equal(firePathLength(capped), 12)
+  const capped = prepareDrawnPath({ x: 0, z: 7 }, [{ x: 0, z: -9 }], yardNavigation, 12)
+  assert.equal(drawnPathLength(capped), 12)
 })
 
 test('G7: navigation detours around blockers while direct projectiles remain obstructed', async () => {

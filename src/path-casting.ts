@@ -1,34 +1,45 @@
 import { distance, type Point } from './navigation'
 
-export const drawnFire = {
-  name: 'Fire Trail', description: 'Draw the flight path of a fireball that explodes at the end.',
-  icon: '♨', color: 0xff752f, range: 12, cooldown: 5, damage: 52, radius: 2.25,
-  duration: 8, animation: 'ThrowCast', shape: 'path-fire', aim: 'path',
+export const drawnSpells = {
+  fireTrail: {
+    name: 'Fire Trail', description: 'Draw the flight path of a fireball that explodes at the end.',
+    icon: '♨', color: 0xff752f, range: 12, cooldown: 5, damage: 52, radius: 2.25,
+    duration: 8, animation: 'ThrowCast', shape: 'drawn-path', aim: 'path',
+  },
+  waterSurge: {
+    name: 'Water Surge', description: 'Draw a route for a wave that breaks in a splash at the end.',
+    icon: '≋', color: 0x75dfff, range: 12, cooldown: 6, damage: 46, radius: 2.5,
+    duration: 8, animation: 'ThrowCast', shape: 'drawn-path', aim: 'path',
+  },
 } as const
 
-export const firePathMinimum = 1
-export const fireSampleSpacing = 0.2
-export const fireSampleLimit = 64
+export type DrawnSpellId = keyof typeof drawnSpells
+export const drawnSpellIds = Object.keys(drawnSpells) as DrawnSpellId[]
+export const isDrawnSpell = (id: string): id is DrawnSpellId => Object.hasOwn(drawnSpells, id)
+
+export const pathMinimum = 1
+export const pathSampleSpacing = 0.2
+export const pathSampleLimit = 64
 type Ground = { clearShot(from: Point, to: Point): boolean; walkablePoint(point: Point): Point }
 
 const interpolate = (from: Point, to: Point, t: number): Point =>
   ({ x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t })
 
-export function firePathLength(path: readonly Point[]) {
+export function drawnPathLength(path: readonly Point[]) {
   return path.reduce((length, point, index) => index ? length + distance(path[index - 1], point) : length, 0)
 }
 
 /** The preview and spell use this same bounded and obstacle-checked path. */
-export function prepareFirePath(origin: Point, stroke: readonly Point[], ground: Ground) {
+export function prepareDrawnPath(origin: Point, stroke: readonly Point[], ground: Ground, range: number) {
   const clear = (from: Point, to: Point) =>
     distance(ground.walkablePoint(to), to) < 0.025 && ground.clearShot(from, to)
   const path = [{ ...origin }]
-  let remaining: number = drawnFire.range
-  for (const point of stroke.slice(0, fireSampleLimit)) {
+  let remaining = range
+  for (const point of stroke.slice(0, pathSampleLimit)) {
     if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) break
     const from = path[path.length - 1]
     const gap = distance(from, point)
-    if (gap < fireSampleSpacing) continue
+    if (gap < pathSampleSpacing) continue
     const reach = Math.min(remaining, gap)
     let end = interpolate(from, point, reach / gap)
     if (!clear(from, end)) {
@@ -40,12 +51,12 @@ export function prepareFirePath(origin: Point, stroke: readonly Point[], ground:
         else blocked = middle
       }
       end = interpolate(from, end, safe)
-      if (distance(from, end) >= fireSampleSpacing) path.push(end)
+      if (distance(from, end) >= pathSampleSpacing) path.push(end)
       break
     }
     path.push(end)
     remaining -= reach
-    if (remaining < fireSampleSpacing) break
+    if (remaining < pathSampleSpacing) break
   }
 
   // Round corners without cutting through a pillar. Keep both endpoints fixed.

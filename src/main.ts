@@ -9,7 +9,7 @@ import { snare } from './archery'
 import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
 import { abilities, abilityIds, combatAbilityIds, type AbilityId } from './abilities'
 import { cinematicSpellIds, isCinematicSpell } from './cinematic-spells'
-import { fireSampleLimit, fireSampleSpacing, prepareFirePath } from './drawn-fire'
+import { drawnSpellIds, isDrawnSpell, pathSampleLimit, pathSampleSpacing, prepareDrawnPath, type DrawnSpellId } from './path-casting'
 import { linearExtSpellIds, isLinearExtSpell } from './linear-ext-spells'
 import { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds, isGen2Bank, type Gen2Bank } from './gen2-spells'
 
@@ -40,7 +40,7 @@ const labAvailable = import.meta.env.DEV
 const labQuery = new URLSearchParams(location.search)
 const game = new Game(labAvailable && labQuery.has('spell-lab'))
 const labSpells: Record<LabBank, readonly AbilityId[]> = {
-  combat: combatAbilityIds, 'path-casting': ['fireTrail'], cinematic: cinematicSpellIds, 'linear-ext': linearExtSpellIds, gen2: gen2SpellIds, 'gen2-vol2': gen2Vol2SpellIds,
+  combat: combatAbilityIds, 'path-casting': drawnSpellIds, cinematic: cinematicSpellIds, 'linear-ext': linearExtSpellIds, gen2: gen2SpellIds, 'gen2-vol2': gen2Vol2SpellIds,
 }
 type LabBank = 'path-casting' | 'combat' | 'cinematic' | 'linear-ext' | Gen2Bank
 const requestedBank = labQuery.get('spell-lab')
@@ -51,7 +51,7 @@ const failedBanks = new Set<LoadingBank>()
 const bankProgress: Partial<Record<LoadingBank, { loaded: number; total: number; stage: 'models' | 'spells' }>> = {}
 
 function bankFor(id: AbilityId): LabBank {
-  if (id === 'fireTrail') return 'path-casting'
+  if (isDrawnSpell(id)) return 'path-casting'
   if (isCinematicSpell(id)) return 'cinematic'
   if (isLinearExtSpell(id)) return 'linear-ext'
   return gen2BankFor(id) ?? 'combat'
@@ -60,7 +60,7 @@ let aiming: 'burst' | 'trap' | null = null
 let pointer: MouseEvent | null = null
 let labCursor: Point | undefined
 let labTarget: string | undefined
-let fireDrawing: { mode: 'key' | 'armed' | 'drag'; samples: Point[]; pointerId?: number } | undefined
+let pathDrawing: { id: DrawnSpellId; mode: 'key' | 'armed' | 'drag'; samples: Point[]; pointerId?: number; key?: string } | undefined
 let view: ArenaView
 let zone: Zone | null = null
 let landmarkKey = ''
@@ -71,7 +71,7 @@ function spellLoadingVisible() {
 }
 
 function bankReady(bank: LabBank) {
-  if (bank === 'path-casting') return view.drawnFireReady
+  if (bank === 'path-casting') return view.pathCastingReady
   if (isGen2Bank(bank)) return !!view.gen2Backend(bank)
   if (bank === 'cinematic') return view.cinematicsReady
   if (bank === 'linear-ext') return view.linearExtReady
@@ -119,7 +119,7 @@ function setText(element: HTMLElement, value: string) {
 }
 
 function reset() {
-  cancelFireDrawing()
+  cancelPathDrawing()
   game.returnToSpawn()
   labCursor = undefined
   labTarget = undefined
@@ -127,36 +127,37 @@ function reset() {
   view.resetTracking()
 }
 
-function cancelFireDrawing() {
-  if (!fireDrawing) return
-  const { pointerId } = fireDrawing
-  fireDrawing = undefined
+function cancelPathDrawing() {
+  if (!pathDrawing) return
+  const { pointerId } = pathDrawing
+  pathDrawing = undefined
   if (pointerId !== undefined && view.canvas.hasPointerCapture(pointerId)) view.canvas.releasePointerCapture(pointerId)
-  view.setFirePath([])
+  view.setDrawnPath([])
 }
 
-function startFireDrawing(mode: 'key' | 'armed') {
-  if (labBank !== 'path-casting' || !bankReady(labBank) || !game.beginDrawnFire()) return
-  cancelFireDrawing()
-  fireDrawing = { mode, samples: [] }
-  game.notice = mode === 'key' ? 'Draw a path, then release 1 to cast.' : 'Drag on the ground to cast.'
+function startPathDrawing(id: DrawnSpellId, mode: 'key' | 'armed', key?: string) {
+  if (labBank !== 'path-casting' || !bankReady(labBank) || !game.beginDrawnSpell(id)) return
+  cancelPathDrawing()
+  pathDrawing = { id, mode, key, samples: [] }
+  game.notice = mode === 'key' ? "Draw a path, then release the spell key to cast." : 'Drag on the ground to cast.'
 }
 
-function addFirePoint(event: PointerEvent) {
-  if (!fireDrawing || fireDrawing.mode === 'armed' || fireDrawing.samples.length >= fireSampleLimit) return
+function addPathPoint(event: PointerEvent) {
+  if (!pathDrawing || pathDrawing.mode === 'armed' || pathDrawing.samples.length >= pathSampleLimit) return
   const { point } = view.pick(event, game, false)
   if (!point) return
-  const previous = fireDrawing.samples.at(-1) ?? game.player.position
-  if (Math.hypot(point.x - previous.x, point.z - previous.z) < fireSampleSpacing) return
-  fireDrawing.samples.push(point)
-  view.setFirePath(prepareFirePath(game.player.position, fireDrawing.samples, game.region.navigation))
+  const previous = pathDrawing.samples.at(-1) ?? game.player.position
+  if (Math.hypot(point.x - previous.x, point.z - previous.z) < pathSampleSpacing) return
+  pathDrawing.samples.push(point)
+  const { color, radius, range } = abilities[pathDrawing.id]
+  view.setDrawnPath(prepareDrawnPath(game.player.position, pathDrawing.samples, game.region.navigation, range), color, radius)
 }
 
-function finishFireDrawing() {
-  if (!fireDrawing) return
-  const { samples } = fireDrawing
-  cancelFireDrawing()
-  if (!game.useDrawnFire(samples)) game.notice = 'Draw a longer path on open ground.'
+function finishPathDrawing() {
+  if (!pathDrawing) return
+  const { id, samples } = pathDrawing
+  cancelPathDrawing()
+  if (!game.useDrawnSpell(id, samples)) game.notice = 'Draw a longer path on open ground.'
 }
 
 function cancelAim() {
@@ -248,7 +249,7 @@ function updateHud() {
   setText(hud.title, game.spellLab ? 'Training Yard · Spell Lab' : game.region.name)
   setText(hud.subtitle, game.spellLab ? (labBank === 'cinematic'
     ? 'Left-click to move. Aim at the ground or hover a foe, then press 1–9 to cast.'
-    : labBank === 'path-casting' ? 'Hold 1 and draw from your character, then release to cast. Esc cancels.'
+    : labBank === 'path-casting' ? 'Hold 1 or 2 and draw from your character, then release to cast. Esc cancels.'
     : labBank === 'linear-ext' ? 'Aim with the cursor and press 1–7 to cast. Press 8, 9, or 0 to toggle a self-buff.'
     : isGen2Bank(labBank) ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.') : game.region.subtitle)
@@ -354,7 +355,7 @@ async function start() {
   const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
   canvas.addEventListener('pointermove', event => {
     pointer = event
-    if (fireDrawing?.mode === 'key' || fireDrawing?.pointerId === event.pointerId) addFirePoint(event)
+    if (pathDrawing?.mode === 'key' || pathDrawing?.pointerId === event.pointerId) addPathPoint(event)
     world.classList.toggle('portal-hover', game.zone === 'city' && view.hitsPortal(event))
   })
   canvas.addEventListener('pointerleave', () => {
@@ -388,26 +389,26 @@ async function start() {
   }
   canvas.addEventListener('pointerdown', event => {
     if (event.button !== 0) return
-    if (!fireDrawing) {
+    if (!pathDrawing) {
       handleWorldClick(event, false)
       return
     }
     event.preventDefault()
-    if (fireDrawing.mode === 'armed') {
-      fireDrawing.mode = 'drag'
-      fireDrawing.pointerId = event.pointerId
+    if (pathDrawing.mode === 'armed') {
+      pathDrawing.mode = 'drag'
+      pathDrawing.pointerId = event.pointerId
       canvas.setPointerCapture(event.pointerId)
     }
   })
   canvas.addEventListener('pointerup', event => {
-    if (fireDrawing?.pointerId === event.pointerId) finishFireDrawing()
+    if (pathDrawing?.pointerId === event.pointerId) finishPathDrawing()
   })
   for (const type of ['pointercancel', 'lostpointercapture'] as const) {
     canvas.addEventListener(type, event => {
-      if (fireDrawing?.pointerId === event.pointerId) cancelFireDrawing()
+      if (pathDrawing?.pointerId === event.pointerId) cancelPathDrawing()
     })
   }
-  window.addEventListener('blur', cancelFireDrawing)
+  window.addEventListener('blur', cancelPathDrawing)
   let secondaryPress: { x: number; y: number; at: number } | undefined
   function handleSecondaryClick(event: MouseEvent) {
     // Chrome can send a mouse context-menu event with placeholder coordinates.
@@ -431,7 +432,7 @@ async function start() {
       secondaryPress = { x: clientX, y: clientY, at: timeStamp }
     }
     if (lostPosition) event.preventDefault()
-    if (fireDrawing) cancelFireDrawing()
+    if (pathDrawing) cancelPathDrawing()
     else handleWorldClick(click, true)
   }
   window.addEventListener('pointerdown', handleSecondaryClick, { capture: true })
@@ -473,15 +474,16 @@ async function start() {
     if (spellLoadingVisible() || event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open
       || game.portalOpen || menu.paused || inventory.paused || cooldownDialog?.open) return
     if (game.spellLab) {
-      if (fireDrawing && event.key === 'Escape') {
-        cancelFireDrawing()
-        game.notice = 'Fire Trail canceled.'
+      if (pathDrawing && event.key === 'Escape') {
+        const { name } = abilities[pathDrawing.id]
+        cancelPathDrawing()
+        game.notice = name + ' canceled.'
         return
       }
       const id = /^[0-9]$/.test(event.key) ? labSpells[labBank][event.key === '0' ? 9 : Number(event.key) - 1] : undefined
-      if (id === 'fireTrail') {
+      if (id && isDrawnSpell(id)) {
         event.preventDefault()
-        startFireDrawing('key')
+        startPathDrawing(id, 'key', event.code || event.key)
       } else if (id) castLabAbility(id)
       else if (event.key.toLowerCase() === 'r') reset()
       return
@@ -498,11 +500,11 @@ async function start() {
     }
   })
   window.addEventListener('keyup', event => {
-    if (fireDrawing?.mode !== 'key' || event.key !== '1' && event.code !== 'Digit1' && event.code !== 'Numpad1') return
+    if (pathDrawing?.mode !== 'key' || (event.code || event.key) !== pathDrawing.key) return
     event.preventDefault()
     if (spellLoadingVisible() || trainer.open || game.portalOpen || menu.paused || inventory.paused || cooldownDialog?.open) {
-      cancelFireDrawing()
-    } else finishFireDrawing()
+      cancelPathDrawing()
+    } else finishPathDrawing()
   })
   const tick = 1 / 60
   let last = performance.now()
@@ -526,7 +528,7 @@ async function start() {
       return
     }
     const paused = loading || menu.paused || inventory.paused || game.portalOpen || cooldownDialog?.open
-    if (fireDrawing && (paused || game.phase === 'defeated')) cancelFireDrawing()
+    if (pathDrawing && (paused || game.phase === 'defeated')) cancelPathDrawing()
     accumulator = paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
     last = now
     let simulationDelta = 0
@@ -543,7 +545,9 @@ async function start() {
       control.disabled = loading || !game.canUseAbility(id)
       const boosted = isLinearExtSpell(id) && view.isLinearExtBoostActive(id)
       setText(status, bank !== 'combat' && failedBanks.has(bank) ? 'Unavailable' : loading ? 'Loading…' : remaining > 0 ? remaining.toFixed(1) + 's'
-        : id === 'fireTrail' ? fireDrawing?.mode === 'armed' ? 'Drag on the ground' : fireDrawing ? 'Drawing…' : 'Hold 1 to draw'
+        : isDrawnSpell(id) ? pathDrawing?.id === id
+          ? pathDrawing.mode === 'armed' ? 'Drag on the ground' : 'Drawing…'
+          : 'Hold ' + (drawnSpellIds.indexOf(id) + 1) + ' to draw'
         : boosted ? 'Active' : abilities[id].aim === 'self' ? 'Self-buff' : abilities[id].aim === 'facing' ? 'Line shot' : abilities[id].aim === 'target' ? 'Enemy target' : 'Ground target')
     }
     portal.update()
@@ -667,9 +671,9 @@ function createSpellLab(link: HTMLAnchorElement) {
     label.append(title, status)
     control.append(symbol, label, key)
     control.addEventListener('click', () => {
-      if (id === 'fireTrail') {
-        if (fireDrawing) cancelFireDrawing()
-        else startFireDrawing('armed')
+      if (id && isDrawnSpell(id)) {
+        if (pathDrawing?.id === id) cancelPathDrawing()
+        else startPathDrawing(id, 'armed')
       } else castLabAbility(id)
     })
     bar.append(control)
@@ -682,7 +686,7 @@ function createSpellLab(link: HTMLAnchorElement) {
 
   function selectBank(bank: LabBank) {
     const changedBank = bank !== labBank
-    if (changedBank) cancelFireDrawing()
+    if (changedBank) cancelPathDrawing()
     const usesSeparateEffects = (value: LabBank) => isGen2Bank(value) || value === 'linear-ext' || value === 'path-casting'
     if (changedBank && (usesSeparateEffects(bank) || usesSeparateEffects(labBank))) {
       for (const cast of game.abilityBook.casts) game.abilityBook.finish(cast)
@@ -693,7 +697,7 @@ function createSpellLab(link: HTMLAnchorElement) {
     for (const { id, control } of controls) control.hidden = bankFor(id) !== bank
     view.setGen2Active(isGen2Bank(bank) ? bank : undefined)
     view.setLinearExtActive(bank === 'linear-ext')
-    view.setDrawnFireActive(bank === 'path-casting')
+    view.setPathCastingActive(bank === 'path-casting')
     if (bank !== 'combat' && !bankReady(bank)) {
       if (failedBanks.delete(bank)) delete bankProgress[bank]
       showSpellLoading(bank)
@@ -702,7 +706,7 @@ function createSpellLab(link: HTMLAnchorElement) {
         if (labBank === bank) updateLoadingProgress(bank)
       }
       const ready = isGen2Bank(bank) ? view.loadGen2(bank, onProgress)
-        : bank === 'path-casting' ? view.loadDrawnFire(onProgress)
+        : bank === 'path-casting' ? view.loadPathCasting(onProgress)
         : bank === 'linear-ext' ? view.loadLinearExt(onProgress) : view.loadCinematics(onProgress)
       ready.then(() => {
         if (labBank === bank) announceReady(bank)
