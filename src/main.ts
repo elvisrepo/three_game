@@ -45,10 +45,9 @@ const labSpells: Record<LabBank, readonly AbilityId[]> = {
 type LabBank = 'path-casting' | 'combat' | 'cinematic' | 'linear-ext' | Gen2Bank
 const requestedBank = labQuery.get('spell-lab')
 let labBank: LabBank = isGen2Bank(requestedBank) || requestedBank === 'cinematic' || requestedBank === 'linear-ext' || requestedBank === 'path-casting' ? requestedBank : 'combat'
-type LoadingBank = Exclude<LabBank, 'combat'>
-const loadingBankNames = { 'path-casting': 'Path Casting', cinematic: 'Cinematic', 'linear-ext': 'Linear Ext', gen2: 'Gen 2', 'gen2-vol2': 'Gen 2 · Vol. 2' } as const
-const failedBanks = new Set<LoadingBank>()
-const bankProgress: Partial<Record<LoadingBank, { loaded: number; total: number; stage: 'models' | 'spells' }>> = {}
+const loadingBankNames = { combat: 'Combat', 'path-casting': 'Path Casting', cinematic: 'Cinematic', 'linear-ext': 'Linear Ext', gen2: 'Gen 2', 'gen2-vol2': 'Gen 2 · Vol. 2' } as const
+const failedBanks = new Set<LabBank>()
+const bankProgress: Partial<Record<LabBank, { loaded: number; total: number; stage: 'models' | 'spells' }>> = {}
 
 function bankFor(id: AbilityId): LabBank {
   if (isDrawnSpell(id)) return 'path-casting'
@@ -75,10 +74,10 @@ function bankReady(bank: LabBank) {
   if (isGen2Bank(bank)) return !!view.gen2Backend(bank)
   if (bank === 'cinematic') return view.cinematicsReady
   if (bank === 'linear-ext') return view.linearExtReady
-  return true
+  return view.combatReady
 }
 
-function showSpellLoading(bank?: LoadingBank) {
+function showSpellLoading(bank?: LabBank) {
   html('game-shell').inert = !!bank
   if (!bank) {
     document.documentElement.removeAttribute('data-spell-loading')
@@ -94,7 +93,7 @@ function showSpellLoading(bank?: LoadingBank) {
   html('spell-loading-title').focus({ preventScroll: true })
 }
 
-function updateLoadingProgress(bank: LoadingBank) {
+function updateLoadingProgress(bank: LabBank) {
   const progress = bankProgress[bank]
   if (!progress) {
     loadingProgress.removeAttribute('value')
@@ -107,7 +106,7 @@ function updateLoadingProgress(bank: LoadingBank) {
   setText(loadingStatus, `${stage}… ${progress.loaded} of ${progress.total}`)
 }
 
-function showSpellLoadError(bank: LoadingBank) {
+function showSpellLoadError(bank: LabBank) {
   setText(loadingStatus, 'Could not start ' + loadingBankNames[bank] + '.')
   loadingProgress.hidden = true
   loadingRetry.hidden = false
@@ -337,7 +336,7 @@ function updateHud() {
 }
 
 async function start() {
-  if (spellLoadingVisible() && labBank !== 'combat') showSpellLoading(labBank)
+  if (game.spellLab) showSpellLoading(labBank)
   const menu = await createMenu(game, () => {
     aiming = null
     view?.resetTracking()
@@ -545,7 +544,7 @@ async function start() {
       const loading = !bankReady(bank)
       control.disabled = loading || !game.canUseAbility(id)
       const boosted = isLinearExtSpell(id) && view.isLinearExtBoostActive(id)
-      setText(status, bank !== 'combat' && failedBanks.has(bank) ? 'Unavailable' : loading ? 'Loading…' : remaining > 0 ? remaining.toFixed(1) + 's'
+      setText(status, failedBanks.has(bank) ? 'Unavailable' : loading ? 'Loading…' : remaining > 0 ? remaining.toFixed(1) + 's'
         : isDrawnSpell(id) ? pathDrawing?.id === id
           ? pathDrawing.mode === 'armed' ? 'Drag on the ground' : 'Drawing…'
           : 'Hold ' + (drawnSpellIds.indexOf(id) + 1) + ' to draw'
@@ -680,7 +679,7 @@ function createSpellLab(link: HTMLAnchorElement) {
     bar.append(control)
     return { id, control, status }
   })
-  function announceReady(bank: LoadingBank) {
+  function announceReady(bank: LabBank) {
     const backend = isGen2Bank(bank) ? view.gen2Backend(bank) : undefined
     game.notice = loadingBankNames[bank] + ' spells ready' + (backend ? ' on ' + backend : '') + '.'
   }
@@ -699,7 +698,7 @@ function createSpellLab(link: HTMLAnchorElement) {
     view.setGen2Active(isGen2Bank(bank) ? bank : undefined)
     view.setLinearExtActive(bank === 'linear-ext')
     view.setPathCastingActive(bank === 'path-casting')
-    if (bank !== 'combat' && !bankReady(bank)) {
+    if (!bankReady(bank)) {
       if (failedBanks.delete(bank)) delete bankProgress[bank]
       showSpellLoading(bank)
       const onProgress = (loaded: number, total: number, stage: 'models' | 'spells' = 'spells') => {
@@ -707,6 +706,7 @@ function createSpellLab(link: HTMLAnchorElement) {
         if (labBank === bank) updateLoadingProgress(bank)
       }
       const ready = isGen2Bank(bank) ? view.loadGen2(bank, onProgress)
+        : bank === 'combat' ? view.loadCombat(onProgress)
         : bank === 'path-casting' ? view.loadPathCasting(onProgress)
         : bank === 'linear-ext' ? view.loadLinearExt(onProgress) : view.loadCinematics(onProgress)
       ready.then(() => {
@@ -719,10 +719,6 @@ function createSpellLab(link: HTMLAnchorElement) {
       return
     }
     if (bank !== 'combat' && changedBank) announceReady(bank)
-    if (spellLoadingVisible()) {
-      showSpellLoading()
-      button('spell-lab-' + bank).focus({ preventScroll: true })
-    }
   }
   html('spell-loading-back').addEventListener('click', event => {
     event.preventDefault()
@@ -735,7 +731,7 @@ function createSpellLab(link: HTMLAnchorElement) {
 
 start().catch(error => {
   console.error(error)
-  if (spellLoadingVisible() && labBank !== 'combat') {
+  if (spellLoadingVisible()) {
     showSpellLoadError(labBank)
     return
   }

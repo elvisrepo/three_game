@@ -226,6 +226,8 @@ export class ArenaView {
   private resetView = true
   private cameraFocus = new THREE.Vector3()
   private priorViewTime: number | undefined
+  private combatPrepared = false
+  private loadingCombat: Promise<void> | undefined
   private cinematics: CinematicRuntime | undefined
   private loadingCinematics: Promise<void> | undefined
   private linearExt: LinearExtRuntime | undefined
@@ -381,6 +383,24 @@ export class ArenaView {
       runtime.canvas.hidden = false
       this.resize()
     }
+  }
+
+  get combatReady() { return this.combatPrepared }
+
+  loadCombat(onProgress: (prepared: number, total: number) => void) {
+    if (!import.meta.env.DEV) return Promise.resolve()
+    if (this.combatPrepared) return Promise.resolve()
+    this.loadingCombat ??= this.mage.ready.then(async () => {
+      const camera = this.camera.clone()
+      camera.position.sub(this.cameraFocus)
+      camera.lookAt(0, 0, 0)
+      camera.zoom = 1
+      camera.updateProjectionMatrix()
+      // The loader covers the canvas, so these draws use the live framebuffer's shader variants.
+      await this.abilityEffects.prepare(() => this.renderer.render(this.scene, camera), onProgress)
+      this.combatPrepared = true
+    }).finally(() => { this.loadingCombat = undefined })
+    return this.loadingCombat
   }
 
   get pathCastingReady() { return !!this.pathCasting }

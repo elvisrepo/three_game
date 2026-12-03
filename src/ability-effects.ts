@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { abilities, type AbilityCast, type AbilityId } from './abilities'
+import { abilities, AbilityBook, combatAbilityIds, type AbilityCast, type AbilityId } from './abilities'
 import { FrostLance } from './spell-vfx/FrostLance'
 import { StormLance } from './spell-vfx/StormLance'
 import { MeteorRocks } from './spell-vfx/MeteorRocks'
@@ -93,6 +93,42 @@ export class AbilityEffects {
   private readonly models = new Map<AbilityId, EffectModel>()
   private readonly origin = new THREE.Vector3()
   private readonly direction = new THREE.Vector3()
+
+  async prepare(draw: () => void, onProgress: (prepared: number, total: number) => void) {
+    const preview = new AbilityBook()
+    const world: Parameters<AbilityBook['cast']>[4] = {
+      enemies: () => [],
+      clearShot: () => true,
+      walkablePoint: point => point,
+      hit() {},
+    }
+    const origin = { x: 0, z: 2 }
+    const target = { x: 0, z: -3 }
+    const tick = 1 / 60
+    const total = combatAbilityIds.length
+    onProgress(0, total)
+    for (const [index, id] of combatAbilityIds.entries()) {
+      await new Promise(resolve => setTimeout(resolve, 0))
+      preview.cast(id, origin, Math.PI, target, world)
+      const drawn = new Set<THREE.Object3D>()
+      try {
+        while (preview.casts.length) {
+          this.update(preview.casts, preview.casts[0].age)
+          // Draw newly visible geometry and particles as each phase starts.
+          const previousCount = drawn.size
+          this.group.traverseVisible(object => {
+            if (object instanceof THREE.InstancedMesh && object.count === 0) return
+            if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) drawn.add(object)
+          })
+          if (drawn.size > previousCount) draw()
+          preview.step(tick, world)
+        }
+      } finally {
+        this.update([], 0)
+      }
+      onProgress(index + 1, total)
+    }
+  }
 
   update(casts: readonly AbilityCast[], time: number) {
     if (!casts.length && !this.models.size) return

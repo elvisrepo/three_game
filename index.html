@@ -14,19 +14,21 @@
       event.preventDefault();
     }, { capture: true });
     const initialSpellBank = new URLSearchParams(location.search).get("spell-lab");
-    if ("%DEV%" === "true" && ["gen2", "gen2-vol2", "cinematic", "linear-ext", "path-casting"].includes(initialSpellBank)) {
-      document.documentElement.dataset.spellLoading = initialSpellBank;
+    if ("%DEV%" === "true" && initialSpellBank !== null) {
+      document.documentElement.dataset.spellLoading = ["gen2", "gen2-vol2", "cinematic", "linear-ext", "path-casting"].includes(initialSpellBank)
+        ? initialSpellBank : "combat";
     }
   </script>
 </head>
 <body>
   <section class="spell-loading" aria-labelledby="spell-loading-title">
     <div class="spell-loading-card">
-      <h1 id="spell-loading-title" tabindex="-1"><span data-loading-title="gen2">Gen 2 Spell Lab</span><span data-loading-title="gen2-vol2">Gen 2 · Vol. 2 Spell Lab</span><span data-loading-title="cinematic">Cinematic Spell Lab</span><span data-loading-title="linear-ext">Linear Ext Spell Lab</span><span data-loading-title="path-casting">Path Casting Spell Lab</span></h1>
+      <h1 id="spell-loading-title" tabindex="-1"><span data-loading-title="combat">Combat Spell Lab</span><span data-loading-title="gen2">Gen 2 Spell Lab</span><span data-loading-title="gen2-vol2">Gen 2 · Vol. 2 Spell Lab</span><span data-loading-title="cinematic">Cinematic Spell Lab</span><span data-loading-title="linear-ext">Linear Ext Spell Lab</span><span data-loading-title="path-casting">Path Casting Spell Lab</span></h1>
       <p id="spell-loading-status" role="status">Loading spell assets…</p>
       <progress id="spell-loading-progress" aria-label="Spell preparation progress"></progress>
       <div class="spell-loading-actions">
         <a id="spell-loading-back" href="?spell-lab=combat">Back to Combat</a>
+        <a id="spell-loading-exit" href="?">Exit Spell Lab</a>
         <a id="spell-loading-retry" href="" hidden>Try again</a>
       </div>
     </div>
