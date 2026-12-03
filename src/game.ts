@@ -159,6 +159,7 @@ export class Game {
   useAbility(id: AbilityId, cursor?: Point, targetId?: string) {
     if (!this.canUseAbility(id)) return false
     const skill = abilities[id]
+    if (skill.shape === 'path-fire') return false
     if ((skill.shape === 'cinematic' || skill.shape === 'gen2' || skill.shape === 'linear-ext') && !this.spellLab) return false
     if (skill.aim === 'self') {
       if (!this.abilityBook.cast(id, this.player.position, this.player.facing, undefined, this.abilityWorld)) return false
@@ -177,6 +178,27 @@ export class Game {
       this.playerAction = { kind: 'channel', elapsed: 0 }
     } else this.beginMageCast(skill.animation)
     return true
+  }
+
+  beginDrawnFire() {
+    if (!this.spellLab || !this.canUseAbility('fireTrail')) return false
+    this.stopChannel()
+    this.stopPlayerMovement()
+    return true
+  }
+
+  useDrawnFire(stroke: readonly Point[]) {
+    if (!this.spellLab || !this.canUseAbility('fireTrail')) return false
+    const cast = this.abilityBook.castDrawnFire(this.player.position, stroke, this.abilityWorld)
+    if (!cast || !cast.path) return false
+    face(this.player, cast.path[1])
+    this.beginMageCast(abilities.fireTrail.animation)
+    this.notice = abilities.fireTrail.name + '.'
+    return true
+  }
+
+  impactDrawnFire(cast: Parameters<AbilityBook['impactDrawnFire']>[0]) {
+    if (this.spellLab) this.abilityBook.impactDrawnFire(cast, this.abilityWorld)
   }
 
   hitCinematicTarget(enemy: Game['enemies'][number]) {

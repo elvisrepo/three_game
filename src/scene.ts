@@ -5,6 +5,8 @@ import { buildCourtyard } from './courtyard'
 import { buildCity, buildDungeon, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
+import { drawnFire, fireSampleLimit } from './drawn-fire'
+import type { DrawnFireRuntime } from './drawn-fire-vfx/runtime.js'
 import { AbilityEffects } from './ability-effects'
 import type { Gen2Bank } from './gen2-spells'
 import type { Gen2Runtime } from './gen2-vfx/runtime.js'
@@ -211,6 +213,10 @@ export class ArenaView {
     color: 0xf5d18b, transparent: true, opacity: 0.62, depthWrite: false,
   }))
   private snareMark = marker(0xa9df9e)
+  private firePath = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+    color: 0xffb175, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide,
+  }))
+  private fireEnd = marker(0xffa76b)
   private arrowModels: THREE.Group[] = []
   private rewardMarker = marker(0xf3bd65)
   private rewardChest = lootChest()
@@ -225,6 +231,9 @@ export class ArenaView {
   private linearExt: LinearExtRuntime | undefined
   private loadingLinearExt: Promise<void> | undefined
   private linearExtActive = false
+  private drawnFire: DrawnFireRuntime | undefined
+  private loadingDrawnFire: Promise<void> | undefined
+  private drawnFireActive = false
   private gen2 = new Map<Gen2Bank, Gen2Runtime>()
   private loadingGen2 = new Map<Gen2Bank, Promise<void>>()
   private gen2Active: Gen2Bank | undefined
@@ -267,6 +276,14 @@ export class ArenaView {
     this.scene.add(...this.charges, this.sweep.group, this.breath.group, ...this.sigils.map(item => item.group), ...this.heatTiles.map(tile => tile.group))
     this.scene.add(this.player.group)
     this.scene.add(this.aimLine)
+    this.firePath.geometry.setAttribute('position',
+      new THREE.BufferAttribute(new Float32Array(fireSampleLimit * 12 * 3), 3).setUsage(THREE.DynamicDrawUsage))
+    this.firePath.frustumCulled = false
+    this.firePath.renderOrder = 2
+    this.fireEnd.fill.material.opacity = 0.12
+    this.fireEnd.rim.material.opacity = 0.65
+    this.scene.add(this.firePath, this.fireEnd.group)
+    this.setFirePath([])
     this.scene.add(...[this.selection, this.feet, this.destination, this.aimMarker, this.ward, this.snareMark, ...this.strikes].map(item => item.group))
     this.syncWorld(game)
     new ResizeObserver(() => this.resize()).observe(host)
@@ -325,6 +342,7 @@ export class ArenaView {
     Object.assign(this.camera, { left: -vertical * aspect, right: vertical * aspect, top: vertical, bottom: -vertical })
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height)
+    this.drawnFire?.setSize(width, height, this.renderer.getPixelRatio())
     this.cinematics?.setSize(width, height, this.renderer.getPixelRatio())
     this.linearExt?.setSize(width, height, this.renderer.getPixelRatio())
     if (this.gen2Active) this.gen2.get(this.gen2Active)?.setSize(width, height)
@@ -363,6 +381,51 @@ export class ArenaView {
       runtime.canvas.hidden = false
       this.resize()
     }
+  }
+
+  get drawnFireReady() { return !!this.drawnFire }
+
+  loadDrawnFire(onProgress: (prepared: number, total: number) => void) {
+    if (!import.meta.env.DEV) return Promise.resolve()
+    this.loadingDrawnFire ??= import('./drawn-fire-vfx/runtime.js').then(async ({ createDrawnFireRuntime }) => {
+      this.drawnFire = await createDrawnFireRuntime({
+        renderer: this.renderer, scene: this.scene, camera: this.camera,
+      }, onProgress)
+      this.resize()
+    }).catch(error => {
+      this.loadingDrawnFire = undefined
+      throw error
+    })
+    return this.loadingDrawnFire
+  }
+
+  setDrawnFireActive(active: boolean) {
+    if (this.drawnFireActive === active) return
+    this.drawnFireActive = active
+    if (!active) this.drawnFire?.reset()
+  }
+
+  setFirePath(path: readonly Point[]) {
+    const positions = this.firePath.geometry.getAttribute('position')
+    let count = 0
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1]
+      const b = path[i]
+      const length = Math.hypot(b.x - a.x, b.z - a.z)
+      if (length < 0.001) continue
+      const x = 0.045 * (b.z - a.z) / length
+      const z = 0.045 * (a.x - b.x) / length
+      positions.setXYZ(count++, a.x + x, 0.06, a.z + z)
+      positions.setXYZ(count++, a.x - x, 0.06, a.z - z)
+      positions.setXYZ(count++, b.x + x, 0.06, b.z + z)
+      positions.setXYZ(count++, b.x + x, 0.06, b.z + z)
+      positions.setXYZ(count++, a.x - x, 0.06, a.z - z)
+      positions.setXYZ(count++, b.x - x, 0.06, b.z - z)
+    }
+    positions.needsUpdate = true
+    this.firePath.geometry.setDrawRange(0, count)
+    this.firePath.visible = this.fireEnd.group.visible = count > 0
+    if (count) placeMarker(this.fireEnd, path[path.length - 1], drawnFire.radius, 0.05)
   }
 
   get linearExtReady() { return !!this.linearExt }
@@ -727,6 +790,10 @@ export class ArenaView {
       this.enemies.forEach((view, index) => {
         view.group.visible = !this.cinematics!.hidesEnemy(game.enemies[index].id)
       })
+    }
+    if (this.drawnFireActive && this.drawnFire) {
+      this.drawnFire.update(game, simulationDelta)
+      if (this.drawnFire.render()) return
     }
     if (this.linearExtActive && this.linearExt) {
       this.linearExt.update(game, simulationDelta)
