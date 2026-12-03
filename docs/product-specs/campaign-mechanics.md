@@ -69,6 +69,22 @@ Three.js renders a 3D world with animated 3D character models loaded from GLB fi
 
 Keep the fixed angle as the baseline for dungeon design. Test whether players can see their character, the relevant exit, and nearby attack telegraphs at default zoom and on smaller desktop windows. Check pillar occlusion in the Cistern before deciding whether the camera needs additional controls.
 
+## UX
+
+During combat, players should be able to tell what is about to happen, what they can do, and whether their action worked. Use these checks when reviewing Ruined Floodgate and later dungeons.
+
+| Principle | Floodgate check |
+| --- | --- |
+| Signs and feedback | Show the Guardian’s sweep before impact. Check that players can tell when a timed Dodge succeeds. |
+| Clarity | Keep characters and danger zones visible at default zoom. Use shape as well as color to distinguish sweeps from rune marks. |
+| Form follows function | Make usable portals, locked passages, and claimable boss chests recognizable by how they look. |
+| Consistency | Reuse cues for windups, hits, and cooldowns across rooms so players can apply what they learned to new encounters. |
+| Minimum workload | Keep shortcuts and mana costs visible on skill buttons. Show the next objective when it changes. |
+| Error prevention and recovery | Explain when a skill is unavailable or a dungeon is locked. Make it easy to retry after defeat. |
+| Flexibility | Offer keyboard shortcuts and clickable actions. Check zoom and legibility in smaller browser windows. |
+
+**Stone Guardian playtest:** The project owner completed the fight UX check and reported that everything was clear. In future passes, ask players what hit them, what they tried to do, and what they would change on the next attempt.
+
 ## City Vault
 
 - Every character in the same browser profile and site origin shares one vault. Open it in Floodgate City from the campaign HUD.
