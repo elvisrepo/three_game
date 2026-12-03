@@ -1,0 +1,19 @@
+import type { Group, Object3D, OrthographicCamera, Scene, WebGLRenderer } from 'three'
+import type { Game } from '../game'
+import type { LinearExtSpellId } from '../linear-ext-spells'
+
+export interface LinearExtRuntime {
+  update(game: Game, dt: number): void
+  isBoostActive(id: LinearExtSpellId): boolean
+  render(): void
+  reset(): void
+  setSize(width: number, height: number, ratio: number): void
+}
+
+export function createLinearExtRuntime(options: {
+  scene: Scene
+  camera: OrthographicCamera
+  renderer: WebGLRenderer
+  player: Group
+  rig?: Object3D
+}, onProgress: (prepared: number, total: number) => void): Promise<LinearExtRuntime>

@@ -51,9 +51,10 @@ Campaign effects include attack arcs, projectiles, hit flashes, rune markers, fi
 | --- | --- |
 | **Combat** | Six combat abilities, including Frost Lance, Cinder Fall, and Nova Beam. The ability definitions specify range, cooldown, shape, damage, and statuses. The simulation resolves hits from line, impact, beam, and area geometry, with adapted GLSL effects for the visuals. |
 | **Cinematic** | Nine authored spell sequences from AbilityCastingThreeJS, adapted to the yard camera, cursor and enemy targeting, and Floodgate rigs. The integration includes the original spell models where applicable and locally adapted creature rigs. |
+| **Linear Ext** | Seven spell showcases and three stackable self-buffs from LinearAbilityExtThreeJS. The bank uses the original procedural effects, shader materials, HDR reflections, soft particles, and distortion on the yard’s WebGL renderer. The spells are visual previews. The three gates and rings stay until recast or cleared. The loader advances all ten timelines offscreen before opening the bank. |
 | **Gen 2** | Ten ground-targeted sequences from VFX Playground Gen 2, including Prism Cathedral and Aurora Leviathan. They retain the source models, procedural particles, reactive dummies, and Three.js Shading Language (TSL) materials. A dedicated renderer draws the marble floor, cast runes, blurred reflections, distortion, bloom, and final color grading. It selects WebGPU when available and falls back to WebGL 2 when the browser cannot supply a WebGPU device. Starting a new Gen 2 cast replaces the current effect. |
 
-[Combat ability definitions](src/abilities.ts) · [Combat VFX license](public/licenses/elemental-sandbox.txt) · [Cinematic VFX credits](src/cinematic-vfx/ATTRIBUTION.md) · [Gen 2 VFX credits](src/gen2-vfx/ATTRIBUTION.md)
+[Combat ability definitions](src/abilities.ts) · [Combat VFX license](public/licenses/elemental-sandbox.txt) · [Cinematic VFX credits](src/cinematic-vfx/ATTRIBUTION.md) · [Linear Ext VFX credits](src/linear-ext-vfx/ATTRIBUTION.md) · [Gen 2 VFX credits](src/gen2-vfx/ATTRIBUTION.md)
 
 ## Frame rate and first-cast performance
 

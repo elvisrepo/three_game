@@ -9,6 +9,7 @@ import { snare } from './archery'
 import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
 import { abilities, abilityIds, combatAbilityIds, type AbilityId } from './abilities'
 import { cinematicSpellIds, isCinematicSpell } from './cinematic-spells'
+import { linearExtSpellIds, isLinearExtSpell } from './linear-ext-spells'
 import { gen2SpellIds, isGen2Spell } from './gen2-spells'
 
 const html = (id: string) => document.getElementById(id)!
@@ -38,18 +39,21 @@ const labAvailable = import.meta.env.DEV
 const labQuery = new URLSearchParams(location.search)
 const game = new Game(labAvailable && labQuery.has('spell-lab'))
 const labSpells: Record<LabBank, readonly AbilityId[]> = {
-  combat: combatAbilityIds, cinematic: cinematicSpellIds, gen2: gen2SpellIds,
+  combat: combatAbilityIds, cinematic: cinematicSpellIds, 'linear-ext': linearExtSpellIds, gen2: gen2SpellIds,
 }
-type LabBank = 'combat' | 'cinematic' | 'gen2'
+type LabBank = 'combat' | 'cinematic' | 'linear-ext' | 'gen2'
 const requestedBank = labQuery.get('spell-lab')
-let labBank: LabBank = requestedBank === 'gen2' || requestedBank === 'cinematic' ? requestedBank : 'combat'
+let labBank: LabBank = requestedBank === 'gen2' || requestedBank === 'cinematic' || requestedBank === 'linear-ext' ? requestedBank : 'combat'
 type LoadingBank = Exclude<LabBank, 'combat'>
-const loadingBankNames = { cinematic: 'Cinematic', gen2: 'Gen 2' } as const
+const loadingBankNames = { cinematic: 'Cinematic', 'linear-ext': 'Linear Ext', gen2: 'Gen 2' } as const
 const failedBanks = new Set<LoadingBank>()
 const bankProgress: Partial<Record<LoadingBank, { loaded: number; total: number; stage: 'models' | 'spells' }>> = {}
 
 function bankFor(id: AbilityId): LabBank {
-  return isGen2Spell(id) ? 'gen2' : isCinematicSpell(id) ? 'cinematic' : 'combat'
+  if (isGen2Spell(id)) return 'gen2'
+  if (isCinematicSpell(id)) return 'cinematic'
+  if (isLinearExtSpell(id)) return 'linear-ext'
+  return 'combat'
 }
 let aiming: 'burst' | 'trap' | null = null
 let pointer: MouseEvent | null = null
@@ -65,7 +69,10 @@ function spellLoadingVisible() {
 }
 
 function bankReady(bank: LabBank) {
-  return bank === 'combat' || (bank === 'gen2' ? view.gen2Ready : view.cinematicsReady)
+  if (bank === 'gen2') return view.gen2Ready
+  if (bank === 'cinematic') return view.cinematicsReady
+  if (bank === 'linear-ext') return view.linearExtReady
+  return true
 }
 
 function showSpellLoading(bank?: LoadingBank) {
@@ -205,6 +212,7 @@ function updateHud() {
   setText(hud.title, game.spellLab ? 'Training Yard · Spell Lab' : game.region.name)
   setText(hud.subtitle, game.spellLab ? (labBank === 'cinematic'
     ? 'Left-click to move. Aim at the ground or hover a foe, then press 1–9 to cast.'
+    : labBank === 'linear-ext' ? 'Aim with the cursor and press 1–7 to cast. Press 8, 9, or 0 to toggle a self-buff.'
     : labBank === 'gen2' ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.') : game.region.subtitle)
   setText(hud.resetLabel, game.spellLab ? 'Reset encounter' : isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
@@ -459,8 +467,9 @@ async function start() {
       const bank = bankFor(id)
       const loading = !bankReady(bank)
       control.disabled = loading || !game.canUseAbility(id)
+      const boosted = isLinearExtSpell(id) && view.isLinearExtBoostActive(id)
       setText(status, bank !== 'combat' && failedBanks.has(bank) ? 'Unavailable' : loading ? 'Loading…' : remaining > 0 ? remaining.toFixed(1) + 's'
-        : abilities[id].aim === 'facing' ? 'Line shot' : abilities[id].aim === 'target' ? 'Enemy target' : 'Ground target')
+        : boosted ? 'Active' : abilities[id].aim === 'self' ? 'Self-buff' : abilities[id].aim === 'facing' ? 'Line shot' : abilities[id].aim === 'target' ? 'Enemy target' : 'Ground target')
     }
     portal.update()
     menu.keepProgress()
@@ -567,7 +576,7 @@ function createSpellLab(link: HTMLAnchorElement) {
     control.type = 'button'
     control.className = 'ability'
     control.style.setProperty('--spell', '#' + color.toString(16).padStart(6, '0'))
-    control.title = description + ' Range ' + range + '.'
+    control.title = range ? description + ' Range ' + range + '.' : description
     control.setAttribute('aria-keyshortcuts', String(hotkey))
     const symbol = document.createElement('span')
     symbol.className = 'ability-icon'
@@ -587,12 +596,13 @@ function createSpellLab(link: HTMLAnchorElement) {
     return { id, control, status }
   })
   function announceReady(bank: LoadingBank) {
-    game.notice = bank === 'gen2' ? 'Gen 2 spells ready on ' + view.gen2Backend + '.' : 'Cinematic spells ready.'
+    game.notice = bank === 'gen2' ? 'Gen 2 spells ready on ' + view.gen2Backend + '.' : loadingBankNames[bank] + ' spells ready.'
   }
 
   function selectBank(bank: LabBank) {
     const changedBank = bank !== labBank
-    if (changedBank && (bank === 'gen2' || labBank === 'gen2')) {
+    const usesSeparateEffects = (value: LabBank) => value === 'gen2' || value === 'linear-ext'
+    if (changedBank && (usesSeparateEffects(bank) || usesSeparateEffects(labBank))) {
       for (const cast of game.abilityBook.casts) game.abilityBook.finish(cast)
     }
     labBank = bank
@@ -600,6 +610,7 @@ function createSpellLab(link: HTMLAnchorElement) {
     bar.classList.toggle('extended', bank !== 'combat')
     for (const { id, control } of controls) control.hidden = bankFor(id) !== bank
     view.setGen2Active(bank === 'gen2')
+    view.setLinearExtActive(bank === 'linear-ext')
     if (bank !== 'combat' && !bankReady(bank)) {
       if (failedBanks.delete(bank)) delete bankProgress[bank]
       showSpellLoading(bank)
@@ -607,7 +618,8 @@ function createSpellLab(link: HTMLAnchorElement) {
         bankProgress[bank] = { loaded, total, stage }
         if (labBank === bank) updateLoadingProgress(bank)
       }
-      const ready = bank === 'gen2' ? view.loadGen2(onProgress) : view.loadCinematics(onProgress)
+      const ready = bank === 'gen2' ? view.loadGen2(onProgress)
+        : bank === 'linear-ext' ? view.loadLinearExt(onProgress) : view.loadCinematics(onProgress)
       ready.then(() => {
         if (labBank === bank) announceReady(bank)
       }).catch(error => {

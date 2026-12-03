@@ -1,0 +1,3 @@
+# LinearAbilityExtThreeJS
+
+The shaders, procedural meshes, timelines, particles, and post-processing originate in [LinearAbilityExtThreeJS by Achref Elouafi](https://github.com/achrefelouafi/LinearAbilityExtThreeJS/tree/bf58757ab9b6057515470aa074cdb4026bc54ed7). The vendored source is covered by the accompanying [MIT license](LICENSE.txt). Floodgate uses its own yard and animated mage. The soft particle depth conversion uses Floodgate’s orthographic camera, and the runtime maps the mage’s joints to the original Fire Boost. The integration leaves film grain off to match the Spell Lab presentation. The renderer reuses the [Spruit Sunrise HDRI](https://polyhaven.com/a/spruit_sunrise) already bundled with Gen 2.

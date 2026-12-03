@@ -159,7 +159,12 @@ export class Game {
   useAbility(id: AbilityId, cursor?: Point, targetId?: string) {
     if (!this.canUseAbility(id)) return false
     const skill = abilities[id]
-    if ((skill.shape === 'cinematic' || skill.shape === 'gen2') && !this.spellLab) return false
+    if ((skill.shape === 'cinematic' || skill.shape === 'gen2' || skill.shape === 'linear-ext') && !this.spellLab) return false
+    if (skill.aim === 'self') {
+      if (!this.abilityBook.cast(id, this.player.position, this.player.facing, undefined, this.abilityWorld)) return false
+      this.notice = skill.name + '.'
+      return true
+    }
     this.stopChannel()
     if (this.spellLab) {
       this.stopPlayerMovement()

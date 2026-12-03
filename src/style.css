@@ -23,7 +23,8 @@ body { margin: 0; }
 }
 .spell-loading [data-loading-title] { display: none; }
 [data-spell-loading="gen2"] [data-loading-title="gen2"],
-[data-spell-loading="cinematic"] [data-loading-title="cinematic"] { display: inline; }
+[data-spell-loading="cinematic"] [data-loading-title="cinematic"],
+[data-spell-loading="linear-ext"] [data-loading-title="linear-ext"] { display: inline; }
 .spell-loading-card h1:focus { outline: none; }
 .spell-loading-card p { margin: 12px 0; color: var(--muted); }
 .spell-loading-card progress { display: block; width: 100%; height: 14px; accent-color: var(--green); }

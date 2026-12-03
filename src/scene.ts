@@ -7,6 +7,8 @@ import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
 import { AbilityEffects } from './ability-effects'
 import type { Gen2Runtime } from './gen2-vfx/runtime.js'
+import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
+import type { LinearExtSpellId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
 import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
@@ -151,12 +153,12 @@ function fighter(kind: 'player' | 'mage' | 'archer' | EnemyKind) {
       return loadCharacter('novice')
     })
     : loadCharacter(kind === 'archer' ? 'archer' : kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster' : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : kind === 'dragon' ? 'ashwing' : 'gate-guard', kind === 'scout')
-  load.then(character => {
+  const ready = load.then(character => {
     group.remove(rig)
     group.add(character.root)
     model.character = character
   }).catch(error => console.warn('Could not load ' + kind + ' model', error))
-  return model
+  return Object.assign(model, { ready })
 }
 
 export class ArenaView {
@@ -219,6 +221,9 @@ export class ArenaView {
   private priorViewTime: number | undefined
   private cinematics: CinematicRuntime | undefined
   private loadingCinematics: Promise<void> | undefined
+  private linearExt: LinearExtRuntime | undefined
+  private loadingLinearExt: Promise<void> | undefined
+  private linearExtActive = false
   private gen2: Gen2Runtime | undefined
   private loadingGen2: Promise<void> | undefined
   private gen2Active = false
@@ -320,6 +325,7 @@ export class ArenaView {
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height)
     this.cinematics?.setSize(width, height, this.renderer.getPixelRatio())
+    this.linearExt?.setSize(width, height, this.renderer.getPixelRatio())
     this.gen2?.setSize(width, height)
   }
 
@@ -347,6 +353,32 @@ export class ArenaView {
     this.gen2.canvas.hidden = !active
     if (!active) this.gen2.reset()
   }
+
+  get linearExtReady() { return !!this.linearExt }
+
+  loadLinearExt(onProgress: (prepared: number, total: number) => void) {
+    if (!import.meta.env.DEV) return Promise.resolve()
+    this.loadingLinearExt ??= import('./linear-ext-vfx/runtime.js').then(async ({ createLinearExtRuntime }) => {
+      await this.mage.ready
+      this.linearExt = await createLinearExtRuntime({
+        renderer: this.renderer, scene: this.scene, camera: this.camera,
+        player: this.mage.group, rig: this.mage.character?.root,
+      }, onProgress)
+      this.resize()
+    }).catch(error => {
+      this.loadingLinearExt = undefined
+      throw error
+    })
+    return this.loadingLinearExt
+  }
+
+  setLinearExtActive(active: boolean) {
+    if (this.linearExtActive === active) return
+    this.linearExtActive = active
+    if (!active) this.linearExt?.reset()
+  }
+
+  isLinearExtBoostActive(id: LinearExtSpellId) { return this.linearExt?.isBoostActive(id) ?? false }
 
   get cinematicsReady() { return !!this.cinematics }
 
@@ -685,6 +717,9 @@ export class ArenaView {
         view.group.visible = !this.cinematics!.hidesEnemy(game.enemies[index].id)
       })
     }
-    if (!this.cinematics?.render()) this.renderer.render(this.scene, this.camera)
+    if (this.linearExtActive && this.linearExt) {
+      this.linearExt.update(game, simulationDelta)
+      this.linearExt.render()
+    } else if (!this.cinematics?.render()) this.renderer.render(this.scene, this.camera)
   }
 }

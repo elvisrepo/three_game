@@ -1,5 +1,6 @@
 import { gen2Spells, gen2SpellIds, type Gen2SpellId } from './gen2-spells'
 import { cinematicSpells, cinematicSpellIds } from './cinematic-spells'
+import { linearExtSpells, linearExtSpellIds, type LinearExtSpellId } from './linear-ext-spells'
 import { direction, project, travelDistance } from './archery'
 import { heading } from './mage'
 import { distance, type Point } from './navigation'
@@ -12,6 +13,7 @@ type Meteor = { shape: 'meteor'; aim: 'cursor'; radius: number; flight: number; 
 type Beam = { shape: 'beam'; aim: 'facing'; width: number; pulse: number }
 type Cinematic = { shape: 'cinematic'; aim: 'cursor' | 'target'; element: string }
 type Gen2 = { shape: 'gen2'; aim: 'cursor'; element: string }
+type LinearExt = { shape: 'linear-ext'; aim: 'cursor' | 'facing' | 'self'; element: string }
 type Field = { shape: 'field'; aim: 'cursor'; radius: number; innerRadius: number }
 
 const combatAbilities = {
@@ -43,7 +45,10 @@ const cinema = Object.fromEntries(cinematicSpellIds.map(id => [id, {
 const gen2 = Object.fromEntries(gen2SpellIds.map(id => [id, {
   ...gen2Spells[id], shape: 'gen2', aim: 'cursor', animation: 'GroundCast', range: 12, cooldown: 8, duration: 8, damage: 0,
 }])) as Record<Gen2SpellId, Definition & Gen2>
-export const abilities = { ...combatAbilities, ...cinema, ...gen2 }
+const linearExt = Object.fromEntries(linearExtSpellIds.map(id => [id, {
+  ...linearExtSpells[id], shape: 'linear-ext', duration: Infinity, damage: 0,
+}])) as Record<LinearExtSpellId, Definition & LinearExt>
+export const abilities = { ...combatAbilities, ...cinema, ...gen2, ...linearExt }
 export const combatAbilityIds = Object.keys(combatAbilities) as CombatAbilityId[]
 
 export type AbilityId = keyof typeof abilities
@@ -124,7 +129,7 @@ export class AbilityBook {
       ? world.enemies().find(unit => unit.id === targetId && unit.hp > 0 && distance(origin, unit.position) <= skill.range
         && world.clearShot(origin, unit.position))
       : undefined
-    const point = candidate?.position ?? cursor
+    const point = skill.aim === 'self' ? undefined : candidate?.position ?? cursor
     const vector = skill.aim !== 'facing' && point ? direction(origin, point) ?? forward : forward
     const reach = skill.aim !== 'facing' && point ? Math.min(skill.range, distance(origin, point)) : skill.range
     const end = skill.aim === 'facing'
@@ -161,8 +166,8 @@ export class AbilityBook {
   }
 
   private resolve(cast: AbilityCast, world: World, previousAge = 0) {
-    const skill: Definition & (Line | Meteor | Beam | Field | Cinematic | Gen2) = abilities[cast.id]
-    if (skill.shape === 'cinematic' || skill.shape === 'gen2') return
+    const skill: Definition & (Line | Meteor | Beam | Field | Cinematic | Gen2 | LinearExt) = abilities[cast.id]
+    if (skill.shape === 'cinematic' || skill.shape === 'gen2' || skill.shape === 'linear-ext') return
     if (skill.shape === 'meteor' || skill.shape === 'beam') {
       while (cast.nextPulse <= cast.age + 0.00001 && cast.nextPulse < cast.lifetime - 0.00001) {
         if (skill.shape === 'beam') {
