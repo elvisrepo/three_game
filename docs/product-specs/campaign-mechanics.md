@@ -38,6 +38,18 @@ Every campaign character can dodge up to 3.4 units along a straight, walkable ro
 
 All campaign classes have 100 mana and regenerate 6 per second while alive. The starter skills cost 15 and 25 mana, mastery costs 30, and specialization costs 35. A successful cast spends mana and starts its skill cooldown. Auto-attacks, Dodge, and active trinkets are free. Entering or retrying a room refills mana and clears the dodge cooldown. The Spell Lab uses its own cast rules.
 
+## Enemy AI
+
+Campaign enemies use rules to decide when to approach and when to attack. They target the player character.
+
+1. **Sense.** Check the distance and whether there is a clear line to the player. Enemies can also become active when selected as a target or hit.
+2. **Think.** If the player is in range with a clear line and the attack is ready, start the windup. If the player is out of range or behind an obstacle, find a path toward them.
+3. **Act.** Follow the path or commit to the marked attack. When the attack lands, check whether the player is still in its area and whether Dodge is active.
+
+Regular enemies have a signature attack, such as the Cistern Sentinel's melee strike or the Cistern Hexer's ground mark. Bosses use authored patterns that account for distance and attack sequence. The Stone Guardian uses hammer sweeps and rune marks. Ashwing uses fire breath, tail sweeps, and dives. [Enemy decision loop](../../src/game.ts) · [Stone Guardian patterns](../../src/guardian.ts) · [Ashwing patterns](../../src/dragon.ts)
+
+In the Cistern playtest, check whether moving behind a pillar makes the Hexer reposition and gives the player a chance to fight the Sentinel first. If the two enemies bunch up and pressure the player in the same way, adjust their placement or behavior to give each a distinct role.
+
 ## Game controls
 
 | Input | Campaign action |
