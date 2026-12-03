@@ -1,4 +1,4 @@
-import { Game } from './game'
+import { dodgeRules, Game, manaRules } from './game'
 import { arena, type Point } from './navigation'
 import { ArenaView } from './scene'
 import { createMenu } from './menu'
@@ -26,6 +26,8 @@ const hud = {
   title: html('zone-title'), subtitle: html('zone-subtitle'), resetLabel: html('reset-label'),
   character: html('class-label'), level: html('level-label'), xpProgress: html('xp-progress'), xpValue: html('xp-value'),
   health: html('health'), healthValue: html('health-value'),
+  mana: html('mana'), manaValue: html('mana-value'), manaPanel: html('mana-panel'),
+  dodge: button('dodge'), dodgeState: html('dodge-state'),
   target: html('target'), targetName: html('target-name'), targetValue: html('target-value'), targetHealth: html('target-health'),
   end: html('end'), endTitle: html('end-title'), endMessage: html('end-message'),
   retry: button('retry'), cleave: button('cleave'), cleaveState: html('cleave-state'), cleaveName: html('cleave-name'),
@@ -178,6 +180,17 @@ function toggleAim() {
   }
 }
 
+function dodge() {
+  const point = pointer && view.pick(pointer, game, false).point
+  if (game.dodge(point ?? undefined)) aiming = null
+}
+
+function manaStatus(skill: keyof typeof manaRules.cost, cooldown: number) {
+  const cost = manaRules.cost[skill]
+  if (cooldown > 0) return cooldown.toFixed(1) + 's'
+  return game.mana < cost ? 'Need ' + cost + ' mana' : cost + ' mana'
+}
+
 function useMastery() {
   if (!game.canUseMastery) return
   aiming = null
@@ -270,6 +283,14 @@ function updateHud() {
   hud.health.style.width = (player.hp / player.maxHp * 100) + '%'
   hud.health.parentElement!.setAttribute('aria-valuemax', String(player.maxHp))
   hud.health.parentElement!.setAttribute('aria-valuenow', String(player.hp))
+  if (!game.spellLab) {
+    const mana = Math.floor(game.mana)
+    setText(hud.manaValue, mana + ' / ' + manaRules.maximum)
+    hud.mana.style.width = (mana / manaRules.maximum * 100) + '%'
+    hud.mana.parentElement!.setAttribute('aria-valuenow', String(mana))
+    hud.dodge.disabled = !game.canDodge
+    setText(hud.dodgeState, game.dodging ? 'Dodging' : game.dodgeCooldown > 0 ? game.dodgeCooldown.toFixed(1) + 's' : 'Ready')
+  }
   hud.target.hidden = !target
   if (target) {
     setText(hud.targetName, target.name)
@@ -278,15 +299,15 @@ function updateHud() {
   }
   hud.cleave.disabled = !game.canCast('cleave')
   hud.burst.disabled = !game.canCast('burst')
-  hud.cleave.title = game.kit.cleave.description
-  hud.burst.title = game.kit.burst.description
+  hud.cleave.title = game.kit.cleave.description + ' Costs ' + manaRules.cost.cleave + ' mana.'
+  hud.burst.title = game.kit.burst.description + ' Costs ' + manaRules.cost.burst + ' mana.'
   if (game.className === 'Mage') hud.burst.removeAttribute('aria-pressed')
   else hud.burst.setAttribute('aria-pressed', String(aiming === 'burst'))
   setText(hud.leftClickAction, aiming ? 'Cast aimed skill' : 'Move or interact')
   setText(hud.cleaveName, game.kit.cleave.name)
   setText(hud.burstName, game.kit.burst.name)
-  setText(hud.cleaveState, cooldowns.cleave > 0 ? cooldowns.cleave.toFixed(1) + 's' : 'Ready')
-  setText(hud.burstState, aiming === 'burst' ? 'Choose a spot' : cooldowns.burst > 0 ? cooldowns.burst.toFixed(1) + 's' : 'Ready')
+  setText(hud.cleaveState, manaStatus('cleave', cooldowns.cleave))
+  setText(hud.burstState, aiming === 'burst' ? 'Choose a spot' : manaStatus('burst', cooldowns.burst))
   hud.trinket.hidden = !game.trinketSkill
   hud.trinket.disabled = !game.canUseTrinket
   setText(hud.trinketState, game.wardHealth ? game.wardHealth + ' shield'
@@ -295,19 +316,19 @@ function updateHud() {
   hud.mastery.hidden = !unlocked
   hud.mastery.disabled = !game.canUseMastery
   if (unlocked) {
-    hud.mastery.title = unlocked.description
+    hud.mastery.title = unlocked.description + ' Costs ' + manaRules.cost.mastery + ' mana.'
     setText(hud.masteryName, unlocked.name)
-    setText(hud.masteryState, game.masteryCooldown > 0 ? game.masteryCooldown.toFixed(1) + 's' : 'Ready')
+    setText(hud.masteryState, manaStatus('mastery', game.masteryCooldown))
   }
   const advanced = game.specializationSkill
   hud.specialization.hidden = !advanced
   hud.specialization.disabled = !game.canUseSpecialization
   if (advanced) {
-    hud.specialization.title = advanced.description
+    hud.specialization.title = advanced.description + ' Costs ' + manaRules.cost.specialization + ' mana.'
     hud.specialization.setAttribute('aria-pressed', String(aiming === 'trap'))
     setText(hud.specializationName, advanced.skill)
     setText(hud.specializationState, aiming === 'trap' ? 'Choose a spot' : game.riposteHealth ? game.riposteHealth + ' shield'
-      : game.specializationCooldown > 0 ? game.specializationCooldown.toFixed(1) + 's' : 'Ready')
+      : manaStatus('specialization', game.specializationCooldown))
   }
   const justEnded = defeated && hud.end.hidden
   hud.end.hidden = !defeated
@@ -452,6 +473,8 @@ async function start() {
   hud.trinket.addEventListener('click', () => game.useTrinket())
   hud.mastery.addEventListener('click', useMastery)
   hud.specialization.addEventListener('click', useSpecialization)
+  hud.dodge.title = 'Dodge toward the cursor or straight ahead and avoid damage briefly. ' + dodgeRules.cooldown + 's cooldown.'
+  hud.dodge.addEventListener('click', dodge)
   for (const [choice, detail] of Object.entries(specializations)) {
     const control = document.createElement('button')
     control.className = 'class-option ' + detail.className.toLowerCase()
@@ -473,8 +496,14 @@ async function start() {
   button('choose-archer').addEventListener('click', () => game.promote('Archer'))
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
-    if (spellLoadingVisible() || event.repeat || event.ctrlKey || event.altKey || event.metaKey || trainer.open
+    if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || trainer.open
       || game.portalOpen || menu.paused || inventory.paused || vault.paused || cooldownDialog?.open) return
+    if (!game.spellLab && event.key === ' ') {
+      event.preventDefault()
+      if (!event.repeat) dodge()
+      return
+    }
+    if (event.repeat) return
     if (game.spellLab) {
       if (pathDrawing && event.key === 'Escape') {
         const { name } = abilities[pathDrawing.id]
@@ -643,6 +672,7 @@ function createSpellLab(link: HTMLAnchorElement) {
   link.textContent = 'Exit Spell Lab'
   for (const id of ['open-inventory', 'open-saves']) html(id).hidden = true
   document.querySelector<HTMLElement>('.combat-bar .abilities')!.hidden = true
+  hud.manaPanel.hidden = true
   for (const id of ['level-label', 'xp-value', 'xp-progress']) html(id).parentElement!.hidden = true
   document.querySelector<HTMLElement>('.controls')!.hidden = true
   const bar = html('spell-lab-bar')

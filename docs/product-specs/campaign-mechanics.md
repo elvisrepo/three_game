@@ -7,8 +7,10 @@ Players kill mobs and bosses to gain XP, level up to unlock skills, equip drops,
 | Mechanic | Campaign design |
 | --- | --- |
 | Space | Floodgate City is the hub. The Briarfields are the starter combat zone. Dungeon rooms use terrain, enemies, and hazards to make the player choose a route and position. |
-| State | Health, cooldowns, XP, class, specialization, inventory, equipment, checkpoint, and dungeon progress. A retry resets the encounter. A clear can open the next route and award loot. |
-| Actions | Move, select a target, auto-attack, cast class skills, equip loot, travel through portals, and retry. |
+| Movement | Click a destination to walk there along a path around obstacles. Use Dodge to get clear of an attack quickly. Mage’s Blink and Archer’s Backstep provide additional movement options once unlocked. |
+| Combat resources | Health determines survival, armor reduces incoming damage, and shields absorb it. Mana pays for class skills, and individual cooldowns determine when those skills are ready again. |
+| Actions | Select an enemy for auto-attacks, cast a class skill, place an aimed ability, use an equipped trinket, or interact with a landmark. Each skill has its own targeting and timing rules. |
+| Recovery and progression | Each first-time Briarfields kill restores up to 14 health and awards XP. Entering or retrying a room restores health and mana. Dungeon clears can open the next route, and boss clears award XP and a gear roll. Gear can be equipped or stored in the City Vault for another character. |
 | Player skills | Read telegraphs, dodge, manage distance, prioritize targets, and time attacks and cooldowns. |
 | Chance | Bosses roll from weighted loot tables. The same clear keeps its roll when reloaded. Boss loot can be saved for another character. |
 
@@ -30,6 +32,12 @@ An online prototype could use a private two-player room, an invite link, tempora
 
 If online runs later award lasting XP or gear, decide who owns each character and where clears, loot claims, and vault transfers live. A durable player identity allows recovery and cross-device play. Server-owned records would let both players keep their own rewards and prevent a retry or reconnect from paying out the same clear twice. The [current architecture](../../ARCHITECTURE.md#structural-decisions-and-ownership) uses browser-local campaign saves.
 
+## Dodge and mana
+
+Every campaign character can dodge up to 3.4 units along a straight, walkable route. A dodge interrupts the current attack or cast animation and avoids incoming damage during its 0.24 seconds of movement. The 2.5-second cooldown starts when the dodge begins. A blocked dodge that cannot start leaves the cooldown ready.
+
+All campaign classes have 100 mana and regenerate 6 per second while alive. The starter skills cost 15 and 25 mana, mastery costs 30, and specialization costs 35. A successful cast spends mana and starts its skill cooldown. Auto-attacks, Dodge, and active trinkets are free. Entering or retrying a room refills mana and clears the dodge cooldown. The Spell Lab uses its own cast rules.
+
 ## Game controls
 
 | Input | Campaign action |
@@ -37,6 +45,7 @@ If online runs later award lasting XP or gear, decide who owns each character an
 | Left click | Move to a point, interact with a landmark, or place a skill when aiming. |
 | Right click | Select an enemy for auto-attacks. Click open ground to move. |
 | `Q` / `E` | Use the two starting class skills. Ground-targeted skills ask for a placement click. |
+| `Space` or **Dodge** | Dodge toward the cursor. Without a ground point under the cursor, dodge straight ahead. |
 | `3` / `4` / `F` | Use the mastery skill, specialization skill, or equipped active trinket when available. |
 | `Esc` / `I` / `R` | Cancel aiming, open Inventory, or return to spawn and retry as appropriate. |
 
@@ -44,7 +53,7 @@ The HUD exposes buttons for the same combat actions. The current bindings assume
 
 ## Camera controls
 
-The campaign uses a fixed-angle orthographic camera. Scroll over the arena or click the **−** and **+** buttons to zoom. The camera frames the room at default zoom and follows the character partway as the player zooms in. The arena view supports zoom as its player-controlled camera action.
+Three.js renders a 3D world with animated 3D character models loaded from GLB files. The view has a fixed-angle orthographic camera, and ordinary walking takes place on the ground plane. Scroll over the arena or click the **−** and **+** buttons to zoom. The camera frames the room at default zoom and follows the character partway as the player zooms in.
 
 Keep the fixed angle as the baseline for dungeon design. Test whether players can see their character, the relevant exit, and nearby attack telegraphs at default zoom and on smaller desktop windows. Check pillar occlusion in the Cistern before deciding whether the camera needs additional controls.
 

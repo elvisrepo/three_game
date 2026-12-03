@@ -9,7 +9,7 @@ const vite = await createServer({
 })
 after(() => vite.close())
 
-const { Game } = await vite.ssrLoadModule('/src/game.ts')
+const { dodgeRules, Game, manaRules } = await vite.ssrLoadModule('/src/game.ts')
 const { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds } = await vite.ssrLoadModule('/src/gen2-spells.ts')
 const { readSnapshot } = await vite.ssrLoadModule('/src/saves.ts')
 const { maxXp, noviceXpCap } = await vite.ssrLoadModule('/src/progression.ts')
@@ -140,6 +140,65 @@ test('G5: Arcane Bolt fires along the Mage’s facing without a selected target'
   assert.ok(Math.abs(game.projectiles[0].direction.z) < 0.001)
   game.castCleave()
   assert.equal(game.projectiles.length, 1)
+})
+
+test('G9: campaign mana is spent on successful class skills, regenerates, and resets at the checkpoint', () => {
+  const game = restore({ className: 'Archer', xp: maxXp, zone: 'yard', specialization: 'Warden' })
+  const { cost, maximum, regeneration } = manaRules
+  game.castCleave()
+  assert.equal(game.mana, maximum, 'Missing a target spends nothing')
+  assert.equal(game.castBurst({ x: 0, z: 100 }), false)
+  assert.equal(game.useSpecialization({ x: 0, z: 100 }), false)
+  assert.equal(game.mana, maximum)
+  assert.equal(game.castBurst({ x: 0, z: 4 }), true)
+  assert.equal(game.mana, maximum - cost.burst)
+  assert.equal(game.castBurst({ x: 0, z: 4 }), false)
+  assert.equal(game.useMastery(), true)
+  assert.equal(game.useSpecialization({ x: 0, z: 4 }), true)
+  assert.equal(game.mana, maximum - cost.burst - cost.mastery - cost.specialization)
+  assert.equal(game.canCast('cleave'), false)
+  game.step(1 / 60)
+  assert.ok(Math.abs(game.mana - (10 + regeneration / 60)) < 1e-9)
+  game.returnToSpawn()
+  assert.equal(game.mana, maximum)
+  assert.equal(Object.hasOwn(game.snapshot(), 'mana'), false)
+})
+
+test('G10: Dodge clips at obstacles and avoids hits only during its movement', () => {
+  const game = restore({ className: 'Warrior', xp: noviceXpCap, zone: 'guardian' })
+  const boss = game.enemies[0]
+  const strike = {
+    center: { ...game.player.position }, radius: 9, remaining: 0, duration: 1, damage: 28,
+  }
+  boss.active = true
+  boss.strike = { ...strike }
+  const hp = game.player.hp
+  game.castCleave()
+  assert.equal(game.dodge({ x: 0, z: 0 }), true)
+  assert.equal(game.dodgeCooldown, dodgeRules.cooldown)
+  assert.equal(game.playerAction.kind, 'dodge', 'Dodge interrupts the cast windup')
+  assert.equal(game.dodge(), false)
+  game.step(1 / 60)
+  assert.equal(game.player.hp, hp)
+  for (let i = 0; i < 15; i++) game.step(1 / 60)
+  boss.strike = { ...strike }
+  game.step(1 / 60)
+  assert.equal(game.player.hp, hp - strike.damage)
+  assert.equal(game.canDodge, false)
+  game.returnToSpawn()
+  assert.equal(game.canDodge, true)
+
+  const obstacle = restore({ className: 'Mage', xp: noviceXpCap, zone: 'yard' })
+  const origin = { x: -8, z: 0 }
+  obstacle.player.position = origin
+  assert.equal(obstacle.dodge({ x: 8, z: 0 }), true)
+  for (let i = 0; i < 15; i++) obstacle.step(1 / 60)
+  assert.ok(obstacle.player.position.x > origin.x && obstacle.player.position.x < -6.86)
+  assert.equal(obstacle.region.navigation.clearLine(origin, obstacle.player.position), true)
+  const lab = new Game(true)
+  assert.equal(lab.dodge(), false)
+  assert.equal(lab.useAbility('frostLance'), true)
+  assert.equal(lab.mana, manaRules.maximum)
 })
 
 test('G6: showcase spells stay in the Lab and zero cooldown still owns one live cast per spell', () => {

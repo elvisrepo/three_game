@@ -30,6 +30,8 @@ export type Effect = ({ kind: MageEffectKind } | { kind: StandardEffectKind }) &
   life: number; duration: number
 }
 const fieldClearXp = 50
+export const manaRules = { maximum: 100, regeneration: 6, cost: { cleave: 15, burst: 25, mastery: 30, specialization: 35 } } as const
+export const dodgeRules = { range: 3.4, duration: 0.24, cooldown: 2.5 } as const
 const makeEnemy = (definition: EnemyDefinition): Enemy => ({
   ...definition, position: { ...definition.position }, hp: definition.maxHp, facing: 0,
   flash: 0, swing: 0, moving: false, active: false, strike: null, cooldown: 0.4, path: [],
@@ -42,6 +44,7 @@ export const playerMoves = {
   deadeye: { clip: 'Cleave', impact: 0.25, duration: 0.55 },
   'mage-cast': { clip: 'QuickCast', impact: 0, duration: 0.36 },
   channel: { clip: abilities.novaBeam.animation, impact: 0, duration: abilities.novaBeam.duration },
+  dodge: { clip: 'Run', impact: 0, duration: dodgeRules.duration },
 } as const
 type PlayerMove =
   | { kind: 'attack'; target: Enemy }
@@ -50,6 +53,7 @@ type PlayerMove =
   | { kind: 'deadeye'; target: Enemy }
   | { kind: 'mage-cast'; clip?: string }
   | { kind: 'channel' }
+  | { kind: 'dodge'; origin: Point; end: Point }
 type PlayerAction = PlayerMove & { elapsed: number }
 
 function walk(actor: Actor, path: Point[], travel: number) {
@@ -81,6 +85,8 @@ export class Game {
   className: ClassName = 'Novice'
   xp = 0
   xpRate: XpRate = 1
+  mana: number = manaRules.maximum
+  dodgeCooldown = 0
   player: Actor = { position: { ...regions.city.spawn }, hp: 100, maxHp: 100, facing: Math.PI, flash: 0, swing: 0, moving: false }
   enemies: Enemy[] = []
   target: Enemy | null = null
@@ -139,11 +145,17 @@ export class Game {
   get canSpecialize() { return this.className !== 'Novice' && this.level >= specializationLevel && !this.specialization }
   get specializationSkill() { return this.specialization && specializations[this.specialization] }
   get canUseSpecialization() {
-    return !!this.specialization && this.zone !== 'city' && this.phase === 'fighting' && this.specializationCooldown === 0
+    return !!this.specialization && this.zone !== 'city' && this.phase === 'fighting'
+      && this.specializationCooldown === 0 && !this.dodging && this.mana >= manaRules.cost.specialization
   }
   get masterySkill() { return this.className === 'Novice' || this.level < masteryLevel ? null : mastery[this.className] }
   get canUseMastery() {
-    return !!this.masterySkill && this.zone !== 'city' && this.phase === 'fighting' && this.masteryCooldown === 0
+    return !!this.masterySkill && this.zone !== 'city' && this.phase === 'fighting'
+      && this.masteryCooldown === 0 && !this.dodging && this.mana >= manaRules.cost.mastery
+  }
+  get dodging() { return this.playerAction?.kind === 'dodge' }
+  get canDodge() {
+    return !this.spellLab && this.player.hp > 0 && !this.trainerOpen && !this.portalOpen && !this.dodging && this.dodgeCooldown === 0
   }
   get gearBonuses() { return gearStats(this.equipment) }
 
@@ -231,7 +243,7 @@ export class Game {
   get trinketSkill() { return this.equipment.trinket && itemDefinition(this.equipment.trinket).skill }
   private get passive() { return this.equipment.trinket && itemDefinition(this.equipment.trinket).passive }
   get canUseTrinket() {
-    return !!this.trinketSkill && this.zone !== 'city' && this.phase === 'fighting' && this.trinketCooldown === 0
+    return !!this.trinketSkill && this.zone !== 'city' && this.phase === 'fighting' && this.trinketCooldown === 0 && !this.dodging
   }
   get defeats() {
     if (this.zone === 'field') return this.defeatedField.size
@@ -347,6 +359,7 @@ export class Game {
       this.playerAction = { kind: 'deadeye', target, elapsed: 0 }
     }
     this.specializationCooldown = skill.cooldown
+    this.mana -= manaRules.cost.specialization
     this.notice = skill.skill + '.'
     if (this.className === 'Archer') return true
     if (this.specialization === 'Pyromancer') {
@@ -399,6 +412,7 @@ export class Game {
         const end = project(origin, vector, length)
         if (distance(end, walkablePoint(end)) > 0.03 || !clearLine(origin, end)) continue
         this.masteryCooldown = mastery.Archer.cooldown
+        this.mana -= manaRules.cost.mastery
         this.cancelBasicWindup()
         this.player.position = end
         this.pendingLandmark = null
@@ -420,6 +434,7 @@ export class Game {
         return false
       }
       this.masteryCooldown = mastery.Mage.cooldown
+      this.mana -= manaRules.cost.mastery
       this.turnToward(landing)
       this.player.position = landing
       this.beginMageCast()
@@ -428,6 +443,7 @@ export class Game {
       return true
     }
     this.masteryCooldown = mastery.Warrior.cooldown
+    this.mana -= manaRules.cost.mastery
     this.effect(origin, mastery.Warrior.radius, 'slam')
     this.notice = 'Seismic Slam.'
     for (const enemy of this.enemies) {
@@ -442,7 +458,7 @@ export class Game {
   }
 
   approach(id: LandmarkId) {
-    if (!this.player.hp || this.trainerOpen || this.portalOpen) return
+    if (!this.player.hp || this.trainerOpen || this.portalOpen || this.dodging) return
     const landmark = this.landmarks.find(item => item.id === id)
     if (!landmark) return
     if (id === 'portal') {
@@ -479,7 +495,7 @@ export class Game {
   }
 
   openPortal() {
-    if (this.zone !== 'city' || !this.player.hp || this.trainerOpen || this.portalOpen) return
+    if (this.zone !== 'city' || !this.player.hp || this.trainerOpen || this.portalOpen || this.dodging) return
     this.path = []
     this.destination = null
     this.pendingLandmark = null
@@ -525,6 +541,8 @@ export class Game {
         : inDungeon(previous) ? { x: cityPortal.x + 2.15, z: cityPortal.z } : { x: 7.3, z: 5.6 }
       : this.region.spawn
     Object.assign(this.player, { position: { ...spawn }, hp: this.player.maxHp, facing: Math.PI, flash: 0, swing: 0, moving: false })
+    this.mana = manaRules.maximum
+    this.dodgeCooldown = 0
     this.enemies = this.region.enemies
       .filter(enemy => !roomCleared && (zone !== 'field' || !this.defeatedField.has(enemy.id)))
       .map(makeEnemy)
@@ -562,13 +580,35 @@ export class Game {
   }
 
   move(point: Point) {
-    if (!this.player.hp || this.trainerOpen || this.portalOpen) return
+    if (!this.player.hp || this.trainerOpen || this.portalOpen || this.dodging) return
     this.stopChannel()
     this.cancelBasicWindup()
     this.pendingLandmark = null
     this.target = null
     this.destination = this.region.navigation.walkablePoint(point)
     this.path = this.region.navigation.findPath(this.player.position, this.destination)
+  }
+
+  dodge(point?: Point) {
+    if (!this.canDodge) return false
+    const origin = { ...this.player.position }
+    const vector = (point && direction(origin, point)) || heading(this.player.facing)
+    const { clearLine, walkablePoint } = this.region.navigation
+    const length = travelDistance({ position: origin, direction: vector }, dodgeRules.range,
+      (from, to) => distance(to, walkablePoint(to)) < 0.001 && clearLine(from, to))
+    if (length < 0.35) {
+      this.notice = 'There is no room to dodge in that direction.'
+      return false
+    }
+    const end = project(origin, vector, length)
+    this.stopChannel()
+    this.stopPlayerMovement()
+    face(this.player, end)
+    this.playerAction = { kind: 'dodge', elapsed: 0, origin, end }
+    this.dodgeCooldown = dodgeRules.cooldown
+    this.effect(end, 0.52, 'rush', origin)
+    this.notice = 'Dodge.'
+    return true
   }
 
   turnToward(point: Point) {
@@ -588,7 +628,7 @@ export class Game {
   }
 
   select(enemy: Enemy) {
-    if (!this.player.hp || !enemy.hp) return
+    if (!this.player.hp || !enemy.hp || this.dodging) return
     this.stopChannel()
     this.pendingLandmark = null
     if (enemy !== this.target) this.cancelBasicWindup()
@@ -605,6 +645,7 @@ export class Game {
     if (this.className === 'Mage') {
       const skill = this.kit.cleave
       this.cooldowns.cleave = skill.cooldown
+      this.mana -= manaRules.cost.cleave
       this.beginMageCast()
       this.projectiles.push({
         kind: 'arcane', speed: 22, position: { ...this.player.position }, direction: heading(this.player.facing),
@@ -621,6 +662,7 @@ export class Game {
     }
     if (target) face(this.player, target.position)
     this.cooldowns.cleave = this.kit.cleave.cooldown
+    this.mana -= manaRules.cost.cleave
     this.playerAction = { kind: 'cleave', elapsed: 0, target: target ?? undefined }
   }
 
@@ -628,6 +670,7 @@ export class Game {
     if (!this.canCast('burst')) return false
     if (this.className === 'Mage') {
       this.cooldowns.burst = this.kit.burst.cooldown
+      this.mana -= manaRules.cost.burst
       this.placeMageField('frost')
       return true
     }
@@ -636,6 +679,7 @@ export class Game {
       return false
     }
     this.cooldowns.burst = this.kit.burst.cooldown
+    this.mana -= manaRules.cost.burst
     face(this.player, point)
     this.playerAction = { kind: 'burst', center: { ...point }, elapsed: 0 }
     return true
@@ -644,6 +688,7 @@ export class Game {
   canCast(skill: 'cleave' | 'burst') {
     const action = this.playerAction
     return this.zone !== 'city' && this.phase === 'fighting' && this.cooldowns[skill] === 0
+      && !this.dodging && this.mana >= manaRules.cost[skill]
       && (!action || action.kind === 'attack' || action.elapsed >= playerMoves[action.kind].impact)
   }
 
@@ -682,6 +727,16 @@ export class Game {
     const previous = action.elapsed
     const { impact, duration } = playerMoves[action.kind]
     action.elapsed += dt
+    if (action.kind === 'dodge') {
+      const progress = Math.min(1, action.elapsed / duration)
+      this.player.position = {
+        x: action.origin.x + (action.end.x - action.origin.x) * progress,
+        z: action.origin.z + (action.end.z - action.origin.z) * progress,
+      }
+      this.player.moving = true
+      if (progress === 1) this.playerAction = null
+      return
+    }
     if (action.kind === 'mage-cast' || action.kind === 'channel') {
       if (action.elapsed >= duration) this.playerAction = null
       return
@@ -713,7 +768,7 @@ export class Game {
     if (action.elapsed >= duration) this.playerAction = null
   }
 
-  private releaseArrow(action: PlayerAction & Exclude<PlayerMove, { kind: 'mage-cast' | 'channel' }>) {
+  private releaseArrow(action: PlayerAction & Exclude<PlayerMove, { kind: 'mage-cast' | 'channel' | 'dodge' }>) {
     const center = action.kind === 'burst' ? action.center : action.target?.position
     if (!center) return
     const vector = direction(this.player.position, center)
@@ -936,6 +991,7 @@ export class Game {
   }
 
   private injurePlayer(rawDamage: number, source: string, attacker?: Enemy) {
+    if (this.dodging) return
     const armoredDamage = Math.max(1, rawDamage - this.gearBonuses.Armor)
     const blocked = Math.min(this.riposteHealth, armoredDamage)
     this.riposteHealth -= blocked
@@ -982,6 +1038,8 @@ export class Game {
       actor.moving = false
     }
     if (!this.player.hp) return
+    this.mana = Math.min(manaRules.maximum, this.mana + manaRules.regeneration * dt)
+    this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt)
     this.abilityBook.step(dt, this.abilityWorld)
     this.retreatHold = Math.max(0, this.retreatHold - dt)
     this.specializationCooldown = Math.max(0, this.specializationCooldown - dt)

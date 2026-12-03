@@ -80,6 +80,10 @@
           <div class="character-info">
             <div class="character-label"><strong id="class-label">Novice</strong><span id="health-value">100 / 100</span></div>
             <div class="track" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="health" class="fill"></div></div>
+            <div id="mana-panel">
+              <div class="mana-label"><span>Mana</span><span id="mana-value">100 / 100</span></div>
+              <div class="track mana-track" role="meter" aria-label="Mana" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="mana" class="fill"></div></div>
+            </div>
             <div class="xp-label"><span id="level-label">Lv. 1</span><span id="xp-value"></span></div>
             <div class="track xp-track" role="meter" aria-label="Experience to next level" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0"><div id="xp-progress" class="fill"></div></div>
           </div>
@@ -99,6 +103,9 @@
           </button>
           <button class="ability mastery-ability" id="specialization-skill" type="button" hidden>
             <span class="ability-icon" aria-hidden="true">✧</span><span class="ability-text"><strong id="specialization-name"></strong><small id="specialization-state">Ready</small></span><kbd>4</kbd>
+          </button>
+          <button class="ability dodge-ability" id="dodge" type="button" aria-keyshortcuts="Space">
+            <span class="ability-icon" aria-hidden="true">»</span><span class="ability-text"><strong>Dodge</strong><small id="dodge-state">Ready</small></span><kbd>Space</kbd>
           </button>
         </div>
         <section id="spell-lab-bar" class="spell-lab-bar" aria-label="Training Yard spells" hidden></section>
