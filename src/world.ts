@@ -52,8 +52,8 @@ export const dungeonObstacles: Record<DungeonRoom, Obstacle[]> = {
     { x: 4.9, z: -0.6, width: 3.1, depth: 2.5 },
   ],
   cistern: [
-    { x: -4.65, z: -2.35, width: 3.3, depth: 2.5 },
-    { x: 4.65, z: 1.45, width: 3.3, depth: 2.5 },
+    { x: -3.6, z: 0.1, width: 3.4, depth: 2.7 },
+    { x: 5.4, z: -1, width: 3.1, depth: 2.2 },
   ],
   guardian: [
     { x: -8.6, z: -4.1, width: 2.5, depth: 2.5 },
@@ -124,12 +124,12 @@ export const regions: Record<Zone, Region> = {
     ],
   },
   cistern: {
-    name: 'Ruined Floodgate · Cistern', subtitle: 'Watch for runes around the cistern pillars.',
-    spawn: { x: 0, z: 5.95 }, navigation: createNavigation(dungeonObstacles.cistern),
+    name: 'Ruined Floodgate · Cistern', subtitle: 'The left stonework blocks the Hexer’s view. The right approach is open.',
+    spawn: { x: -2.35, z: 5.6 }, navigation: createNavigation(dungeonObstacles.cistern),
     landmarks: [returnGate, { id: 'guardian', label: 'Guardian Chamber', position: northGate }],
     enemies: [
-      { id: 'cistern-caster', name: 'Cistern Hexer', kind: 'caster', position: { x: -1.75, z: -2.78 }, maxHp: 68, xp: 0 },
-      { id: 'cistern-guard', name: 'Cistern Sentinel', kind: 'guard', position: { x: 3.3, z: -5.45 }, maxHp: 86, xp: 0 },
+      { id: 'cistern-caster', name: 'Cistern Hexer', kind: 'caster', position: { x: -2.8, z: -4.1 }, maxHp: 68, xp: 0 },
+      { id: 'cistern-guard', name: 'Cistern Sentinel', kind: 'guard', position: { x: 0.9, z: 1.1 }, maxHp: 86, xp: 0 },
     ],
   },
   guardian: {

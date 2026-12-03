@@ -315,3 +315,25 @@ test('G7: navigation detours around blockers while direct projectiles remain obs
   assert.deepEqual(path.at(-1), end)
   assert.ok(path.every((point, index) => world.clearLine(index === 0 ? start : path[index - 1], point)))
 })
+
+test('G12: the Cistern entrance offers a covered Sentinel approach and an exposed Hexer approach', () => {
+  const step = 1 / 60
+  const routes = [
+    { point: { x: -3.45, z: 3.35 }, exposed: false },
+    { point: { x: 1.85, z: 0.15 }, exposed: true },
+  ]
+  for (const { point, exposed } of routes) {
+    const game = restore({ className: 'Warrior', xp: noviceXpCap, zone: 'cistern' })
+    const { navigation } = game.region
+    const [hexer, sentinel] = game.enemies
+    assert.deepEqual(navigation.findPath(game.player.position, point), [point])
+    assert.equal(navigation.clearShot(point, hexer.position), exposed)
+    assert.equal(navigation.clearLine(point, sentinel.position), true)
+    game.move(point)
+    for (let frame = 0; frame < 120 && game.destination; frame++) game.step(step)
+    assert.deepEqual(game.player.position, point)
+    assert.equal(sentinel.active, true)
+    assert.equal(hexer.active, exposed)
+    assert.ok(game.landmarkLock('guardian'), 'Both routes still require a room clear')
+  }
+})

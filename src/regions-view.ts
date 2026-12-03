@@ -114,6 +114,15 @@ export function buildDungeon(zone: DungeonRoom) {
       piece(room.room, boulder, jade, 12.28 * side, 1.59, z, 0.19, 0.28, 0.20)
     }
   }
+  if (zone === 'cistern') {
+    const { x, z, width, depth } = dungeonObstacles.cistern[0]
+    const drainZ = z + depth / 2 + 0.25
+    // A flush grate marks the near side of the cover while the opposite lane stays open.
+    piece(room.room, cube, slate, x, 0.007, drainZ, width, 0.014, 0.45)
+    for (let bar = -7; bar <= 7; bar++) {
+      piece(room.room, cube, bronze, x + bar * 0.22, 0.017, drainZ, 0.058, 0.012, 0.39)
+    }
+  }
   if (zone === 'guardian') {
     const ring = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.41, 48), bronze)
     ring.rotation.x = -Math.PI / 2
