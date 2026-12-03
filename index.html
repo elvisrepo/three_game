@@ -48,6 +48,7 @@
         </div>
         <button id="open-lab-cooldowns" class="reset" type="button" aria-haspopup="dialog" hidden>Cooldowns</button>
         <button id="open-inventory" class="reset" type="button">Inventory</button>
+        <button id="open-vault" class="reset" type="button" hidden>City Vault</button>
         <button id="open-saves" class="reset" type="button">Save &amp; Load</button>
         <button id="open-settings" class="reset" type="button">Settings</button>
       </div>
@@ -172,12 +173,37 @@
     </div>
     <p id="inventory-status" class="dialog-note" role="status"></p>
   </dialog>
+  <dialog id="vault" class="game-dialog inventory-dialog" aria-labelledby="vault-title">
+    <div class="trainer-header">
+      <h2 id="vault-title">City Vault</h2>
+      <button id="close-vault" class="reset" type="button" aria-label="Close City Vault">✕</button>
+    </div>
+    <p class="dialog-note">Gear here is shared by all your characters in this browser.</p>
+    <div class="vault-lists">
+      <section aria-labelledby="vault-backpack-title">
+        <h3 id="vault-backpack-title">Backpack</h3>
+        <ul id="vault-backpack" class="gear-list"></ul>
+      </section>
+      <section aria-labelledby="vault-stored-title">
+        <h3 id="vault-stored-title">Stored gear</h3>
+        <ul id="vault-stored" class="gear-list"></ul>
+      </section>
+    </div>
+    <p id="vault-status" class="dialog-note" role="status" tabindex="-1"></p>
+  </dialog>
   <dialog id="saves" class="game-dialog" aria-labelledby="saves-title">
     <div class="trainer-header">
       <h2 id="saves-title">Save &amp; Load</h2>
       <button class="reset" type="button" data-close aria-label="Close saves">✕</button>
     </div>
-    <p class="dialog-note">Create a named checkpoint to return to it later. This works well for trying both promotions.</p>
+    <h3>Characters</h3>
+    <ul id="character-list" class="save-list"></ul>
+    <form id="new-character-form">
+      <label for="character-name">Character name</label>
+      <div class="save-form-row"><input id="character-name" type="text" maxlength="64" required><button class="reset" type="submit">New character</button></div>
+    </form>
+    <h3>Checkpoints</h3>
+    <p class="dialog-note">A checkpoint restores campaign progress. Your backpack keeps its latest gear.</p>
     <form id="save-form">
       <label for="save-name">Checkpoint name</label>
       <div class="save-form-row"><input id="save-name" type="text" maxlength="64"><button class="reset" type="submit">Save new slot</button></div>

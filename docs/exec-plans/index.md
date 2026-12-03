@@ -25,3 +25,4 @@ Keep each plan with its baseline, next action, agreed acceptance criteria, and e
 | --- | --- |
 | Active | [Prepare all Gen 2 first casts](active/gen2-all-spell-warmup.md) |
 | Completed | [Reduce the Gen 2 first-cast hitch](completed/gen2-first-cast-hitch.md) |
+| Completed | [City Vault](completed/city-vault.md) |

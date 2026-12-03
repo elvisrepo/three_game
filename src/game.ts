@@ -6,7 +6,7 @@ import { bossDungeons, cityPortal, dungeonDestinations, inDungeon, isBossEnemy, 
   type DungeonEntry, type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
 import { dragonStrike, dragonTiming, flightPosition } from './dragon'
-import { canEquipItem, gearStats, itemDefinition, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
+import { campaignId, canEquipItem, equipmentForInventory, gearStats, isItemId, itemDefinition, lootClaimKey, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { contactDistance, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
 import { blinkLanding, frostField, heading, wildfire, type MageField } from './mage'
@@ -113,6 +113,8 @@ export class Game {
   private heatTick = 0
   private wardenWaves = 0
   inventory: Inventory = {}
+  characterId = campaignId()
+  pendingLootClaims: Loot[] = []
   equipment: Equipment = {}
   unclaimedLoot: Loot[] = []
   gearRevision = 0
@@ -239,7 +241,7 @@ export class Game {
 
   snapshot(): Snapshot {
     const zone = this.phase === 'defeated' && !inDungeon(this.zone) ? 'city' : this.zone
-    return { version: 5, zone, className: this.className, xp: this.xp, fieldDefeats: [...this.defeatedField],
+    return { version: 5, characterId: this.characterId, zone, className: this.className, xp: this.xp, fieldDefeats: [...this.defeatedField],
       roomCleared: inDungeon(zone) && this.phase === 'cleared', dungeonClears: this.dungeonClears,
       pumpworksClears: this.pumpworksClears, heroicClears: this.heroicClears, dragonClears: this.dragonClears, specialization: this.specialization,
       inventory: { ...this.inventory }, equipment: { ...this.equipment },
@@ -247,6 +249,8 @@ export class Game {
   }
 
   restore(snapshot: Snapshot) {
+    if (snapshot.characterId) this.characterId = snapshot.characterId
+    this.pendingLootClaims = []
     this.className = snapshot.className
     this.xp = snapshot.xp
     this.defeatedField = new Set(snapshot.fieldDefeats)
@@ -269,10 +273,27 @@ export class Game {
     if (!reward) return false
     const count = this.inventory[reward.item] ?? 0
     this.inventory[reward.item] = count + 1
+    this.pendingLootClaims.push(reward)
     this.unclaimedLoot = this.unclaimedLoot.filter(drop => drop !== reward)
     this.gearRevision++
     this.notice = 'Collected ' + itemDefinition(reward.item).name + '. Open Inventory to equip it.'
     return true
+  }
+
+  syncBackpack(inventory: Inventory, claimed: ReadonlySet<string>) {
+    this.pendingLootClaims = this.pendingLootClaims.filter(reward => !claimed.has(lootClaimKey(reward)))
+    const owned = { ...inventory }
+    for (const reward of this.pendingLootClaims) owned[reward.item] = (owned[reward.item] ?? 0) + 1
+    const inventoryChanged = Object.keys(owned).length !== Object.keys(this.inventory).length
+      || Object.entries(owned).some(([id, count]) => isItemId(id) && this.inventory[id] !== count)
+    const rewards = this.unclaimedLoot.filter(reward => !claimed.has(lootClaimKey(reward)))
+    if (!inventoryChanged && rewards.length === this.unclaimedLoot.length) return
+    const equipment = equipmentForInventory(this.equipment, owned)
+    if (this.equipment.trinket && !equipment.trinket) this.unequip('trinket')
+    this.inventory = owned
+    this.equipment = equipment
+    this.unclaimedLoot = rewards
+    this.gearRevision++
   }
 
   equip(id: ItemId) {
@@ -864,7 +885,7 @@ export class Game {
         if (dungeon === 'pumpworks') this.pumpworksClears++
         if (dungeon === 'heroic') this.heroicClears++
         if (dungeon === 'embervault') this.dragonClears++
-        this.unclaimedLoot.push({ clear: this.dungeonClears, item: rollDungeonLoot(dungeon, Math.random(), this.className), dungeon })
+        this.unclaimedLoot.push({ id: campaignId(), clear: this.dungeonClears, item: rollDungeonLoot(dungeon, Math.random(), this.className), dungeon })
         this.gearRevision++
         const learned = this.masterySkill
         this.notice = 'Dungeon cleared' + (earned ? ' · +' + earned + ' XP.' : '.')

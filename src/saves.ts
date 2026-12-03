@@ -1,12 +1,14 @@
 import { dungeonXp, isSpecialization, masteryLevel, promotionLevel, levelFor, maxXp, noviceXpCap,
   specializationLevel, specializations, type ClassName, type Specialization } from './progression'
 import { inDungeon, regions, type Zone } from './world'
-import { canEquipItem, gearSlots, isItemId, itemDefinition, rollDungeonLoot, type Equipment, type Inventory, type Loot } from './items'
+import { campaignId, canEquipItem, equipmentForInventory, gearSlots, isItemId, itemDefinition, lootClaimKey, rollDungeonLoot,
+  type Equipment, type Inventory, type ItemId, type Loot } from './items'
 
 export const xpRates = [1, 2, 5, 10] as const
 export type XpRate = typeof xpRates[number]
 export type Snapshot = {
   version: 5
+  characterId?: string
   zone: Zone
   className: ClassName
   xp: number
@@ -22,8 +24,12 @@ export type Snapshot = {
   unclaimedLoot: Loot[]
 }
 export type SaveSlot = { kind: 'manual'; id: string; label: string; updated: number; snapshot: Snapshot }
+type CharacterSave = { kind: 'character'; id: string; label: string; snapshot: Snapshot; claimed: Set<string> }
+type Vault = { kind: 'vault'; id: 'vault'; inventory: Inventory }
+export type VaultMove = { item: ItemId; direction: 'deposit' | 'withdraw' }
 type Settings = { xpRate: XpRate; showFps: boolean }
 type RecordData = SaveSlot
+  | CharacterSave | Vault
   | { kind: 'continue'; id: 'continue'; snapshot: Snapshot }
   | ({ kind: 'settings'; id: 'settings' } & Settings)
 
@@ -40,6 +46,7 @@ export function readSnapshot(value: unknown): Snapshot | null {
   const data = value as Omit<Partial<Snapshot>, 'version'> & { version?: unknown }
   if ((data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5)
     || typeof data.zone !== 'string' || !Object.hasOwn(regions, data.zone)) return null
+  if (data.characterId !== undefined && !isCampaignId(data.characterId)) return null
   if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage' && data.className !== 'Archer') return null
   if (typeof data.xp !== 'number' || !Number.isInteger(data.xp) || data.xp < 0 || data.xp > maxXp) return null
   if ((data.className !== 'Novice' && levelFor(data.xp) < promotionLevel)
@@ -77,15 +84,20 @@ export function readSnapshot(value: unknown): Snapshot | null {
       equipment[slot] = id
     }
     const clears = new Set<number>()
+    const rewardIds = new Set<string>()
     for (const reward of data.unclaimedLoot) {
       if (!reward || !isItemId(reward.item) || !Number.isSafeInteger(reward.clear)
         || reward.clear <= 0 || reward.clear > data.dungeonClears || clears.has(reward.clear)) return null
+      if (reward.id !== undefined) {
+        if (!isCampaignId(reward.id) || rewardIds.has(reward.id)) return null
+        rewardIds.add(reward.id)
+      }
       const dungeon = data.version === 2 ? 'floodgate' : reward.dungeon
       if (dungeon !== 'floodgate' && dungeon !== 'pumpworks'
         && !(dungeon === 'heroic' && (data.version === 4 || data.version === 5))
         && !(dungeon === 'embervault' && data.version === 5)) return null
       clears.add(reward.clear)
-      unclaimedLoot.push({ clear: reward.clear, item: reward.item, dungeon })
+      unclaimedLoot.push({ clear: reward.clear, item: reward.item, dungeon, ...(reward.id ? { id: reward.id } : {}) })
     }
   } else if (data.zone === 'guardian' && data.roomCleared && data.dungeonClears > 0) {
     // A cleared legacy chamber had one unpaid reward. The same checkpoint always gets the same item.
@@ -98,16 +110,69 @@ export function readSnapshot(value: unknown): Snapshot | null {
       ? Math.max(data.xp, noviceXpCap + dungeonXp.floodgate) : data.xp
   if ((data.zone === 'intake' || data.zone === 'furnace')
     && (data.dungeonClears <= pumpworksClears + heroicClears + dragonClears || levelFor(xp) < masteryLevel)) return null
-  return { version: 5, zone: data.zone, className: data.className, xp,
+  return { version: 5, ...(data.characterId ? { characterId: data.characterId } : {}), zone: data.zone, className: data.className, xp,
     fieldDefeats: [...new Set(data.fieldDefeats.filter(id => defeats.has(id)))],
     roomCleared: data.roomCleared && inDungeon(data.zone), dungeonClears: data.dungeonClears, pumpworksClears,
     heroicClears, dragonClears, specialization, inventory, equipment, unclaimedLoot }
 }
 
+function isCampaignId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value)
+}
+
+function withCharacterGear(snapshot: Snapshot, inventory: Inventory, claimed: ReadonlySet<string>): Snapshot {
+  return { ...snapshot, inventory, equipment: equipmentForInventory(snapshot.equipment, inventory),
+    unclaimedLoot: snapshot.unclaimedLoot.filter(reward => !claimed.has(lootClaimKey(reward))) }
+}
+
+function removeCopy(inventory: Inventory, item: ItemId) {
+  const count = inventory[item] ?? 0
+  if (count > 1) inventory[item] = count - 1
+  else delete inventory[item]
+}
+
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('floodgate', 1)
-    request.onupgradeneeded = () => request.result.createObjectStore('saves', { keyPath: 'id' })
+    const request = indexedDB.open('floodgate', 2)
+    request.onupgradeneeded = event => {
+      if (event.oldVersion === 0) {
+        request.result.createObjectStore('saves', { keyPath: 'id' })
+        return
+      }
+      const store = request.transaction!.objectStore('saves')
+      const records = store.getAll()
+      records.onsuccess = () => {
+        const groups = new Map<ClassName, { entry: SaveSlot | Extract<RecordData, { kind: 'continue' }>; snapshot: Snapshot }[]>()
+        for (const entry of records.result as RecordData[]) {
+          if (entry.kind !== 'continue' && entry.kind !== 'manual') continue
+          const snapshot = readSnapshot(entry.snapshot)
+          if (!snapshot || snapshot.characterId) continue
+          const group = groups.get(snapshot.className) ?? []
+          group.push({ entry, snapshot })
+          groups.set(snapshot.className, group)
+        }
+        for (const group of groups.values()) {
+          // Legacy saves identify the class. Continue is the latest active save for that class.
+          const priority = (record: typeof group[number]) => record.entry.kind === 'continue' ? Infinity : record.entry.updated
+          const latest = group.reduce((best, record) => priority(record) > priority(best) ? record : best)
+          const characterId = campaignId()
+          const pending = new Set(latest.snapshot.unclaimedLoot.map(lootClaimKey))
+          const claimed = new Set<string>()
+          for (const { entry, snapshot } of group) {
+            for (const reward of snapshot.unclaimedLoot) {
+              const key = lootClaimKey(reward)
+              if (reward.clear <= latest.snapshot.dungeonClears && !pending.has(key) && latest.snapshot.inventory[reward.item]) {
+                claimed.add(key)
+              }
+            }
+            store.put({ ...entry, snapshot: { ...snapshot, characterId } })
+          }
+          store.put({ kind: 'character', id: 'character-' + characterId,
+            label: latest.entry.kind === 'manual' ? latest.entry.label : 'Adventurer',
+            snapshot: { ...latest.snapshot, characterId }, claimed } satisfies CharacterSave)
+        }
+      }
+    }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
     request.onblocked = () => reject(new Error('Another tab is blocking the save database.'))
@@ -116,6 +181,7 @@ function database(): Promise<IDBDatabase> {
 
 export async function openSaves() {
   const db = await database()
+  db.onversionchange = () => db.close()
 
   function read<T>(request: IDBRequest<T>) {
     return new Promise<T>((resolve, reject) => {
@@ -134,6 +200,58 @@ export async function openSaves() {
     })
   }
 
+  async function keep(snapshot: Snapshot, claims: readonly Loot[] = [], move?: VaultMove, label?: string) {
+    const characterId = snapshot.characterId ?? campaignId()
+    const key = 'character-' + characterId
+    const transaction = db.transaction('saves', 'readwrite')
+    const store = transaction.objectStore('saves')
+    const done = new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve()
+      transaction.onabort = () => reject(transaction.error)
+    })
+    void done.catch(() => {})
+    try {
+      const [previous, vault] = await Promise.all([
+        read(store.get(key)) as Promise<CharacterSave | undefined>,
+        move ? read(store.get('vault')) as Promise<Vault | undefined> : undefined,
+      ])
+      const inventory = { ...(previous?.snapshot.inventory ?? snapshot.inventory) }
+      const claimed = new Set(previous?.claimed)
+      for (const reward of claims) {
+        const id = lootClaimKey(reward)
+        if (claimed.has(id)) continue
+        // A first checkpoint already includes any rewards collected before it was written.
+        if (previous) inventory[reward.item] = (inventory[reward.item] ?? 0) + 1
+        claimed.add(id)
+      }
+      const shared = { ...vault?.inventory }
+      let moved = false
+      if (move && snapshot.zone === 'city') {
+        const { item, direction } = move
+        const depositing = direction === 'deposit'
+        const source = depositing ? inventory : shared
+        const destination = depositing ? shared : inventory
+        const equipped = depositing && snapshot.equipment[itemDefinition(item).slot] === item ? 1 : 0
+        if ((source[item] ?? 0) > equipped && (destination[item] ?? 0) < Number.MAX_SAFE_INTEGER) {
+          removeCopy(source, item)
+          destination[item] = (destination[item] ?? 0) + 1
+          store.put({ kind: 'vault', id: 'vault', inventory: shared } satisfies Vault)
+          moved = true
+        }
+      }
+      const latest = withCharacterGear({ ...snapshot, characterId }, inventory, claimed)
+      const character: CharacterSave = { kind: 'character', id: key, label: previous?.label ?? label ?? 'Adventurer',
+        snapshot: latest, claimed }
+      store.put(character)
+      store.put({ kind: 'continue', id: 'continue', snapshot: latest } satisfies RecordData)
+      await done
+      return { character, vault: shared, moved }
+    } catch (error) {
+      try { transaction.abort() } catch { /* The transaction may have already aborted. */ }
+      throw error
+    }
+  }
+
   return {
     async list() {
       const records = await read(db.transaction('saves').objectStore('saves').getAll()) as RecordData[]
@@ -143,6 +261,18 @@ export async function openSaves() {
         return snapshot ? [{ ...entry, snapshot }] : []
       }).sort((a, b) => b.updated - a.updated)
     },
+    async listCharacters() {
+      const records = await read(db.transaction('saves').objectStore('saves').getAll()) as RecordData[]
+      return records.filter(entry => entry.kind === 'character')
+    },
+    async readVault() {
+      const vault = await read(db.transaction('saves').objectStore('saves').get('vault')) as Vault | undefined
+      return vault?.inventory ?? {}
+    },
+    async exportCheckpoint(snapshot: Snapshot) {
+      const character = await read(db.transaction('saves').objectStore('saves').get('character-' + snapshot.characterId)) as CharacterSave | undefined
+      return character ? withCharacterGear(snapshot, character.snapshot.inventory, character.claimed) : snapshot
+    },
     async readStartup(includeProgress = true) {
       const store = db.transaction('saves').objectStore('saves')
       const [latest, settings] = await Promise.all([
@@ -151,7 +281,7 @@ export async function openSaves() {
       ])
       return { snapshot: readSnapshot(latest?.snapshot), ...readSettings(settings) }
     },
-    keep(snapshot: Snapshot) { return put({ kind: 'continue', id: 'continue', snapshot }) },
+    keep,
     updateSettings(changes: Partial<Settings>) {
       return new Promise<void>((resolve, reject) => {
         const transaction = db.transaction('saves', 'readwrite')
@@ -166,8 +296,8 @@ export async function openSaves() {
       })
     },
     save(label: string, snapshot: Snapshot) {
-      const id = 'manual-' + Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
-      return put({ kind: 'manual', id, label, snapshot, updated: Date.now() })
+      return put({ kind: 'manual', id: 'manual-' + campaignId(), label,
+        snapshot: { ...snapshot, characterId: snapshot.characterId ?? campaignId() }, updated: Date.now() })
     },
     overwrite(expected: Pick<SaveSlot, 'id' | 'updated'>, snapshot: Snapshot) {
       return new Promise<boolean>((resolve, reject) => {

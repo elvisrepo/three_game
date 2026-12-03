@@ -210,6 +210,7 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 }
 .inventory-dialog { width: min(660px, calc(100% - 32px)); }
 .inventory-dialog h3 { margin: 0 0 8px; font-size: .86rem; color: #e6e8dc; }
+.vault-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 16px; }
 .gear-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin: 15px 0 0; }
 .gear-stats div, .gear-list li { border: 1px solid #394a3a; border-radius: 6px; padding: 9px; background: #19221a; }
 .gear-stats dt { color: #becbbd; font-size: .72rem; overflow-wrap: anywhere; }

@@ -110,6 +110,26 @@ test('G4: the checkpoint reader upgrades version 1 and rejects invalid equipment
   assert.equal(readSnapshot({ ...base, dungeonClears: 1, unclaimedLoot: [reward, reward] }), null)
 })
 
+test('G8: applying current ownership to an older checkpoint removes spent rewards and deposited equipment', () => {
+  const reward = { clear: 1, item: 'floodgate-sigil', dungeon: 'floodgate', id: 'a'.repeat(32) }
+  const next = { clear: 2, item: 'keeper-talisman', dungeon: 'floodgate', id: 'b'.repeat(32) }
+  const game = restore({
+    className: 'Mage', xp: noviceXpCap, dungeonClears: 2, unclaimedLoot: [reward, next],
+    inventory: { 'guardian-plate': 1 }, equipment: { armor: 'guardian-plate' },
+  })
+  const characterId = game.characterId
+  assert.equal(game.claimLoot(next.clear), true)
+  game.syncBackpack({}, new Set([reward.id]))
+  assert.deepEqual(game.inventory, { 'keeper-talisman': 1 }, 'An in-flight claim stays in the backpack')
+  assert.deepEqual(game.equipment, {})
+  assert.equal(game.claimLoot(reward.clear), false)
+  game.syncBackpack({ 'keeper-talisman': 1 }, new Set([reward.id, next.id]))
+  assert.deepEqual(game.inventory, { 'keeper-talisman': 1 })
+  assert.deepEqual(game.pendingLootClaims, [])
+  assert.equal(readSnapshot(game.snapshot()).characterId, characterId)
+  assert.notEqual(new Game().characterId, characterId)
+})
+
 test('G5: Arcane Bolt fires along the Mage’s facing without a selected target', () => {
   const game = restore({ className: 'Mage', xp: noviceXpCap, zone: 'yard' })
   game.turnToward({ x: game.player.position.x + 4, z: game.player.position.z })

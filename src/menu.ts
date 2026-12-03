@@ -1,6 +1,6 @@
-import type { Game } from './game'
+import { Game } from './game'
 import { levelFor } from './progression'
-import { openSaves, readRate, readSnapshot, xpRates, type SaveSlot, type Snapshot } from './saves'
+import { openSaves, readRate, readSnapshot, xpRates, type SaveSlot, type Snapshot, type VaultMove } from './saves'
 import { regions } from './world'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -15,6 +15,9 @@ export async function createMenu(game: Game, resetView: () => void) {
   const saveStatus = element('save-status')
   const settingsStatus = element('settings-status')
   const list = element('save-list')
+  const characters = element('character-list')
+  const newCharacter = element<HTMLFormElement>('new-character-form')
+  const characterName = element<HTMLInputElement>('character-name')
   const form = element<HTMLFormElement>('save-form')
   const name = element<HTMLInputElement>('save-name')
   const upload = element<HTMLInputElement>('import-save')
@@ -34,6 +37,10 @@ export async function createMenu(game: Game, resetView: () => void) {
     game.xpRate = xpRate
     fps.checked = showFps
     if (snapshot) game.restore(snapshot)
+    if (!game.spellLab) {
+      const { character } = await storage.keep(game.snapshot())
+      game.restore(character.snapshot)
+    }
   } catch {
     storage = null
   }
@@ -42,18 +49,43 @@ export async function createMenu(game: Game, resetView: () => void) {
 
   const store = storage
   const unavailable = 'Browser storage is unavailable. Named checkpoints cannot be saved here.'
-  function keepProgress() {
+  async function persistProgress() {
     if (!store || game.spellLab) return
-    const key = [game.zone, game.phase, game.className, game.specialization, game.xp, game.defeats, game.dungeonClears, game.gearRevision].join('|')
+    const snapshot = game.snapshot()
+    const { character } = await store.keep(snapshot, [...game.pendingLootClaims])
+    if (game.characterId === snapshot.characterId) game.syncBackpack(character.snapshot.inventory, character.claimed)
+  }
+
+  function keepProgress() {
+    if (!store || game.spellLab || savePending) return
+    const key = [game.characterId, game.zone, game.phase, game.className, game.specialization, game.xp, game.defeats, game.dungeonClears, game.gearRevision].join('|')
     if (key === lastKey || performance.now() < retryAt) return
     lastKey = key
-    store.keep(game.snapshot()).catch(() => {
+    persistProgress().catch(() => {
       if (lastKey === key) {
         lastKey = ''
         retryAt = performance.now() + 1500
       }
       saveStatus.textContent = 'Your automatic checkpoint could not be saved. Retrying.'
     })
+  }
+
+  async function activate(snapshot: Snapshot, label?: string) {
+    if (!store || savePending) return
+    savePending = true
+    try {
+      await persistProgress()
+      const { character } = await store.keep(snapshot, [], undefined, label)
+      game.restore(character.snapshot)
+      resetView()
+      lastKey = ''
+      retryAt = 0
+      saves.close()
+    } catch {
+      saveStatus.textContent = 'Could not open this character or checkpoint.'
+    } finally {
+      savePending = false
+    }
   }
 
   function closeOverwrite(restoreFocus = false) {
@@ -64,7 +96,27 @@ export async function createMenu(game: Game, resetView: () => void) {
 
   async function refreshSlots() {
     if (!store) return
-    const slots = await store.list()
+    const [slots, roster] = await Promise.all([store.list(), store.listCharacters()])
+    characters.replaceChildren(...roster.map(character => {
+      const item = document.createElement('li')
+      const info = document.createElement('div')
+      info.className = 'slot-info'
+      const title = document.createElement('strong')
+      title.textContent = character.label
+      const detail = document.createElement('small')
+      const active = character.snapshot.characterId === game.characterId
+      detail.textContent = describe(character.snapshot) + (active ? ' · Active' : '')
+      const play = document.createElement('button')
+      play.type = 'button'
+      play.className = 'reset'
+      play.textContent = 'Play'
+      play.setAttribute('aria-label', 'Play ' + character.label)
+      play.disabled = active
+      play.addEventListener('click', () => { void activate(character.snapshot) })
+      info.append(title, detail)
+      item.append(info, play)
+      return item
+    }))
     list.replaceChildren()
     for (const slot of slots) {
       const item = document.createElement('li')
@@ -89,12 +141,7 @@ export async function createMenu(game: Game, resetView: () => void) {
           saveStatus.textContent = 'This checkpoint could not be read.'
           return
         }
-        game.restore(snapshot)
-        resetView()
-        lastKey = ''
-        retryAt = 0
-        keepProgress()
-        saves.close()
+        void activate(snapshot, slot.label)
       })
       const overwrite = document.createElement('button')
       overwrite.className = 'reset'
@@ -115,14 +162,20 @@ export async function createMenu(game: Game, resetView: () => void) {
       download.type = 'button'
       download.textContent = 'Export'
       download.setAttribute('aria-label', 'Export ' + slot.label)
-      download.addEventListener('click', () => {
-        const file = new Blob([JSON.stringify({ label: slot.label, snapshot: slot.snapshot }, null, 2)], { type: 'application/json' })
-        const url = URL.createObjectURL(file)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = 'floodgate-checkpoint.json'
-        link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      download.addEventListener('click', async () => {
+        try {
+          await persistProgress()
+          const snapshot = await store.exportCheckpoint(slot.snapshot)
+          const file = new Blob([JSON.stringify({ label: slot.label, snapshot }, null, 2)], { type: 'application/json' })
+          const url = URL.createObjectURL(file)
+          const link = document.createElement('a')
+          link.href = url
+          link.download = 'floodgate-checkpoint.json'
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(url), 1000)
+        } catch {
+          saveStatus.textContent = 'Could not export this checkpoint.'
+        }
       })
       buttons.append(load, overwrite, download)
       item.append(info, buttons)
@@ -149,6 +202,7 @@ export async function createMenu(game: Game, resetView: () => void) {
     }
   })
   saves.addEventListener('cancel', event => {
+    if (savePending) event.preventDefault()
     if (!selected) return
     event.preventDefault()
     closeOverwrite(true)
@@ -159,9 +213,18 @@ export async function createMenu(game: Game, resetView: () => void) {
     name.value = 'Lv. ' + game.level + ' ' + (game.specialization ?? game.className)
     saveStatus.textContent = store ? '' : unavailable
     form.querySelector('button')!.disabled = !store
+    newCharacter.querySelector('button')!.disabled = !store
     upload.disabled = !store
     refreshSlots().catch(() => { saveStatus.textContent = 'Could not read the saved checkpoints.' })
     saves.showModal()
+  })
+  newCharacter.addEventListener('submit', event => {
+    event.preventDefault()
+    const label = characterName.value.trim()
+    if (!label) return
+    void activate(new Game().snapshot(), label).then(() => {
+      if (!saves.open) characterName.value = ''
+    })
   })
   element('open-settings').addEventListener('click', () => {
     settingsStatus.textContent = store ? '' : 'Settings will apply until this page is closed.'
@@ -212,5 +275,20 @@ export async function createMenu(game: Game, resetView: () => void) {
       upload.value = ''
     }
   })
-  return { get paused() { return saves.open || settings.open }, get showFps() { return fps.checked }, keepProgress }
+  return {
+    get paused() { return savePending || saves.open || settings.open },
+    get showFps() { return fps.checked },
+    keepProgress,
+    async readVault() {
+      if (!store || game.spellLab || game.zone !== 'city') throw new Error('The vault is unavailable.')
+      await persistProgress()
+      return store.readVault()
+    },
+    async moveVaultItem(move: VaultMove) {
+      if (!store || game.spellLab || game.zone !== 'city') throw new Error('The vault is unavailable.')
+      const { character, vault, moved } = await store.keep(game.snapshot(), [...game.pendingLootClaims], move)
+      game.syncBackpack(character.snapshot.inventory, character.claimed)
+      return { vault, moved }
+    },
+  }
 }

@@ -33,7 +33,21 @@ export const items = {
 export type ItemId = keyof typeof items
 export type Inventory = Partial<Record<ItemId, number>>
 export type Equipment = Partial<Record<GearSlot, ItemId>>
-export type Loot = { clear: number; item: ItemId; dungeon: DungeonId }
+export type Loot = { clear: number; item: ItemId; dungeon: DungeonId; id?: string }
+export const lootClaimKey = (reward: Loot) => reward.id ?? 'clear-' + reward.clear
+
+export function campaignId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), part => part.toString(16).padStart(8, '0')).join('')
+}
+
+export function equipmentForInventory(equipment: Equipment, inventory: Inventory): Equipment {
+  const owned: Equipment = {}
+  for (const slot of gearSlots) {
+    const id = equipment[slot]
+    if (id && inventory[id]) owned[slot] = id
+  }
+  return owned
+}
 export const dungeonNames: Record<DungeonId, string> = {
   floodgate: 'Ruined Floodgate', pumpworks: 'Ashen Pumpworks', heroic: 'Heroic Furnace', embervault: 'Embervault',
 }
