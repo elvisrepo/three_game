@@ -10,7 +10,7 @@ import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
 import { abilities, abilityIds, combatAbilityIds, type AbilityId } from './abilities'
 import { cinematicSpellIds, isCinematicSpell } from './cinematic-spells'
 import { linearExtSpellIds, isLinearExtSpell } from './linear-ext-spells'
-import { gen2SpellIds, isGen2Spell } from './gen2-spells'
+import { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds, isGen2Bank, type Gen2Bank } from './gen2-spells'
 
 const html = (id: string) => document.getElementById(id)!
 const button = (id: string) => html(id) as HTMLButtonElement
@@ -39,21 +39,20 @@ const labAvailable = import.meta.env.DEV
 const labQuery = new URLSearchParams(location.search)
 const game = new Game(labAvailable && labQuery.has('spell-lab'))
 const labSpells: Record<LabBank, readonly AbilityId[]> = {
-  combat: combatAbilityIds, cinematic: cinematicSpellIds, 'linear-ext': linearExtSpellIds, gen2: gen2SpellIds,
+  combat: combatAbilityIds, cinematic: cinematicSpellIds, 'linear-ext': linearExtSpellIds, gen2: gen2SpellIds, 'gen2-vol2': gen2Vol2SpellIds,
 }
-type LabBank = 'combat' | 'cinematic' | 'linear-ext' | 'gen2'
+type LabBank = 'combat' | 'cinematic' | 'linear-ext' | Gen2Bank
 const requestedBank = labQuery.get('spell-lab')
-let labBank: LabBank = requestedBank === 'gen2' || requestedBank === 'cinematic' || requestedBank === 'linear-ext' ? requestedBank : 'combat'
+let labBank: LabBank = isGen2Bank(requestedBank) || requestedBank === 'cinematic' || requestedBank === 'linear-ext' ? requestedBank : 'combat'
 type LoadingBank = Exclude<LabBank, 'combat'>
-const loadingBankNames = { cinematic: 'Cinematic', 'linear-ext': 'Linear Ext', gen2: 'Gen 2' } as const
+const loadingBankNames = { cinematic: 'Cinematic', 'linear-ext': 'Linear Ext', gen2: 'Gen 2', 'gen2-vol2': 'Gen 2 · Vol. 2' } as const
 const failedBanks = new Set<LoadingBank>()
 const bankProgress: Partial<Record<LoadingBank, { loaded: number; total: number; stage: 'models' | 'spells' }>> = {}
 
 function bankFor(id: AbilityId): LabBank {
-  if (isGen2Spell(id)) return 'gen2'
   if (isCinematicSpell(id)) return 'cinematic'
   if (isLinearExtSpell(id)) return 'linear-ext'
-  return 'combat'
+  return gen2BankFor(id) ?? 'combat'
 }
 let aiming: 'burst' | 'trap' | null = null
 let pointer: MouseEvent | null = null
@@ -69,7 +68,7 @@ function spellLoadingVisible() {
 }
 
 function bankReady(bank: LabBank) {
-  if (bank === 'gen2') return view.gen2Ready
+  if (isGen2Bank(bank)) return !!view.gen2Backend(bank)
   if (bank === 'cinematic') return view.cinematicsReady
   if (bank === 'linear-ext') return view.linearExtReady
   return true
@@ -213,7 +212,7 @@ function updateHud() {
   setText(hud.subtitle, game.spellLab ? (labBank === 'cinematic'
     ? 'Left-click to move. Aim at the ground or hover a foe, then press 1–9 to cast.'
     : labBank === 'linear-ext' ? 'Aim with the cursor and press 1–7 to cast. Press 8, 9, or 0 to toggle a self-buff.'
-    : labBank === 'gen2' ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
+    : isGen2Bank(labBank) ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.') : game.region.subtitle)
   setText(hud.resetLabel, game.spellLab ? 'Reset encounter' : isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
@@ -596,12 +595,13 @@ function createSpellLab(link: HTMLAnchorElement) {
     return { id, control, status }
   })
   function announceReady(bank: LoadingBank) {
-    game.notice = bank === 'gen2' ? 'Gen 2 spells ready on ' + view.gen2Backend + '.' : loadingBankNames[bank] + ' spells ready.'
+    const backend = isGen2Bank(bank) ? view.gen2Backend(bank) : undefined
+    game.notice = loadingBankNames[bank] + ' spells ready' + (backend ? ' on ' + backend : '') + '.'
   }
 
   function selectBank(bank: LabBank) {
     const changedBank = bank !== labBank
-    const usesSeparateEffects = (value: LabBank) => value === 'gen2' || value === 'linear-ext'
+    const usesSeparateEffects = (value: LabBank) => isGen2Bank(value) || value === 'linear-ext'
     if (changedBank && (usesSeparateEffects(bank) || usesSeparateEffects(labBank))) {
       for (const cast of game.abilityBook.casts) game.abilityBook.finish(cast)
     }
@@ -609,7 +609,7 @@ function createSpellLab(link: HTMLAnchorElement) {
     for (const { bank: name, control } of banks) control.setAttribute('aria-pressed', String(bank === name))
     bar.classList.toggle('extended', bank !== 'combat')
     for (const { id, control } of controls) control.hidden = bankFor(id) !== bank
-    view.setGen2Active(bank === 'gen2')
+    view.setGen2Active(isGen2Bank(bank) ? bank : undefined)
     view.setLinearExtActive(bank === 'linear-ext')
     if (bank !== 'combat' && !bankReady(bank)) {
       if (failedBanks.delete(bank)) delete bankProgress[bank]
@@ -618,7 +618,7 @@ function createSpellLab(link: HTMLAnchorElement) {
         bankProgress[bank] = { loaded, total, stage }
         if (labBank === bank) updateLoadingProgress(bank)
       }
-      const ready = bank === 'gen2' ? view.loadGen2(onProgress)
+      const ready = isGen2Bank(bank) ? view.loadGen2(bank, onProgress)
         : bank === 'linear-ext' ? view.loadLinearExt(onProgress) : view.loadCinematics(onProgress)
       ready.then(() => {
         if (labBank === bank) announceReady(bank)

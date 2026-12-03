@@ -1,0 +1,3 @@
+# Gen 2 · Vol. 2
+
+The ten spell timelines, procedural geometry, TSL shaders, and stage effects originate in [VFXPlayground2Gen2ThreeJS by Achref Elouafi](https://github.com/achrefelouafi/VFXPlayground2Gen2ThreeJS/tree/71133a7df710b84e6b3f91275d2071d136bbe3fd) under the accompanying [MIT license](LICENSE.txt). Floodgate uses the same courtyard, character rig, tracking camera, reflection system, and practice enemies as the first Gen 2 bank. The rune decal follows the cast point. The bank reuses the existing [Spruit Sunrise HDRI](https://polyhaven.com/a/spruit_sunrise) and cathedral texture files.

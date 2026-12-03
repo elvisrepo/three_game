@@ -1,4 +1,5 @@
 import type { Object3D, OrthographicCamera } from 'three'
+import type { Gen2Bank } from '../gen2-spells'
 import type { Game } from '../game'
 
 export type Gen2Runtime = {
@@ -11,5 +12,5 @@ export type Gen2Runtime = {
   hidesEnemy(id: string): boolean
 }
 
-export function createGen2Runtime(width: number, height: number, camera: OrthographicCamera,
+export function createGen2Runtime(bank: Gen2Bank, width: number, height: number, camera: OrthographicCamera,
   onSpellsPrepared: (prepared: number, total: number) => void): Promise<Gen2Runtime>

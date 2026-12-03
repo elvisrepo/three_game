@@ -23,6 +23,7 @@ body { margin: 0; }
 }
 .spell-loading [data-loading-title] { display: none; }
 [data-spell-loading="gen2"] [data-loading-title="gen2"],
+[data-spell-loading="gen2-vol2"] [data-loading-title="gen2-vol2"],
 [data-spell-loading="cinematic"] [data-loading-title="cinematic"],
 [data-spell-loading="linear-ext"] [data-loading-title="linear-ext"] { display: inline; }
 .spell-loading-card h1:focus { outline: none; }
@@ -96,7 +97,13 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .spell-lab-bar .ability { min-width: 0; }
 .spell-lab-bar .ability-icon { flex: none; color: var(--spell); background: color-mix(in srgb, var(--spell) 19%, var(--panel)); }
 .spell-lab-bar .ability-text { white-space: normal; }
-.spell-lab-banks { display: flex; gap: 3px; }
+.spell-lab-banks { display: flex; flex-wrap: wrap; gap: 3px; }
+.topbar:has(.spell-lab-banks:not([hidden])) { height: auto; min-height: 48px; padding-block: 6px; flex-wrap: wrap; gap: 8px; }
+.top-actions:has(.spell-lab-banks:not([hidden])) { flex-wrap: wrap; }
+@media (max-width: 880px) {
+  .top-actions:has(.spell-lab-banks:not([hidden])) { gap: 4px; }
+  .spell-lab-banks button { padding-inline: 7px; font-size: .78rem; }
+}
 .spell-lab-banks button[aria-pressed="true"] { border-color: #8ab187; color: #d9f3cc; }
 .spell-lab-bar.extended { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .lab-cooldown-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }

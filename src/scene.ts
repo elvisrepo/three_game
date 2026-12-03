@@ -6,6 +6,7 @@ import { buildCity, buildDungeon, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
 import { AbilityEffects } from './ability-effects'
+import type { Gen2Bank } from './gen2-spells'
 import type { Gen2Runtime } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
@@ -224,9 +225,9 @@ export class ArenaView {
   private linearExt: LinearExtRuntime | undefined
   private loadingLinearExt: Promise<void> | undefined
   private linearExtActive = false
-  private gen2: Gen2Runtime | undefined
-  private loadingGen2: Promise<void> | undefined
-  private gen2Active = false
+  private gen2 = new Map<Gen2Bank, Gen2Runtime>()
+  private loadingGen2 = new Map<Gen2Bank, Promise<void>>()
+  private gen2Active: Gen2Bank | undefined
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game) {
@@ -326,32 +327,42 @@ export class ArenaView {
     this.renderer.setSize(width, height)
     this.cinematics?.setSize(width, height, this.renderer.getPixelRatio())
     this.linearExt?.setSize(width, height, this.renderer.getPixelRatio())
-    this.gen2?.setSize(width, height)
+    if (this.gen2Active) this.gen2.get(this.gen2Active)?.setSize(width, height)
   }
 
-  get gen2Ready() { return !!this.gen2 }
-  get gen2Backend() { return this.gen2?.backend }
+  gen2Backend(bank: Gen2Bank) { return this.gen2.get(bank)?.backend }
 
-  loadGen2(onSpellsPrepared: (prepared: number, total: number) => void) {
+  loadGen2(bank: Gen2Bank, onSpellsPrepared: (prepared: number, total: number) => void) {
     if (!import.meta.env.DEV) return Promise.resolve()
-    this.loadingGen2 ??= import('./gen2-vfx/runtime.js').then(async ({ createGen2Runtime }) => {
-      this.gen2 = await createGen2Runtime(this.host.clientWidth, this.host.clientHeight, this.camera.clone(), onSpellsPrepared)
-      this.gen2.canvas.hidden = !this.gen2Active
-      this.host.append(this.gen2.canvas)
+    const existing = this.loadingGen2.get(bank)
+    if (existing) return existing
+    const loading = import('./gen2-vfx/runtime.js').then(async ({ createGen2Runtime }) => {
+      const runtime = await createGen2Runtime(bank, this.host.clientWidth, this.host.clientHeight, this.camera.clone(), onSpellsPrepared)
+      this.gen2.set(bank, runtime)
+      runtime.canvas.hidden = this.gen2Active !== bank
+      this.host.append(runtime.canvas)
       this.resize()
     }).catch(error => {
-      this.loadingGen2 = undefined
+      this.loadingGen2.delete(bank)
       throw error
     })
-    return this.loadingGen2
+    this.loadingGen2.set(bank, loading)
+    return loading
   }
 
-  setGen2Active(active: boolean) {
-    if (this.gen2Active === active) return
-    this.gen2Active = active
-    if (!this.gen2) return
-    this.gen2.canvas.hidden = !active
-    if (!active) this.gen2.reset()
+  setGen2Active(bank: Gen2Bank | undefined) {
+    if (this.gen2Active === bank) return
+    const previous = this.gen2Active && this.gen2.get(this.gen2Active)
+    if (previous) {
+      previous.canvas.hidden = true
+      previous.reset()
+    }
+    this.gen2Active = bank
+    const runtime = bank && this.gen2.get(bank)
+    if (runtime) {
+      runtime.canvas.hidden = false
+      this.resize()
+    }
   }
 
   get linearExtReady() { return !!this.linearExt }
@@ -698,7 +709,7 @@ export class ArenaView {
         spark.scale.set(0.125 * alpha * scale, 0.035 * alpha * scale, 0.04 * alpha * scale)
       })
     })
-    const gen2 = this.gen2Active && this.gen2
+    const gen2 = this.gen2Active && this.gen2.get(this.gen2Active)
     if (gen2) {
       gen2.update(game, simulationDelta)
       const actors = this.enemies.filter((model, index) => {

@@ -10,6 +10,7 @@ const vite = await createServer({
 after(() => vite.close())
 
 const { Game } = await vite.ssrLoadModule('/src/game.ts')
+const { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds } = await vite.ssrLoadModule('/src/gen2-spells.ts')
 const { readSnapshot } = await vite.ssrLoadModule('/src/saves.ts')
 const { maxXp, noviceXpCap } = await vite.ssrLoadModule('/src/progression.ts')
 
@@ -124,10 +125,23 @@ test('G5: Arcane Bolt fires along the Mage’s facing without a selected target'
 test('G6: showcase spells stay in the Lab and zero cooldown still owns one live cast per spell', () => {
   const campaign = restore({ className: 'Mage', xp: noviceXpCap, zone: 'yard' })
   assert.equal(campaign.useAbility('prismCathedral'), false)
+  assert.equal(gen2Vol2SpellIds.length, 10)
+  const shotsByBank = { gen2: gen2SpellIds, 'gen2-vol2': gen2Vol2SpellIds }
+  for (const [bank, ids] of Object.entries(shotsByBank)) {
+    for (const id of ids) {
+      assert.equal(gen2BankFor(id), bank)
+      assert.equal(campaign.useAbility(id), false)
+    }
+  }
   assert.equal(campaign.useAbility('abyssalMaw'), false)
   assert.equal(campaign.useAbility('pyreCrown'), false)
   assert.equal(campaign.useAbility('fireBoost'), false)
   const lab = new Game(true)
+  for (const id of gen2Vol2SpellIds) {
+    assert.equal(lab.useAbility(id, { x: 2, z: 2 }), true)
+    assert.equal(lab.useAbility(id, { x: 2, z: 2 }), false)
+    assert.deepEqual(lab.abilityBook.casts.at(-1).end, { x: 2, z: 2 })
+  }
   assert.equal(lab.useAbility('prismCathedral'), true)
   assert.equal(lab.useAbility('prismCathedral'), false)
   lab.abilityBook.setCooldownDuration('prismCathedral', 0)

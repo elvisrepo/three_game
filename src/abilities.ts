@@ -1,4 +1,4 @@
-import { gen2Spells, gen2SpellIds, type Gen2SpellId } from './gen2-spells'
+import { gen2AbilityMetadata, gen2SpellIds, gen2Vol2SpellIds, type Gen2SpellId } from './gen2-spells'
 import { cinematicSpells, cinematicSpellIds } from './cinematic-spells'
 import { linearExtSpells, linearExtSpellIds, type LinearExtSpellId } from './linear-ext-spells'
 import { direction, project, travelDistance } from './archery'
@@ -42,8 +42,8 @@ type CinematicId = keyof typeof cinematicSpells
 const cinema = Object.fromEntries(cinematicSpellIds.map(id => [id, {
   ...cinematicSpells[id], shape: 'cinematic', animation: 'GroundCast', duration: 30, damage: 0,
 }])) as Record<CinematicId, Definition & Cinematic>
-const gen2 = Object.fromEntries(gen2SpellIds.map(id => [id, {
-  ...gen2Spells[id], shape: 'gen2', aim: 'cursor', animation: 'GroundCast', range: 12, cooldown: 8, duration: 8, damage: 0,
+const gen2 = Object.fromEntries([...gen2SpellIds, ...gen2Vol2SpellIds].map(id => [id, {
+  ...gen2AbilityMetadata[id], shape: 'gen2', aim: 'cursor', animation: 'GroundCast', range: 12, cooldown: 8, duration: 8, damage: 0,
 }])) as Record<Gen2SpellId, Definition & Gen2>
 const linearExt = Object.fromEntries(linearExtSpellIds.map(id => [id, {
   ...linearExtSpells[id], shape: 'linear-ext', duration: Infinity, damage: 0,

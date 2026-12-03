@@ -7,25 +7,10 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { GPUFeatureName } from 'three/src/renderers/webgpu/utils/WebGPUConstants.js'
 import { abilities } from '../abilities'
 import { buildCourtyard } from '../courtyard'
-import { isGen2Spell } from '../gen2-spells'
-import { AbilityManager } from './abilities/AbilityManager.js'
-import { settings, zoneRadiusOf } from './config/settings.js'
-import { frame } from './core/FrameUniforms.js'
+import { gen2BankFor } from '../gen2-spells'
 import { LAYER } from './core/Layers.js'
-import { BurstSystem } from './effects/BurstSphere.js'
-import { CameraShake } from './effects/CameraShake.js'
-import { DecalSystem } from './effects/GroundDecals.js'
-import { FissureSystem } from './effects/GroundFissures.js'
-import { LightPool } from './effects/LightPool.js'
-import { ScreenFlash } from './effects/ScreenFlash.js'
-import { preloadModels } from './loaders/ModelCache.js'
-import { ParticleEngine } from './particles/ParticleEngine.js'
-import { PostProcessing } from './postprocessing/PostProcessing.js'
-import { rng } from './utils/rng.js'
 import { Dummies } from './world/Dummies.js'
-import { Ground } from './world/Ground.js'
 import { PlanarReflection } from './world/PlanarReflection.js'
-import { RuneCircle } from './world/RuneCircle.js'
 
 const sky = new URL('./spruit_sunrise.hdr', import.meta.url).href
 
@@ -48,8 +33,9 @@ class EncounterDummies extends Dummies {
     }
   }
 
-  constructor(environment) {
+  constructor(environment, minimumHitStrength = 0) {
     super(environment)
+    this.minimumHitStrength = minimumHitStrength
     for (const entry of this._entries.values()) {
       entry.ringX = entry.spec.x
       entry.ringZ = entry.spec.z
@@ -82,14 +68,18 @@ class EncounterDummies extends Dummies {
 
   hit(name, options) {
     super.hit(name, options)
-    if (options?.strength === 0) return
+    const strength = options?.strength ?? 0.7
+    if (strength === 0 || strength < this.minimumHitStrength) return
     for (const { enemy } of this._resolveTargets(name)) {
       if (enemy?.hp) this.game.hitCinematicTarget(enemy)
     }
   }
 }
 
-export async function createGen2Runtime(width, height, sourceCamera, onSpellsPrepared) {
+export async function createGen2Runtime(bank, width, height, sourceCamera, onSpellsPrepared) {
+  const suite = bank === 'gen2' ? await import('./suite.js') : await import('../gen2-vol2-vfx/suite.js')
+  const { frame, settings } = suite
+  const volumeTwo = bank === 'gen2-vol2'
   const gpu = navigator.gpu
   let device
   if (gpu) {
@@ -113,12 +103,18 @@ export async function createGen2Runtime(width, height, sourceCamera, onSpellsPre
     renderer.shadowMap.enabled = true
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     renderer.setSize(Math.max(1, width), Math.max(1, height), false)
-    const runtime = new Runtime(renderer)
-    const [hdr] = await Promise.all([new HDRLoader().loadAsync(sky), preloadModels()])
+    const runtime = new Runtime(renderer, bank, suite)
+    const [hdr] = await Promise.all([new HDRLoader().loadAsync(sky), suite.preloadModels?.()])
     hdr.mapping = EquirectangularReflectionMapping
     runtime.scene.environment = hdr
     frame.uEnvMap.value = hdr
-    if (isWebGL) await runtime.prepareFirstCasts(sourceCamera, onSpellsPrepared)
+    if (isWebGL || volumeTwo) {
+      if (volumeTwo) {
+        const scale = Math.min(1, 480 / Math.max(1, width), 300 / Math.max(1, height))
+        runtime.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)))
+      }
+      await runtime.prepareFirstCasts(sourceCamera, onSpellsPrepared)
+    }
     return runtime
   } catch (error) {
     try {
@@ -131,7 +127,11 @@ export async function createGen2Runtime(width, height, sourceCamera, onSpellsPre
 }
 
 class Runtime {
-  constructor(renderer) {
+  constructor(renderer, bank, suite) {
+    const { frame, AbilityManager, Ground, RuneCircle, ParticleEngine, LightPool, DecalSystem,
+      FissureSystem, BurstSystem, CameraShake, ScreenFlash, PostProcessing } = suite
+    this.bank = bank
+    this.suite = suite
     this.renderer = renderer
     this.backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'
     this.canvas = renderer.domElement
@@ -156,7 +156,7 @@ class Runtime {
     frame.uLightDir.value.copy(sun.position).normalize()
 
     const nativeRenderer = { gl: renderer }
-    const environment = { renderer: nativeRenderer, scene: this.scene }
+    const environment = { renderer: nativeRenderer, scene: this.scene, registerShadowCaster: material => material }
     this.yard = buildCourtyard(undefined, false).room
     this.runes = new RuneCircle(renderer.getMaxAnisotropy())
     this.reflection = new PlanarReflection(nativeRenderer)
@@ -166,7 +166,7 @@ class Runtime {
     this.ground.mesh.position.y = 0.001
     this.ground.mesh.updateMatrix()
     this.reflectionExclusions = [this.yard, this.ground.mesh]
-    this.dummies = new EncounterDummies(environment)
+    this.dummies = new EncounterDummies(environment, suite.LETHAL_HIT_STRENGTH)
     this.scene.add(this.yard, this.ground.mesh, this.dummies.group)
 
     this.particles = new ParticleEngine(this.scene)
@@ -194,6 +194,7 @@ class Runtime {
   }
 
   async prepareFirstCasts(sourceCamera, onSpellsPrepared) {
+    const { frame, rng } = this.suite
     const origin = new Vector3()
     const direction = new Vector3(0, 0, 1)
     const tick = 1 / 60
@@ -257,7 +258,7 @@ class Runtime {
   }
 
   update(game, delta) {
-    const casts = game.abilityBook.casts.filter(cast => isGen2Spell(cast.id))
+    const casts = game.abilityBook.casts.filter(cast => gen2BankFor(cast.id) === this.bank)
     const next = casts.at(-1)
     if (this.enemies !== game.enemies) {
       this.reset()
@@ -268,7 +269,7 @@ class Runtime {
       this.reset()
       this.cast = next
       const { element } = abilities[next.id]
-      this.dummies.bind(game, next, zoneRadiusOf(element))
+      this.dummies.bind(game, next, this.suite.zoneRadiusOf(element))
       this.ground.uniforms.uRuneCentre.value.set(next.end.x, next.end.z)
       this.manager.cast(new Vector3(next.end.x, 0, next.end.z),
         new Vector3(next.direction.x, 0, next.direction.z), 0, element)
@@ -289,6 +290,7 @@ class Runtime {
   }
 
   advanceEffects(delta) {
+    const { frame, settings } = this.suite
     this.elapsed += delta
     frame.uTime.value = this.elapsed
     frame.uDelta.value = delta
@@ -307,6 +309,7 @@ class Runtime {
   }
 
   updateCamera(source) {
+    const { frame } = this.suite
     const { camera } = this
     const { left, right, top, bottom, near, far, zoom } = source
     Object.assign(camera, { left, right, top, bottom, near, far, zoom })
@@ -335,7 +338,7 @@ class Runtime {
     const { camera } = this
     this.reflection.updateCamera(camera)
     this.post.renderDepth()
-    this.manager.preRender(this.renderer, camera, this.reflection.reflectCamera)
+    this.manager.preRender?.(this.renderer, camera, this.reflection.reflectCamera)
     this.reflection.render(this.scene, camera, this.reflectionExclusions)
     this.post.sync(this.elapsed, this.flash)
     this.post.render()

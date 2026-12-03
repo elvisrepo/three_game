@@ -21,8 +21,38 @@ export const gen2Spells = {
     description: 'Call circling wraiths and spectral flames that draw spirits from their targets.' },
 } as const
 
-export type Gen2SpellId = keyof typeof gen2Spells
-export const gen2SpellIds = Object.keys(gen2Spells) as Gen2SpellId[]
-export function isGen2Spell(id: string): id is Gen2SpellId {
-  return Object.hasOwn(gen2Spells, id)
+export const gen2Vol2Spells = {
+  inkKraken: { name: 'Ink Kraken', element: 'ink', icon: '≋', color: 0xe8473a,
+    description: 'Open an ink seal and summon tentacles that lash the area.' },
+  eventHorizon: { name: 'Event Horizon', element: 'horizon', icon: '◉', color: 0xa77bff,
+    description: 'Form a black hole that erupts into a luminous shock dome.' },
+  tempestCrown: { name: 'Tempest Crown', element: 'tempest', icon: 'ϟ', color: 0x9d8bff,
+    description: 'Unleash a vortex, lightning pylons, and molten fissures.' },
+  paperDragon: { name: 'Paper Dragon', element: 'paper', icon: '◈', color: 0x3d8bff,
+    description: 'Fold a flock of paper cranes into a dragon wreathed in blue fire.' },
+  thousandBlades: { name: 'Thousand Blades', element: 'blades', icon: '⚔', color: 0x5fe8ff,
+    description: 'Rain down a halo of blades before a giant sword shatters the dome.' },
+  bloodEclipse: { name: 'Blood Eclipse', element: 'eclipse', icon: '☽', color: 0xff2a3c,
+    description: 'Raise a crimson eclipse and split it with a pillar of light.' },
+  glitchCascade: { name: 'Glitch Cascade', element: 'glitch', icon: '▦', color: 0x2af0ff,
+    description: 'Drop a wireframe cube that breaks into voxels and neon shockwaves.' },
+  sakuraTempest: { name: 'Sakura Tempest', element: 'sakura', icon: '✿', color: 0xff8fc8,
+    description: 'Grow a cherry tree that bursts into petals and sweeping slashes.' },
+  starfallBarrage: { name: 'Starfall Barrage', element: 'starfall', icon: '✦', color: 0xff7a2a,
+    description: 'Call down a meteor barrage ending in an expanding fireball.' },
+  maelstromTide: { name: 'Maelstrom Tide', element: 'maelstrom', icon: '∿', color: 0x2fd6c8,
+    description: 'Summon a water serpent that crashes down from a whirlpool.' },
+} as const
+
+export type Gen2Bank = 'gen2' | 'gen2-vol2'
+export function isGen2Bank(value: string | null): value is Gen2Bank {
+  return value === 'gen2' || value === 'gen2-vol2'
+}
+export const gen2AbilityMetadata = { ...gen2Spells, ...gen2Vol2Spells }
+export type Gen2SpellId = keyof typeof gen2AbilityMetadata
+export const gen2SpellIds = Object.keys(gen2Spells) as (keyof typeof gen2Spells)[]
+export const gen2Vol2SpellIds = Object.keys(gen2Vol2Spells) as (keyof typeof gen2Vol2Spells)[]
+export function gen2BankFor(id: string): Gen2Bank | undefined {
+  if (Object.hasOwn(gen2Spells, id)) return 'gen2'
+  if (Object.hasOwn(gen2Vol2Spells, id)) return 'gen2-vol2'
 }
