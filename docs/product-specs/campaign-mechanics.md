@@ -20,6 +20,16 @@ The **Cistern** is the second room of Ruined Floodgate, between the Sluice and t
 
 Give each room a job. In Ruined Floodgate, the Sluice can teach melee windups, the Cistern can test routes and target priorities around pillars, and the Stone Guardian can combine movement and openings to attack. Ashen Pumpworks adds heated lanes and Cinderlings. Embervault brings the campaign to Ashwing. Play the route from a fresh save at ×1 XP and compare Warrior, Mage, and Archer from the same progression milestone before expanding the campaign.
 
+### Single-player scope and future party play
+
+Finish the full campaign as a single-player game before revisiting party play. Design and balance the route from Floodgate City to Ashwing for one player and give the final clear an explicit victory screen. AI companions and online co-op are optional directions to consider after the solo campaign is complete.
+
+For an AI companion playtest, try the Cistern and Stone Guardian with one ally that can follow the player and attack their target. The encounter can run locally with browser-local saves. Check whether splitting the guard and caster creates a useful choice and whether the Guardian's telegraphs stay readable when either party member can draw an attack.
+
+An online prototype could use a private two-player room, an invite link, temporary guest sessions, and preset characters. Each browser would send move, target, and cast commands over a secure WebSocket and render the state sent back by a single server-run encounter. Validate commands and test disconnects, rejoining, retries, and combat timing under latency. Use one dungeon to test the experience before choosing how online progression should work.
+
+If online runs later award lasting XP or gear, decide who owns each character and where clears, loot claims, and vault transfers live. A durable player identity allows recovery and cross-device play. Server-owned records would let both players keep their own rewards and prevent a retry or reconnect from paying out the same clear twice. The [current architecture](../../ARCHITECTURE.md#structural-decisions-and-ownership) uses browser-local campaign saves.
+
 ## Game controls
 
 | Input | Campaign action |
