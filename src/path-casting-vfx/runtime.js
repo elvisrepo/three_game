@@ -2,6 +2,8 @@ import { CurvePath, Group, LineCurve3, Vector3 } from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { isDrawnSpell } from '../path-casting'
 import { AbilityPhase } from './abilities/Ability.js'
+import { patchOnBeforeCompile } from '../cinematic-vfx/utils/shaderPatch.js'
+import { EarthAbility } from './abilities/EarthAbility.js'
 import { FireAbility } from './abilities/FireAbility.js'
 import { WaterAbility } from './abilities/WaterAbility.js'
 import { settings } from './config/settings.js'
@@ -52,14 +54,19 @@ class Runtime {
     this.bursts = new BurstSystem(this.stage)
     this.lights = new LightPool(this.stage)
     this.flash = new ScreenFlash()
-    const shake = { add: strength => { this.shake = Math.min(0.16, this.shake + strength * 0.025) } }
+    const shake = {
+      add: strength => { this.shake = Math.min(0.16, this.shake + strength * 0.025) },
+      rumble: strength => { this.shake = Math.max(this.shake, Math.min(0.035, strength * 0.12)) },
+    }
+    const environment = { registerShadowCasterWithPatch: patchOnBeforeCompile }
     const context = {
-      scene: this.stage, camera, particles: this.particles, decals: this.decals,
+      scene: this.stage, camera, environment, particles: this.particles, decals: this.decals,
       bursts: this.bursts, lights: this.lights, flash: this.flash, shake,
     }
     this.abilities = new Map([
       ['fireTrail', new FireAbility(context)],
       ['waterSurge', new WaterAbility(context)],
+      ['faultLine', new EarthAbility(context)],
     ])
     this.active = new Map()
     for (const ability of this.abilities.values()) this.stage.add(ability.group)
@@ -167,6 +174,7 @@ class Runtime {
           this.updateEffects(tick)
           this.stage.traverseVisible(node => {
             if (!node.isMesh || node.geometry.drawRange.count === 0 || drawn.has(node)) return
+            if (node.isInstancedMesh && node.count === 0) return
             drawn.add(node)
             draw = true
           })

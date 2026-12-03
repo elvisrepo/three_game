@@ -11,6 +11,11 @@ export const drawnSpells = {
     icon: '≋', color: 0x75dfff, range: 12, cooldown: 6, damage: 46, radius: 2.5,
     duration: 8, animation: 'ThrowCast', shape: 'drawn-path', aim: 'path',
   },
+  faultLine: {
+    name: 'Fault Line', description: 'Draw a fracture through the ground and raise a stone tower at its end.',
+    icon: '▲', color: 0xefaf74, range: 12, cooldown: 7, damage: 60, radius: 2.6,
+    duration: 10, animation: 'GroundCast', shape: 'drawn-path', aim: 'path',
+  },
 } as const
 
 export type DrawnSpellId = keyof typeof drawnSpells

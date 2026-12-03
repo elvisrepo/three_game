@@ -165,7 +165,7 @@ test('G6: drawn spells clip routes and deal damage once at impact in the Lab', a
   const { drawnPathLength, prepareDrawnPath } = await vite.ssrLoadModule('/src/path-casting.ts')
   const { yardNavigation } = await vite.ssrLoadModule('/src/navigation.ts')
   const campaign = restore({ className: 'Mage', xp: noviceXpCap, zone: 'yard' })
-  for (const [id, damage] of [['fireTrail', 52], ['waterSurge', 46]]) {
+  for (const [id, damage] of [['fireTrail', 52], ['waterSurge', 46], ['faultLine', 60]]) {
     assert.equal(campaign.beginDrawnSpell(id), false)
     assert.equal(campaign.useDrawnSpell(id, [{ x: 0, z: 0 }]), false)
 

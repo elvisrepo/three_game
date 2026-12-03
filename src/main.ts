@@ -249,7 +249,8 @@ function updateHud() {
   setText(hud.title, game.spellLab ? 'Training Yard · Spell Lab' : game.region.name)
   setText(hud.subtitle, game.spellLab ? (labBank === 'cinematic'
     ? 'Left-click to move. Aim at the ground or hover a foe, then press 1–9 to cast.'
-    : labBank === 'path-casting' ? 'Hold 1 or 2 and draw from your character, then release to cast. Esc cancels.'
+    : labBank === 'path-casting' ? 'Hold ' + drawnSpellIds.map((_, index) => index + 1).join(', ')
+      + ' and draw from your character, then release to cast. Esc cancels.'
     : labBank === 'linear-ext' ? 'Aim with the cursor and press 1–7 to cast. Press 8, 9, or 0 to toggle a self-buff.'
     : isGen2Bank(labBank) ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.') : game.region.subtitle)
