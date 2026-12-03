@@ -1,5 +1,5 @@
 import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
-import { cruciblePiers } from './crucible'
+import { crucibleBlockers, crucibleBounds, crucibleGate } from './crucible'
 import { masteryLevel, promotionLevel, specializationLevel } from './progression'
 
 export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic' | 'embervault'
@@ -8,7 +8,7 @@ export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake' | 'emberhal
 export type Zone = 'city' | 'field' | 'yard' | 'crucible' | DungeonRoom
 export type DungeonEntry = 'sluice' | 'intake' | 'heroic' | 'emberhall'
 export type LandmarkId = Zone | 'trainer' | 'loot' | 'portal'
-export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden' | 'dragon' | 'veyr'
+export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden' | 'dragon' | 'veyr' | 'demon'
 export const isBossEnemy = (kind: EnemyKind) => kind === 'guardian' || kind === 'warden' || kind === 'dragon' || kind === 'veyr'
 export function inDungeon(zone: Zone): zone is DungeonRoom {
   return isBossRoom(zone) || zone === 'sluice' || zone === 'cistern' || zone === 'intake' || zone === 'emberhall'
@@ -82,9 +82,16 @@ type Region = {
 }
 export const regions: Record<Zone, Region> = {
   crucible: {
-    name: 'Sunken Crucible', subtitle: 'Use the piers to block Veyr’s beam. Leave the marked stone before it erupts.',
-    spawn: { x: 1.85, z: 6.85 }, navigation: createNavigation([...cruciblePiers]), landmarks: [],
-    enemies: [{ id: 'veyr', name: 'Veyr, the Crucible Mage', kind: 'veyr', position: { x: 0, z: -5.35 }, maxHp: 425, xp: 0 }],
+    name: 'Sunken Crucible', subtitle: 'Clear the winged sentries to open the lava bridge.',
+    spawn: { x: 0.8, z: 38 }, navigation: createNavigation(crucibleBlockers, crucibleBounds), landmarks: [],
+    enemies: [
+      { id: 'veyr', name: 'Veyr, the Crucible Mage', kind: 'veyr', position: { x: 0, z: -5.35 }, maxHp: 425, xp: 0 },
+      { id: 'sentry-w', name: 'Cinder Sentry', kind: 'demon', position: { x: -3.7, z: 34.0 }, maxHp: 43, xp: 0 },
+      { id: 'sentry-e', name: 'Cinder Sentry', kind: 'demon', position: { x: 4.4, z: 33.15 }, maxHp: 43, xp: 0 },
+      { id: 'sentry-flank-w', name: 'Cinder Sentry', kind: 'demon', position: { x: -4.05, z: 29.5 }, maxHp: 47, xp: 0 },
+      { id: 'sentry-flank-e', name: 'Cinder Sentry', kind: 'demon', position: { x: 4.1, z: 27.9 }, maxHp: 47, xp: 0 },
+      { id: 'sentry-gate', name: 'Cinder Sentry', kind: 'demon', position: { x: 0, z: 26.15 }, maxHp: 54, xp: 0 },
+    ],
   },
   city: {
     name: 'Floodgate City', subtitle: 'The road north leads to the Briarfields.',
@@ -190,4 +197,9 @@ export const regions: Record<Zone, Region> = {
       { id: 'ashwing', name: 'Ashwing', kind: 'dragon', position: { x: 0, z: -3.45 }, maxHp: 560, xp: 0 },
     ],
   },
+}
+
+export const sealedCrucible: Region = {
+  ...regions.crucible,
+  navigation: createNavigation([...crucibleBlockers, crucibleGate], crucibleBounds),
 }

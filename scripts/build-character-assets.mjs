@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { buildDragon } from './dragon-model.mjs'
-import { sculptVeyr } from './veyr-model.mjs'
+import { sculptCinderDemon, sculptVeyr } from './veyr-model.mjs'
 
 // GLTFExporter uses FileReader to assemble the binary buffer in a browser.
 globalThis.FileReader ??= class {
@@ -80,10 +80,12 @@ function buildCharacter(kind) {
   const guard = kind === 'gate-guard' || guardian
   const mage = kind === 'mage'
   const veyr = kind === 'veyr'
+  const demon = kind === 'cinder-demon'
   const archer = kind === 'archer'
   const caster = kind === 'rune-caster' || mage || veyr
   const root = new THREE.Group()
-  root.name = veyr ? 'Veyr' : warden ? 'FurnaceWarden' : guardian ? 'StoneGuardian' : guard ? 'GateGuard' : mage ? 'Mage' : caster ? 'RuneCaster' : archer ? 'Archer' : 'Novice'
+  root.name = veyr ? 'Veyr' : demon ? 'CinderDemon' : warden ? 'FurnaceWarden' : guardian ? 'StoneGuardian'
+    : guard ? 'GateGuard' : mage ? 'Mage' : caster ? 'RuneCaster' : archer ? 'Archer' : 'Novice'
   const joints = {}
 
   function joint(name, parent, position) {
@@ -150,6 +152,12 @@ function buildCharacter(kind) {
   }
 
   const cape = joint('Cape', chest, [0, 0.43, -0.29])
+  if (demon) {
+    joint('WingR', chest, [0.29, 0.47, -0.24])
+    joint('WingL', chest, [-0.29, 0.47, -0.24])
+    const tail = joint('Tail', hips, [0, -0.02, -0.21])
+    joint('TailTip', tail, [0.08, -0.46, -0.72])
+  }
   plate(cape, cloth, [0, 0, 0], [
     [-0.36, 0], [0.36, 0], [0.42, -0.66], [0.25, caster ? -1.11 : -0.83], [-0.30, caster ? -1.11 : -0.85], [-0.44, -0.71],
   ], 0.055).rotation.x = 0.16
@@ -210,6 +218,10 @@ function buildCharacter(kind) {
     ArmR: [-0.2, 0, 0.28], ArmL: [-0.08, 0, -0.28], ElbowR: [-0.7, 0, 0], ElbowL: [-0.3, 0, 0],
     Cape: [0.20, 0, 0],
   }
+  if (demon) Object.assign(neutral, {
+    ArmR: [-0.32, 0.17, 0.27], ArmL: [-0.32, -0.17, -0.27], ElbowR: [-0.73, 0, 0], ElbowL: [-0.73, 0, 0],
+    WingR: [0.19, 0.67, -0.18], WingL: [0.19, -0.67, 0.18], Tail: [-0.1, 0.42, 0.03], TailTip: [0.22, 0.45, 0.12],
+  })
   if (caster) {
     neutral.ArmR = [-0.55, 0, 0.48]
     neutral.ElbowR = [-0.22, 0, 0.18]
@@ -246,9 +258,17 @@ function buildCharacter(kind) {
     LegR: [swing, 0, -0.08], LegL: [-swing, 0, 0.08],
     KneeR: [rightKnee, 0, 0], KneeL: [leftKnee, 0, 0],
     Cape: [0.54 + swing * 0.15, swing * 0.12, 0],
+    ...(demon ? {
+      WingR: [0.14 + swing * 0.16, 0.76, -0.16], WingL: [0.14 - swing * 0.16, -0.76, 0.16],
+      Tail: [0.02, 0.39 + swing * 0.27, 0.04], TailTip: [0.15, 0.40 - swing * 0.21, 0.15],
+    } : {}),
+  })
+  const idleRise = { Chest: [-0.055, 0.045, 0.025], Head: [-0.034, 0, 0], Cape: [0.26, 0.06, 0] }
+  if (demon) Object.assign(idleRise, {
+    WingR: [0.05, 0.57, -0.07], WingL: [0.05, -0.57, 0.07], Tail: [-0.04, 0.31, 0.04], TailTip: [0.28, 0.54, 0.18],
   })
   const clips = [
-    clip('Idle', 2.3, [[0, neutral], [0.5, { Chest: [-0.055, 0.045, 0.025], Head: [-0.034, 0, 0], Cape: [0.26, 0.06, 0] }], [1, neutral]]),
+    clip('Idle', 2.3, [[0, neutral], [0.5, idleRise], [1, neutral]]),
     clip('Run', guard ? 0.69 : 0.48, [[0, stride(0.66, 0.22, 0.62)], [0.25, stride(0, 0.85, 0.13)],
       [0.5, stride(-0.66, 0.62, 0.22)], [0.75, stride(0, 0.13, 0.85)], [1, stride(0.66, 0.22, 0.62)]]),
     clip('Hit', 0.17, [[0, { Chest: [-0.31, -0.12, 0.21], Head: [-0.20, 0, -0.12], ArmL: [-0.46, 0, -0.58] }], [1, neutral]]),
@@ -275,6 +295,17 @@ function buildCharacter(kind) {
       clip('SweepRelease', 0.32, [[0, sweepHit], [0.22, sweepHit], [1, neutral]]),
       clip('SigilWindup', 1.48, [[0, neutral], [0.42, ready], [0.82, ready], [1, impact]]),
       clip('SigilRelease', 0.32, [[0, impact], [0.32, impact], [1, neutral]]),
+    )
+  } else if (demon) {
+    const clawReady = { Chest: [-0.25, -0.39, 0.13], Head: [0.1, 0.14, -0.03],
+      ArmR: [-1.47, -0.16, 0.79], ElbowR: [-0.65, 0, 0], ArmL: [-0.78, -0.2, -0.42],
+      WingR: [-0.16, 0.28, 0.11], WingL: [-0.16, -0.28, -0.11], Tail: [0.21, 0.73, -0.02] }
+    const clawHit = { Chest: [0.36, 0.57, -0.18], Head: [-0.12, -0.18, 0.04],
+      ArmR: [-1.25, -0.38, -0.67], ElbowR: [-0.24, 0, 0], ArmL: [0.28, 0, -0.56],
+      WingR: [0.58, 0.72, -0.32], WingL: [0.58, -0.72, 0.32], Tail: [0.12, 0.2, -0.19] }
+    clips.push(
+      clip('Windup', 0.93, [[0, neutral], [0.41, clawReady], [0.80, clawReady], [1, clawHit]]),
+      clip('Slam', 0.32, [[0, clawHit], [0.26, clawHit], [1, neutral]]),
     )
   } else if (guard) {
     clips.push(
@@ -341,13 +372,14 @@ function buildCharacter(kind) {
     )
   }
   if (veyr) sculptVeyr(root, joints)
+  if (demon) sculptCinderDemon(root, joints)
   return { root, clips }
 }
 
 const target = new URL('../public/models/', import.meta.url)
 await mkdir(target, { recursive: true })
 const requested = new Set(process.argv.slice(2))
-for (const [name, scale] of [['novice', 1.07], ['gate-guard', 1.20], ['rune-caster', 1.13], ['mage', 1.04], ['stone-guardian', 1.95], ['furnace-warden', 2.15], ['archer', 1.08], ['ashwing', 1], ['veyr', 1.72]]) {
+for (const [name, scale] of [['novice', 1.07], ['gate-guard', 1.20], ['rune-caster', 1.13], ['mage', 1.04], ['stone-guardian', 1.95], ['furnace-warden', 2.15], ['archer', 1.08], ['ashwing', 1], ['veyr', 1.72], ['cinder-demon', 1.12]]) {
   if (requested.size && !requested.has(name)) continue
   const { root, clips } = name === 'ashwing' ? buildDragon() : buildCharacter(name)
   root.scale.setScalar(scale)

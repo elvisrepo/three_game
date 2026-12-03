@@ -156,7 +156,9 @@ function fighter(kind: 'player' | 'mage' | 'archer' | EnemyKind) {
       console.warn('Could not load Mixamo warrior', error)
       return loadCharacter('novice')
     })
-    : loadCharacter(kind === 'archer' ? 'archer' : kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster' : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : kind === 'dragon' ? 'ashwing' : kind === 'veyr' ? 'veyr' : 'gate-guard', kind === 'scout')
+    : loadCharacter(kind === 'archer' ? 'archer' : kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster'
+      : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : kind === 'dragon' ? 'ashwing'
+        : kind === 'veyr' ? 'veyr' : kind === 'demon' ? 'cinder-demon' : 'gate-guard', kind === 'scout')
   const ready = load.then(character => {
     group.remove(rig)
     group.add(character.root)
@@ -197,6 +199,7 @@ export class ArenaView {
   })
   private sigils = [marker(0xff7548), marker(0xff7548)]
   private crucibleMark = marker(0xff9a58)
+  private crucibleGate: THREE.Object3D | undefined
   private crucibleBeam = new THREE.Group()
   private crucibleBeamFloor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0xff7b42, transparent: true, depthWrite: false }))
@@ -252,7 +255,10 @@ export class ArenaView {
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game) {
-    if (game.zone === 'crucible') this.maps.crucible = buildCrucible()
+    if (game.zone === 'crucible') {
+      this.maps.crucible = buildCrucible()
+      this.crucibleGate = this.maps.crucible.room.getObjectByName('CrucibleGate')
+    }
     this.scene.add(this.mageEffects.group, this.abilityEffects.group, this.facing)
     this.scene.background = new THREE.Color(0x182025)
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -284,8 +290,9 @@ export class ArenaView {
     this.trainer.group.position.set(-7.9, 0, 1.05)
     this.trainer.group.rotation.y = 0.30
     this.maps.city.room.add(this.trainer.group, this.portal.group)
-    this.strikes = regions.field.enemies.map(() => marker(0xff7548))
-    this.charges = regions.field.enemies.map(() => runeCharge())
+    const markerCount = Math.max(regions.field.enemies.length, game.enemies.length)
+    this.strikes = Array.from({ length: markerCount }, () => marker(0xff7548))
+    this.charges = Array.from({ length: markerCount }, () => runeCharge())
     this.scene.add(...this.charges, this.sweep.group, this.breath.group, ...this.sigils.map(item => item.group), ...this.heatTiles.map(tile => tile.group))
     this.crucibleBeamBorder.position.y = 0.005
     this.crucibleBeamCore.position.y = 1.68
@@ -334,12 +341,13 @@ export class ArenaView {
     for (const model of this.enemies) this.scene.remove(model.group)
     for (const item of this.strikes) item.group.visible = false
     for (const charge of this.charges) if (charge) charge.visible = false
-    this.enemies = game.enemies.map(enemy => {
+    this.enemies = game.enemies.map((enemy, index) => {
       const key = game.zone + '/' + enemy.id
       const model = this.enemyModels.get(key) ?? fighter(enemy.kind)
       this.enemyModels.set(key, model)
       if (!prior?.includes(enemy)) model.fellAt = null
       model.group.position.set(enemy.position.x, 0, enemy.position.z)
+      if (enemy.kind === 'demon') model.group.scale.setScalar(0.94 + (index % 3) * 0.06)
       this.scene.add(model.group)
       return model
     })
@@ -609,6 +617,7 @@ export class ArenaView {
   }
 
   private renderCrucible(game: Game, time: number) {
+    if (this.crucibleGate) this.crucibleGate.position.y = game.crucibleGateClosed ? 0 : 3.25
     const strike = game.zone === 'crucible' ? game.enemies[0]?.strike : null
     const seal = game.crucibleSeal
     const mark = strike?.pattern === 'crucible-mark' ? strike.center : seal?.center
@@ -640,10 +649,13 @@ export class ArenaView {
     this.syncWorld(game)
     const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
     const elapsed = THREE.MathUtils.clamp(time - (this.priorViewTime ?? time), 0, 0.1)
-    const blend = this.resetView ? 1 : game.spellLab ? 1 - Math.exp(-11 * elapsed) : 0.11
+    const crucible = game.zone === 'crucible'
+    const blend = this.resetView ? 1 : game.spellLab || crucible ? 1 - Math.exp(-11 * elapsed) : 0.11
     this.priorViewTime = time
-    this.cameraFocus.x += (game.player.position.x * focus - this.cameraFocus.x) * blend
-    this.cameraFocus.z += (game.player.position.z * focus - this.cameraFocus.z) * blend
+    const focusX = crucible ? THREE.MathUtils.clamp(game.player.position.x * 0.35, -3.2, 3.2) : game.player.position.x * focus
+    const focusZ = crucible ? THREE.MathUtils.clamp(game.player.position.z - 2, 0, 33.5) : game.player.position.z * focus
+    this.cameraFocus.x += (focusX - this.cameraFocus.x) * blend
+    this.cameraFocus.z += (focusZ - this.cameraFocus.z) * blend
     this.resetView = false
     this.camera.position.set(5 + this.cameraFocus.x, 25, 20 + this.cameraFocus.z)
     this.camera.lookAt(this.cameraFocus.x, 0, this.cameraFocus.z)

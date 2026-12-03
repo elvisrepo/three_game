@@ -345,6 +345,7 @@ test('G13: Veyr’s beam stops at cover and a marked pier burns during recovery'
   const veyr = game.enemies[0]
   assert.equal(game.usesCampaignSaves, false)
   assert.equal(readSnapshot(game.snapshot()), null)
+  for (const sentry of game.enemies.slice(1)) game.hurtEnemy(sentry, sentry.hp)
   game.player.position = { x: 0, z: 4.65 }
   game.step(0.4)
   assert.equal(veyr.strike.pattern, 'crucible-beam')
@@ -366,6 +367,7 @@ test('G13: Veyr’s beam stops at cover and a marked pier burns during recovery'
   game.returnToSpawn()
   assert.equal(game.crucibleSeal, null)
   assert.equal(game.player.hp, health)
+  for (const sentry of game.enemies.slice(1)) game.hurtEnemy(sentry, sentry.hp)
   game.player.position = { x: 3, z: 3.15 }
   game.step(0.4)
   game.step(crucibleTiming.beam)
@@ -376,4 +378,35 @@ test('G13: Veyr’s beam stops at cover and a marked pier burns during recovery'
   assert.equal(game.phase, 'cleared')
   assert.equal(game.xp, xp)
   assert.deepEqual(game.unclaimedLoot, [])
+})
+
+test('G14: five sentries gate the bridge, and navigation keeps movement above the lava', async () => {
+  const { crucibleBridge } = await vite.ssrLoadModule('/src/crucible.ts')
+  const { travelDistance } = await vite.ssrLoadModule('/src/archery.ts')
+  const game = new Game(false, undefined, 'Mage')
+  const sentries = game.enemies.filter(enemy => enemy.kind === 'demon')
+  const boss = game.enemies[0]
+  const entrance = { x: 0, z: 27 }
+  const arena = { x: 0, z: 7 }
+  assert.equal(sentries.length, 5)
+  assert.ok(game.crucibleGateClosed)
+  assert.deepEqual(game.region.navigation.findPath(entrance, arena), [])
+  assert.equal(travelDistance({ position: { x: 0, z: 37 }, direction: { x: 0, z: -1 } }, 6, game.region.navigation.clearShot), 6)
+  game.player.position = arena
+  game.step(0.5)
+  assert.equal(boss.active, false)
+  for (const sentry of sentries) game.hurtEnemy(sentry, sentry.hp)
+  assert.equal(game.crucibleGateClosed, false)
+  assert.equal(game.phase, 'fighting')
+  assert.deepEqual(game.region.navigation.findPath(entrance, arena), [arena])
+  const bridge = { x: 0, z: (crucibleBridge.far + crucibleBridge.near) / 2 }
+  assert.equal(game.region.navigation.clearLine(bridge, { x: 10, z: bridge.z }), false)
+  game.player.position = entrance
+  game.player.hp = 32
+  game.move(arena)
+  for (let i = 0; i < 215; i++) game.step(1 / 60)
+  assert.equal(game.player.hp, game.player.maxHp)
+  game.returnToSpawn()
+  assert.ok(game.crucibleGateClosed)
+  assert.equal(game.enemies.filter(enemy => enemy.kind === 'demon' && enemy.hp).length, 5)
 })

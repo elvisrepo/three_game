@@ -2,11 +2,11 @@ import type { DrawnSpellId } from './path-casting'
 import { distance, type Point } from './navigation'
 import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, noviceXpCap, promotionLevel,
   specializationLevel, specializations, type ClassName, type Promotion, type Specialization } from './progression'
-import { bossDungeons, cityPortal, dungeonDestinations, inDungeon, isBossEnemy, isBossRoom, regions,
+import { bossDungeons, cityPortal, dungeonDestinations, inDungeon, isBossEnemy, isBossRoom, regions, sealedCrucible,
   type DungeonEntry, type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
 import { dragonStrike, dragonTiming, flightPosition } from './dragon'
-import { beamContains, crucibleBeam, crucibleBeamWidth, crucibleMarkRadius, crucibleTiming, nearestCruciblePier } from './crucible'
+import { beamContains, crucibleBeam, crucibleBeamWidth, crucibleBridge, crucibleMarkRadius, crucibleTiming, nearestCruciblePier } from './crucible'
 import { campaignId, canEquipItem, equipmentForInventory, gearStats, isItemId, itemDefinition, lootClaimKey, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { contactDistance, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
@@ -119,6 +119,7 @@ export class Game {
   heatLanes: HeatLane[] = []
   heatRemaining = 0
   crucibleSeal: { center: Point; remaining: number; nextPulse: number } | null = null
+  private crucibleArenaEntered = false
   masteryCooldown = 0
   private heatTick = 0
   private wardenWaves = 0
@@ -136,7 +137,10 @@ export class Game {
   private guardianSequence = 0
   private defeatedField = new Set<string>()
 
-  get region() { return regions[this.zone] }
+  get crucibleGateClosed() {
+    return this.zone === 'crucible' && this.enemies.some(enemy => enemy.kind === 'demon' && enemy.hp > 0)
+  }
+  get region() { return this.crucibleGateClosed ? sealedCrucible : regions[this.zone] }
   get lootAtChest() {
     if (!isBossRoom(this.zone) || this.phase !== 'cleared') return undefined
     const dungeon = bossDungeons[this.zone]
@@ -569,6 +573,7 @@ export class Game {
     this.wardenWaves = 0
     this.heatLanes = []
     this.crucibleSeal = null
+    this.crucibleArenaEntered = false
     this.heatRemaining = this.heatTick = this.masteryCooldown = 0
     this.specializationCooldown = this.riposteTime = this.riposteHealth = 0
     this.counterReady = false
@@ -595,7 +600,7 @@ export class Game {
         : roomCleared ? (isBossRoom(zone) ? this.lootAtChest
           ? 'Dungeon cleared. Collect the chest.' : 'Dungeon cleared. Return to Floodgate City.'
           : 'Passage opened. Continue through the north gate.')
-          : inDungeon(zone) ? this.region.subtitle : 'Approach an enemy to begin.'
+            : inDungeon(zone) || zone === 'crucible' ? this.region.subtitle : 'Approach an enemy to begin.'
   }
 
   move(point: Point) {
@@ -902,13 +907,15 @@ export class Game {
     this.effect(center, radius, rush ? 'rush' : skill, from)
     let hits = 0
     const level = this.level
+    const gateWasClosed = this.crucibleGateClosed
     for (const enemy of this.enemies) {
       if (!enemy.hp || distance(enemy.position, center) > radius) continue
       if ((skill === 'cleave' || rush) && !this.region.navigation.clearLine(center, enemy.position)) continue
       this.hurtEnemy(enemy, damage + bonus)
       hits++
     }
-    if (this.phase === 'fighting' && this.level === level && (this.zone !== 'field' || hits === 0)) {
+    if (this.phase === 'fighting' && this.level === level && gateWasClosed === this.crucibleGateClosed
+      && (this.zone !== 'field' || hits === 0)) {
       this.notice = hits ? name + ' hit ' + hits + (hits === 1 ? ' enemy.' : ' enemies.') : name + ' missed.'
     }
   }
@@ -937,6 +944,10 @@ export class Game {
       this.path = []
     }
     this.notice = enemy.name + ' defeated.'
+    if (enemy.kind === 'demon' && !this.crucibleGateClosed) {
+      this.notice = 'The bridge gate is open. Cross the lava channel to reach Veyr.'
+      this.playCue?.('passage-open')
+    }
     if (this.zone === 'field' && !this.defeatedField.has(enemy.id)) {
       const level = this.level
       this.defeatedField.add(enemy.id)
@@ -1100,6 +1111,13 @@ export class Game {
       }
     }
     walk(player, this.path, 6.1 * dt)
+    if (this.zone === 'crucible' && !this.crucibleArenaEntered && !this.crucibleGateClosed
+      && player.position.z < crucibleBridge.far) {
+      this.crucibleArenaEntered = true
+      player.hp = player.maxHp
+      this.mana = manaRules.maximum
+      this.notice = 'Veyr’s arena · Use a pier to block his beam.'
+    }
     this.updateProjectiles(dt)
     this.mageFields = this.mageFields.filter(field => (field.remaining -= dt) > 0)
     for (const field of this.mageFields) this.applyMageField(field)
@@ -1146,6 +1164,7 @@ export class Game {
     const gap = distance(enemy.position, player.position)
     const caster = enemy.kind === 'caster'
     const scout = enemy.kind === 'scout'
+    const demon = enemy.kind === 'demon'
     const warden = enemy.kind === 'warden'
     const dragon = enemy.kind === 'dragon'
     const guardian = isBossEnemy(enemy.kind)
@@ -1169,7 +1188,7 @@ export class Game {
       return
     }
     if (!enemy.active) {
-      if (gap > (dragon ? 10 : guardian ? 8 : caster ? 6.5 : 5.4) || !clearLine(enemy.position, player.position)) return
+      if (gap > (dragon ? 10 : guardian ? 8 : caster ? 6.5 : demon ? 5.1 : 5.4) || !clearLine(enemy.position, player.position)) return
       enemy.active = true
       this.notice = enemy.name + ' is approaching.'
     }
@@ -1181,7 +1200,7 @@ export class Game {
       enemy.strike = null
       if (enemy.kind === 'guardian') this.playCue?.('guardian-impact')
       enemy.swing = dragon ? dragonTiming.recovery : 0.32
-      enemy.cooldown = dragon ? 1.72 : guardian ? 1.65 : caster ? 1.55 : 1.05
+      enemy.cooldown = dragon ? 1.72 : guardian ? 1.65 : caster ? 1.55 : demon ? 1.28 : 1.05
       enemy.lastPattern = strike.pattern
       if (strike.pattern === 'heat' && strike.lanes) {
         this.heatLanes = strike.lanes
@@ -1237,13 +1256,14 @@ export class Game {
         this.notice = enemy.strike.pattern === 'sweep' ? 'Hammer Sweep · Move outside the fan.' : 'Runic Eruption · Leave the marked circles.'
         return
       }
-      const duration = caster ? 1.22 : scout ? 0.76 : 1.05
+      const duration = caster ? 1.22 : scout ? 0.76 : demon ? 0.93 : 1.05
       enemy.strike = {
         center: !caster ? {
           x: enemy.position.x + 0.82 * Math.sin(enemy.facing),
           z: enemy.position.z + 0.82 * Math.cos(enemy.facing),
         } : { ...player.position },
-        radius: caster ? 1.65 : scout ? 1.45 : 2.15, duration, remaining: duration, damage: caster ? 18 : scout ? 12 : 23,
+        radius: caster ? 1.65 : scout ? 1.45 : demon ? 1.8 : 2.15, duration, remaining: duration,
+        damage: caster ? 18 : scout ? 12 : demon ? 14 : 23,
       }
       return
     }
@@ -1252,10 +1272,11 @@ export class Game {
       enemy.path = findPath(enemy.position, player.position)
       enemy.repath = 0.25
     }
-    walk(enemy, enemy.path, (guardian ? 1.9 : caster ? 2.25 : scout ? 3.9 : 3.05) * (enemy.slowed > 0 ? 0.45 : 1) * dt)
+    walk(enemy, enemy.path, (guardian ? 1.9 : caster ? 2.25 : scout || demon ? 3.9 : 3.05) * (enemy.slowed > 0 ? 0.45 : 1) * dt)
   }
 
   private stepVeyr(enemy: Enemy, dt: number, gap: number) {
+    if (this.crucibleGateClosed) return
     if (!enemy.active) {
       if (gap > 10.5) return
       enemy.active = true

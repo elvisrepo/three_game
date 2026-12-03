@@ -1,5 +1,5 @@
 import { dodgeRules, Game, manaRules } from './game'
-import { arena, type Point } from './navigation'
+import type { Point } from './navigation'
 import { ArenaView } from './scene'
 import { createMenu } from './menu'
 import { createInventory } from './inventory'
@@ -220,7 +220,7 @@ function useSpecialization() {
 }
 
 function inArena(point: Point | null): point is Point {
-  return !!point && Math.abs(point.x) <= arena.x && Math.abs(point.z) <= arena.z
+  return !!point && game.region.navigation.contains(point)
 }
 
 function updateLandmarks() {

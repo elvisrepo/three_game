@@ -56,7 +56,7 @@ function sectionAt(profile, y) {
   return [1, 2, 3].map(index => THREE.MathUtils.lerp(lower[index] ?? 0, higher[index] ?? 0, t))
 }
 
-function skinLoft(parent, name, profile, relief = () => 0, rows = 26, columns = 34, shading = () => 0) {
+function skinLoft(parent, name, profile, relief = () => 0, rows = 26, columns = 34, shading = () => 0, color = skinBase) {
   const positions = []
   const shades = []
   const indices = []
@@ -74,7 +74,7 @@ function skinLoft(parent, name, profile, relief = () => 0, rows = 26, columns = 
       positions.push(x, y, z)
       const mottling = 0.11 * Math.sin(37 * y - 22 * x + front * 2) + 0.075 * pore
       const litFront = Math.max(0, front)
-      tint.copy(skinBase).multiplyScalar(0.92 + mottling + (0.18 + shading(x, y)) * litFront ** 2)
+      tint.copy(color).multiplyScalar(0.92 + mottling + (0.18 + shading(x, y)) * litFront ** 2)
       shades.push(tint.r, tint.g, tint.b)
       if (row < rows) {
         const a = row * columns + column
@@ -188,8 +188,11 @@ function faceRelief(x, y) {
     + 0.020 * bump(x, y, 0, 0.021, 0.091, 0.029)
 }
 
-function sweptHorn(head, side) {
-  const points = [
+function sweptHorn(head, side, demon = false) {
+  const points = demon ? [
+    [0.137, 0.28, -0.036], [0.23, 0.365, -0.057], [0.287, 0.335, -0.095],
+    [0.346, 0.40, -0.13], [0.38, 0.57, -0.18],
+  ] : [
     [0.132, 0.295, -0.038], [0.25, 0.44, -0.076], [0.404, 0.469, -0.11],
     [0.54, 0.408, -0.128], [0.648, 0.487, -0.15], [0.692, 0.65, -0.131], [0.646, 0.774, -0.094],
   ]
@@ -202,7 +205,7 @@ function sweptHorn(head, side) {
   for (let i = 0; i <= rows; i++) {
     const t = i / rows
     const center = curve.getPointAt(t)
-    const radius = 0.133 * (1 - t) ** 0.87 + 0.002
+    const radius = (demon ? 0.094 : 0.133) * (1 - t) ** 0.87 + 0.002
     const ridge = 1 + 0.072 * Math.cos(t * 36 * Math.PI)
     for (let j = 0; j < sides; j++) {
       const angle = j / sides * TAU
@@ -221,15 +224,15 @@ function sweptHorn(head, side) {
   part.name = side === 1 ? 'SweptHornR' : 'SweptHornL'
 }
 
-function faceDetails(head) {
+function faceDetails(head, demon = false) {
   skinLoft(head, 'Sculpted face', face, faceRelief, 34, 42, (x, y) => {
     const side = Math.abs(x)
     return 0.13 * bump(side, y, 0.145, 0.125, 0.049, 0.023)
       + 0.18 * bump(x, y, 0, 0.099, 0.034, 0.14)
       - 0.26 * bump(side, y, 0.085, 0.17, 0.057, 0.043)
-  })
+  }, demon ? cinderSkin : skinBase)
   for (const side of [-1, 1]) {
-    sweptHorn(head, side)
+    sweptHorn(head, side, demon)
     const ear = [[0.143, 0.138], [0.247, 0.23], [0.222, 0.102], [0.183, 0.056]].map(([x, y]) => [x * side, y])
     plate(head, 'Pointed ear', shadow, ear, 0.023, 0.014, 0.055)
     wire(head, skinAccent, ear.slice(0, 3).map(([x, y]) => [x, y, 0.073]), 0.012)
@@ -243,6 +246,18 @@ function faceDetails(head) {
     ellipse(head, shadow, [side * 0.036, 0.067, 0.222], [0.017, 0.007, 0.009])
     wire(head, shadow, [[side * 0.076, 0.016, 0.176], [side * 0.058, 0.025, 0.189], [0, 0.020, 0.192]], 0.006)
   }
+  if (demon) {
+    const mouth = [[-0.099, 0.048], [-0.070, 0.075], [0.049, 0.07], [0.102, 0.041], [0.073, -0.056],
+      [0.018, -0.111], [-0.051, -0.094], [-0.085, -0.031]]
+    plate(head, 'Snarl', shadow, mouth, 0.188, 0.016, 0.036)
+    for (const side of [-1, 1]) {
+      const tusk = mesh(head, new THREE.ConeGeometry(0.017, 0.091, 9), boneIvory, [side * 0.062, 0.019, 0.23])
+      tusk.rotation.z = Math.PI + side * 0.22
+      const tooth = mesh(head, new THREE.ConeGeometry(0.013, 0.049, 8), boneIvory, [side * 0.043, -0.046, 0.225])
+      tooth.rotation.z = -side * 0.18
+    }
+    return
+  }
   plate(head, 'Pointed beard', beard, [[-0.109, -0.021], [-0.067, -0.043], [0, -0.036], [0.069, -0.043],
     [0.111, -0.021], [0.075, -0.14], [0, -0.204], [-0.077, -0.142]], 0.124, 0.023, 0.043)
   for (let i = -3; i <= 3; i++) {
@@ -251,6 +266,8 @@ function faceDetails(head) {
 }
 
 const skinAccent = surface('burnished skin ridge', 0x76352a, 0.8)
+const boneIvory = surface('scorched ivory', 0xbb9b6d, 0.78)
+const cinderSkin = new THREE.Color(0x966345)
 
 function shoulderArmor(arm, side) {
   const plates = [
@@ -413,13 +430,17 @@ function batchJointMeshes(parent) {
   }
 }
 
-export function sculptVeyr(root, joints) {
+function clearRigMeshes(root) {
   const base = []
   root.traverse(node => { if (node.isMesh) base.push(node) })
   for (const part of base) {
     part.removeFromParent()
     part.geometry.dispose()
   }
+}
+
+export function sculptVeyr(root, joints) {
+  clearRigMeshes(root)
   const { Hips: hips, Chest: chest, Head: head, Cape: cape } = joints
   hips.position.y = 1.18
   chest.position.y = 0.18
@@ -445,5 +466,149 @@ export function sculptVeyr(root, joints) {
     buildArm(arm, forearm, hand, side)
     buildLeg(thigh, shin, foot)
   }
+  batchJointMeshes(root)
+}
+
+const membrane = new THREE.MeshStandardMaterial({
+  name: 'strained wing membrane', color: 0xffffff, vertexColors: true, roughness: 0.83, side: THREE.DoubleSide,
+})
+const rib = surface('wing knuckle and tendon', 0x37201b, 0.83)
+const wingWarmth = new THREE.Color(0x9a5131)
+const wingSoot = new THREE.Color(0x2c171b)
+const emberCloth = surface('charred red linen', 0x603024, 0.94)
+const tailFire = new THREE.MeshStandardMaterial({
+  name: 'tail ember', color: 0xff7430, emissive: 0xff3a0c, emissiveIntensity: 1.36, roughness: 0.65,
+})
+
+function wingMembrane(wing, side) {
+  const root = new THREE.Vector3()
+  const tips = [
+    [0.16, -0.66, -0.3], [0.85, -0.77, -0.39], [1.48, -0.59, -0.42],
+    [1.99, -0.23, -0.46], [2.29, 0.29, -0.34], [1.82, 0.82, -0.18], [1.31, 1.03, -0.095],
+  ].map(([x, y, z]) => new THREE.Vector3(side * x, y, z))
+  const joints = tips.map((tip, index) => new THREE.Vector3(side * (0.41 + index * 0.062),
+    0.22 + index * 0.091, -0.10).lerp(tip, 0.16))
+  const ribs = tips.map((tip, i) => new THREE.CatmullRomCurve3([root, joints[i], tip]))
+  const positions = []
+  const shades = []
+  const indices = []
+  const rows = 20
+  const cols = 13
+  const tint = new THREE.Color()
+  for (let panel = 0; panel < tips.length - 1; panel++) {
+    const start = positions.length / 3
+    for (let row = 0; row <= rows; row++) {
+      const t = Math.max(0.003, row / rows)
+      const left = ribs[panel].getPoint(t)
+      const right = ribs[panel + 1].getPoint(t)
+      for (let col = 0; col <= cols; col++) {
+        const f = col / cols
+        const belly = Math.sin(f * Math.PI)
+        const point = left.clone().lerp(right, f).multiplyScalar(1 - belly * 0.17 * t ** 5)
+        point.z -= 0.18 * belly * Math.sin(t * Math.PI)
+        positions.push(...point)
+        const mottling = 0.08 * Math.sin(point.y * 34 + point.z * 20 + Math.sin(point.x * 17))
+        const veins = (0.5 + 0.5 * Math.cos(f * 30 + t * 3)) ** 8 * 0.09
+        const light = THREE.MathUtils.clamp(0.36 + 0.51 * belly * Math.sin(t * 2.52) + mottling - veins, 0, 1)
+        tint.copy(wingSoot).lerp(wingWarmth, light)
+        shades.push(tint.r, tint.g, tint.b)
+        if (row < rows && col < cols) {
+          const a = start + row * (cols + 1) + col
+          indices.push(a, a + 1, a + cols + 1, a + 1, a + cols + 2, a + cols + 1)
+        }
+      }
+    }
+  }
+  mesh(wing, geometry(positions, indices, shades), membrane).name = 'Wing membrane'
+  for (const [i, path] of ribs.entries()) {
+    const points = path.getPoints(7).map(point => point.toArray())
+    wire(wing, rib, points, i === ribs.length - 1 ? 0.054 : 0.023, false, 17)
+    if (i > 0) {
+      const tip = tips[i]
+      ellipse(wing, horn, [tip.x, tip.y, tip.z], [0.025, 0.042, 0.028])
+    }
+  }
+  ellipse(wing, boneIvory, [...tips.at(-1)], [0.046, 0.073, 0.036]).rotation.z = -side * 0.47
+}
+
+function cinderArm(arm, elbow, hand, side) {
+  skinLoft(arm, 'Cinder upper arm', [
+    [-0.44, 0.103, 0.08], [-0.30, 0.142, 0.124], [-0.19, 0.176, 0.138, 0.026], [-0.055, 0.176, 0.147], [0.1, 0.096, 0.086],
+  ], (x, y) => 0.049 * bump(x, y, 0, -0.19, 0.089, 0.14), 22, 26, shadeTorso, cinderSkin)
+  skinLoft(elbow, 'Cinder forearm', [
+    [-0.365, 0.075, 0.058], [-0.29, 0.087, 0.076], [-0.13, 0.134, 0.107], [0.055, 0.099, 0.087],
+  ], () => 0, 15, 24, () => 0, cinderSkin)
+  skinLoft(hand, 'Clawed palm', [[-0.12, 0.08, 0.065, 0.018], [-0.067, 0.093, 0.062], [0.025, 0.071, 0.063]],
+    () => 0, 11, 20, () => 0, cinderSkin)
+  for (let i = -1; i <= 1; i++) {
+    wire(hand, rib, [[i * 0.057, -0.075, 0.02], [i * 0.075, -0.153, 0.046],
+      [i * 0.076, -0.202 + Math.abs(i) * 0.025, 0.086]], 0.022)
+    const claw = mesh(hand, new THREE.ConeGeometry(0.021, 0.076, 8), boneIvory,
+      [i * 0.076, -0.224 + Math.abs(i) * 0.025, 0.102])
+    claw.rotation.set(0.55, 0, Math.PI)
+  }
+  wire(hand, rib, [[-side * 0.054, -0.038, 0.02], [-side * 0.11, -0.086, 0.041], [-side * 0.113, -0.133, 0.069]], 0.024)
+}
+
+export function sculptCinderDemon(root, joints) {
+  clearRigMeshes(root)
+  const { Hips: hips, Chest: chest, Head: head, Tail: tail, TailTip: tip } = joints
+  hips.position.y = 1.22
+  chest.position.y = 0.16
+  head.position.set(0, 0.76, 0.05)
+  skinLoft(chest, 'Cinder torso', torso.map(([y, width, depth, z]) => [y * 0.91, width * 0.89, depth * 0.95, z]),
+    torsoRelief, 47, 50, shadeTorso, cinderSkin)
+  faceDetails(head, true)
+  band(hips, leather, [0, 0.015, 0], 0.37, 0.68, 0.075)
+  ellipse(hips, bronze, [0, 0.013, 0.25], [0.117, 0.044, 0.02])
+  for (const side of [-1, 1]) {
+    const name = side === 1 ? 'R' : 'L'
+    const arm = joints['Arm' + name]
+    const elbow = joints['Elbow' + name]
+    const hand = joints['Hand' + name]
+    const leg = joints['Leg' + name]
+    const knee = joints['Knee' + name]
+    const foot = joints['Boot' + name]
+    arm.position.set(side * 0.477, 0.421, -0.019)
+    elbow.position.y = -0.38
+    hand.position.y = -0.32
+    leg.position.set(side * 0.205, -0.013, 0.013)
+    knee.position.set(0, -0.49, 0.015)
+    foot.position.set(0, -0.545, -0.12)
+    cinderArm(arm, elbow, hand, side)
+    skinLoft(leg, 'Cinder thigh', [[-0.52, 0.122, 0.101], [-0.38, 0.147, 0.129],
+      [-0.23, 0.183, 0.153, 0.022], [0.03, 0.153, 0.144]], torsoRelief, 21, 27, shadeTorso, cinderSkin)
+    skinLoft(knee, 'Cinder shin', [[-0.56, 0.07, 0.092, -0.117], [-0.33, 0.109, 0.12, -0.085],
+      [-0.17, 0.122, 0.112, -0.062], [0.082, 0.096, 0.102]], () => 0, 19, 25, () => 0, cinderSkin)
+    ellipse(foot, skinAccent, [0, -0.059, 0.035], [0.106, 0.09, 0.107])
+    for (let toe = -1; toe <= 1; toe++) {
+      const x = toe * 0.061
+      wire(foot, skinAccent, [[x * 0.66, -0.078, 0.051], [x, -0.097, 0.119],
+        [x * 1.25, -0.103, 0.192 - Math.abs(toe) * 0.026]], 0.031)
+      const claw = mesh(foot, new THREE.ConeGeometry(0.02, 0.073, 9), horn,
+        [x * 1.25, -0.111, 0.209 - Math.abs(toe) * 0.027])
+      claw.rotation.x = Math.PI / 2 + 0.24
+    }
+    const skirt = plate(hips, 'Torn red war cloth', emberCloth, [
+      [side * 0.045, -0.025], [side * 0.31, -0.04], [side * 0.354, -0.422],
+      [side * 0.282, -0.384], [side * 0.217, -0.575], [side * 0.144, -0.452],
+    ], 0.259, 0.014, 0.062)
+    skirt.rotation.x = 0.19
+    wingMembrane(joints['Wing' + name], side)
+    for (let index = 0; index < 4; index++) {
+      const spike = mesh(chest, new THREE.ConeGeometry(0.045, 0.18 - 0.015 * index, 8),
+        horn, [side * (0.15 + 0.075 * index), 0.51 - index * 0.022, -0.178 - index * 0.013])
+      spike.rotation.set(-0.49, 0, -side * (0.30 + index * 0.14))
+    }
+  }
+  wire(tail, rib, [[0, 0, 0], [0.07, -0.18, -0.20], [0.13, -0.35, -0.46], [0.08, -0.46, -0.72]], 0.065)
+  wire(tip, rib, [[0, 0, 0], [-0.07, -0.09, -0.19], [-0.20, 0.03, -0.35], [-0.26, 0.17, -0.46]], 0.043)
+  const outerFlame = [[0.015, 0], [0.061, 0.09], [0.065, 0.16], [0.042, 0.26], [0.028, 0.35], [0, 0.43]]
+  const flame = mesh(tip, new THREE.LatheGeometry(outerFlame.map(([r, y]) => new THREE.Vector2(r, y)), 14),
+    tailFire, [-0.26, 0.148, -0.46])
+  flame.rotation.z = -0.31
+  const core = mesh(tip, new THREE.LatheGeometry(outerFlame.map(([r, y]) => new THREE.Vector2(r * 0.60, y * 0.64)), 12),
+    fissure, [-0.272, 0.164, -0.417])
+  core.rotation.z = -0.38
   batchJointMeshes(root)
 }

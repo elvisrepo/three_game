@@ -23,3 +23,11 @@ The approach rooms and campaign placement are future work. First-player feedback
 ## Veyr model revision
 
 On the working tree based on 4b17049, replaced Veyr's placeholder geometry with a reference-led sculpt and kept the authored casting clips. Codex inspected the [model close-up](/tmp/floodgate-veyr-model.png), [default arena view](/tmp/floodgate-veyr-arena.png), and [casting pose](/tmp/floodgate-veyr-cast.png) in Chrome 156 using SwiftShader. The browser loaded the revised asset and reached both attacks with the chest cue intact. The model is 2.1 MiB with 60 meshes after batching rigid details by joint. The production build copied the exact GLB. All 14 tests, TypeScript, the production build, and the diff check passed.
+
+## Entrance and lava bridge expansion
+
+Verified the working tree based on `1313103` with Node 24.19.0 and Chrome 156.0.8078.47 using SwiftShader in a disposable profile.
+
+- Chrome rendered five original rigged sentries at the entrance. Codex inspected the [sentry model](/tmp/floodgate-cinder-sentry.png), [entrance](/tmp/floodgate-crucible-entrance-sentries.png), and [lava bridge](/tmp/floodgate-crucible-lava-bridge.png). Browser input targeted a sentry and showed its attack windup. A scripted entrance clear opened the gate, then ordinary click-to-move crossed the bridge with the camera following and Veyr’s telegraph visible.
+- Separate scripted combat runs used the level-10 Warrior, Mage, and Archer kits to clear the sentries, cross the bridge, and defeat Veyr. Automated coverage verified the gate, lava-edge blockers, projectile range in the entrance, the recovery on arena entry, and retry.
+- All 15 tests, TypeScript, the production build, and the diff check passed. Vite reported its chunk-size warning.

@@ -1,4 +1,4 @@
-import { arena, distance, type Point } from './navigation'
+import { distance, type Point } from './navigation'
 
 export const snare = { radius: 2.2, range: 6.5, duration: 8, damage: 36, slow: 4.5 } as const
 export type Trap = { center: Point; remaining: number }
@@ -39,7 +39,7 @@ export function travelDistance(arrow: Pick<Projectile, 'position' | 'direction'>
   clear: (from: Point, to: Point) => boolean) {
   const valid = (value: number) => {
     const point = project(arrow.position, arrow.direction, value)
-    return Math.abs(point.x) <= arena.x && Math.abs(point.z) <= arena.z && clear(arrow.position, point)
+    return clear(arrow.position, point)
   }
   if (valid(length)) return length
   let low = 0

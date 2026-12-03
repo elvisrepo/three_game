@@ -1,5 +1,6 @@
 export type Point = { x: number; z: number }
 export type Obstacle = Point & { width: number; depth: number }
+export type WalkBounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 
 export const arena = { x: 13, z: 10 }
 export const obstacles: Obstacle[] = [
@@ -11,28 +12,34 @@ export const obstacles: Obstacle[] = [
 const clearance = 0.66
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
-export function createNavigation(blockers: Obstacle[]) {
+export function createNavigation(blockers: readonly Obstacle[], bounds: WalkBounds = {
+  minX: -arena.x, maxX: arena.x, minZ: -arena.z, maxZ: arena.z,
+}) {
   const collider = (margin: number) => blockers.map(({ x, z, width, depth }) => ({
     min: { x: x - width / 2 - margin, z: z - depth / 2 - margin },
     max: { x: x + width / 2 + margin, z: z + depth / 2 + margin },
   }))
   const boxes = collider(clearance)
   const shotBoxes = collider(0)
+  function contains(point: Point) {
+    return point.x >= bounds.minX && point.x <= bounds.maxX && point.z >= bounds.minZ && point.z <= bounds.maxZ
+  }
+
   const corners = boxes.flatMap(({ min, max }) =>
     [min.x - 0.04, max.x + 0.04].flatMap(x => [min.z - 0.04, max.z + 0.04].map(z => ({ x, z }))),
-  )
+  ).filter(contains)
 
   function walkablePoint(point: Point): Point {
     const result = {
-      x: clamp(point.x, -arena.x + clearance, arena.x - clearance),
-      z: clamp(point.z, -arena.z + clearance, arena.z - clearance),
+      x: clamp(point.x, bounds.minX + clearance, bounds.maxX - clearance),
+      z: clamp(point.z, bounds.minZ + clearance, bounds.maxZ - clearance),
     }
     for (const { min, max } of boxes) {
       if (result.x < min.x || result.x > max.x || result.z < min.z || result.z > max.z) continue
-      const edges: Point[] = [
+      const edges = [
         { ...result, x: min.x - 0.04 }, { ...result, x: max.x + 0.04 },
         { ...result, z: min.z - 0.04 }, { ...result, z: max.z + 0.04 },
-      ]
+      ].filter(contains)
       return edges.reduce((closest, edge) => distance(result, edge) < distance(result, closest) ? edge : closest)
     }
     return result
@@ -57,8 +64,8 @@ export function createNavigation(blockers: Obstacle[]) {
       return false
     })
   }
-  const clearLine = (a: Point, b: Point) => segmentClear(a, b, boxes)
-  const clearShot = (a: Point, b: Point) => segmentClear(a, b, shotBoxes)
+  const clearLine = (a: Point, b: Point) => contains(b) && segmentClear(a, b, boxes)
+  const clearShot = (a: Point, b: Point) => contains(b) && segmentClear(a, b, shotBoxes)
 
   function findPath(from: Point, destination: Point): Point[] {
     const to = walkablePoint(destination)
@@ -89,7 +96,7 @@ export function createNavigation(blockers: Obstacle[]) {
     }
     return []
   }
-  return { walkablePoint, clearLine, clearShot, findPath }
+  return { contains, walkablePoint, clearLine, clearShot, findPath }
 }
 
 export const yardNavigation = createNavigation(obstacles)
