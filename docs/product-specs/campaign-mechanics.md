@@ -14,6 +14,24 @@ Players kill mobs and bosses to gain XP, level up to unlock skills, equip drops,
 
 Give each room a job. In Ruined Floodgate, the Sluice can teach melee windups, the Cistern can test routes and target priorities around pillars, and the Stone Guardian can combine movement and openings to attack. Ashen Pumpworks adds heated lanes and Cinderlings. Embervault brings the campaign to Ashwing. Play the route from a fresh save at ×1 XP and compare Warrior, Mage, and Archer from the same progression milestone before expanding the campaign.
 
+## Game controls
+
+| Input | Campaign action |
+| --- | --- |
+| Left click | Move to a point, interact with a landmark, or place a skill when aiming. |
+| Right click | Select an enemy for auto-attacks. Click open ground to move. |
+| `Q` / `E` | Use the two starting class skills. Ground-targeted skills ask for a placement click. |
+| `3` / `4` / `F` | Use the mastery skill, specialization skill, or equipped active trinket when available. |
+| `Esc` / `I` / `R` | Cancel aiming, open Inventory, or return to spawn and retry as appropriate. |
+
+The HUD exposes buttons for the same combat actions. The current bindings assume a mouse or trackpad and keyboard. In playtests, check that players discover right-click targeting and can tell when their next left click will place a skill.
+
+## Camera controls
+
+The campaign uses a fixed-angle orthographic camera. Scroll over the arena or click the **−** and **+** buttons to zoom. The camera frames the room at default zoom and follows the character partway as the player zooms in. The arena view supports zoom as its player-controlled camera action.
+
+Keep the fixed angle as the baseline for dungeon design. Test whether players can see their character, the relevant exit, and nearby attack telegraphs at default zoom and on smaller desktop windows. Check pillar occlusion in the Cistern before deciding whether the camera needs additional controls.
+
 ## City Vault
 
 - Every character in the same browser profile and site origin shares one vault. Open it in Floodgate City from the campaign HUD.
