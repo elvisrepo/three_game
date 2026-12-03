@@ -12,6 +12,12 @@ Players kill mobs and bosses to gain XP, level up to unlock skills, equip drops,
 | Player skills | Read telegraphs, dodge, manage distance, prioritize targets, and time attacks and cooldowns. |
 | Chance | Bosses roll from weighted loot tables. The same clear keeps its roll when reloaded. Boss loot can be saved for another character. |
 
+## Gameplay
+
+Floodgate is a single-player dungeon campaign with tactical combat. The main route progresses from class promotion to Ashwing, with room for players to choose their class, gear, and approach to each fight. A room should present a readable threat and give players at least two viable responses. Different approaches can emerge from how terrain, enemy behavior, and class skills interact.
+
+The **Cistern** is the second room of Ruined Floodgate, between the Sluice and the Stone Guardian. It contains pillars, a ranged Cistern Hexer, and a melee Cistern Sentinel. A Warrior could use a pillar to break the Hexer's line of sight and draw the Sentinel closer. An Archer could take a wider route for a shot at the Hexer. In playtests, check whether players notice the pillars, make a deliberate choice about which enemy to fight first, and try another approach after a failed attempt.
+
 Give each room a job. In Ruined Floodgate, the Sluice can teach melee windups, the Cistern can test routes and target priorities around pillars, and the Stone Guardian can combine movement and openings to attack. Ashen Pumpworks adds heated lanes and Cinderlings. Embervault brings the campaign to Ashwing. Play the route from a fresh save at ×1 XP and compare Warrior, Mage, and Archer from the same progression milestone before expanding the campaign.
 
 ## Game controls
