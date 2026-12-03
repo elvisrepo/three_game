@@ -13,20 +13,21 @@
           target instanceof HTMLElement && target.isContentEditable)) return;
       event.preventDefault();
     }, { capture: true });
-    if ("%DEV%" === "true" && new URLSearchParams(location.search).get("spell-lab") === "gen2") {
-      document.documentElement.dataset.gen2Loading = "";
+    const initialSpellBank = new URLSearchParams(location.search).get("spell-lab");
+    if ("%DEV%" === "true" && (initialSpellBank === "gen2" || initialSpellBank === "cinematic")) {
+      document.documentElement.dataset.spellLoading = initialSpellBank;
     }
   </script>
 </head>
 <body>
-  <section class="gen2-loading" aria-labelledby="gen2-loading-title">
-    <div class="gen2-loading-card">
-      <h1 id="gen2-loading-title" tabindex="-1">Gen 2 Spell Lab</h1>
-      <p id="gen2-loading-status" role="status">Loading spell assets…</p>
-      <progress id="gen2-loading-progress" aria-label="Spell preparation progress"></progress>
-      <div class="gen2-loading-actions">
-        <a id="gen2-loading-back" href="?spell-lab=combat">Back to Combat</a>
-        <a id="gen2-loading-retry" href="?spell-lab=gen2" hidden>Try again</a>
+  <section class="spell-loading" aria-labelledby="spell-loading-title">
+    <div class="spell-loading-card">
+      <h1 id="spell-loading-title" tabindex="-1"><span data-loading-title="gen2">Gen 2 Spell Lab</span><span data-loading-title="cinematic">Cinematic Spell Lab</span></h1>
+      <p id="spell-loading-status" role="status">Loading spell assets…</p>
+      <progress id="spell-loading-progress" aria-label="Spell preparation progress"></progress>
+      <div class="spell-loading-actions">
+        <a id="spell-loading-back" href="?spell-lab=combat">Back to Combat</a>
+        <a id="spell-loading-retry" href="" hidden>Try again</a>
       </div>
     </div>
   </section>

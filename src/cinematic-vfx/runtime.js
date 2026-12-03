@@ -79,14 +79,33 @@ function normalizeDummy(model) {
     offset: { x: -center.x * scale, y: -box.min.y * scale, z: -center.z * scale }, forwardYaw: 0 }
 }
 
-export async function createCinematicRuntime(options) {
+export async function createCinematicRuntime(options, onProgress) {
   const loader = new GLTFLoader()
+  const total = names.length + 1
+  let loaded = 0
+  let acceptingProgress = true
+  const loadModel = async url => {
+    const model = await loader.loadAsync(url)
+    if (acceptingProgress) onProgress(++loaded, total, 'models')
+    return model
+  }
+  onProgress(0, total, 'models')
   const [entries, dummy] = await Promise.all([
-    Promise.all(names.map(async ([id, url, build]) => [id, build(await loader.loadAsync(url))])),
-    loader.loadAsync(import.meta.env.BASE_URL + 'models/mixamo-warrior.glb'),
-  ])
+    Promise.all(names.map(async ([id, url, build]) => [id, build(await loadModel(url))])),
+    loadModel(import.meta.env.BASE_URL + 'models/mixamo-warrior.glb'),
+  ]).finally(() => {
+    acceptingProgress = false
+  })
   const models = { ...Object.fromEntries(entries), shark: makeSharkRig(), wolf: makeWolfRig() }
-  return new Runtime(options, models, normalizeDummy(dummy))
+  const runtime = new Runtime(options, models, normalizeDummy(dummy))
+  try {
+    await runtime.prepareFirstCasts(options.scene, onProgress)
+  } catch (error) {
+    runtime.dispose()
+    throw error
+  }
+  options.scene.add(runtime.stage)
+  return runtime
 }
 
 class Runtime {
@@ -97,7 +116,6 @@ class Runtime {
     camera.layers.enable(LAYER.SHAPED)
     this.stage = new Group()
     this.stage.name = 'Cinematic spell effects'
-    scene.add(this.stage)
     this.elapsed = 0
     this.records = new Map()
     this.castsByInstance = new WeakMap()
@@ -148,6 +166,74 @@ class Runtime {
 
   setSize(width, height, ratio) {
     this.post.setSize(width, height, ratio)
+  }
+
+  async prepareFirstCasts(scene, onProgress) {
+    const spells = Object.keys(cinematicSpells)
+    const origin = { x: 0, z: 2 }
+    const target = { x: 0, z: -2 }
+    const tick = 1 / 60
+    const liveHoles = floorHoles.uniform.value
+    const previewHoles = liveHoles.map(hole => hole.clone())
+    let prepared = 0
+    let lastYield = performance.now()
+    try {
+      onProgress(0, spells.length, 'spells')
+      // Give the loader a paint before the first heavy draw.
+      await new Promise(resolve => setTimeout(resolve, 0))
+      for (const id of spells) {
+        const enemies = [
+          { id: 'preview-centre', position: target, facing: 0, hp: 1 },
+          { id: 'preview-left', position: { x: -1.6, z: -2 }, facing: 0, hp: 1 },
+          { id: 'preview-right', position: { x: 1.6, z: -2 }, facing: 0, hp: 1 },
+        ]
+        const cast = { id, origin, direction: { x: 0, z: -1 }, end: target, length: 4, targetId: enemies[0].id }
+        const preview = {
+          enemies,
+          abilityBook: { casts: [cast], finish() { this.casts = [] } },
+          hitCinematicTarget(enemy) { enemy.hp = 0 },
+        }
+        const drawn = new Set()
+        let firstFrame = true
+        while (preview.abilityBook.casts.length) {
+          floorHoles.uniform.value = previewHoles
+          try {
+            this.update(preview, tick)
+            let draw = firstFrame
+            this.stage.traverseVisible(object => {
+              if (!object.isMesh || drawn.has(object)) return
+              drawn.add(object)
+              draw = true
+            })
+            if (draw) {
+              scene.add(this.stage)
+              try {
+                this.render(false)
+              } finally {
+                this.stage.removeFromParent()
+              }
+            }
+            firstFrame = false
+          } finally {
+            floorHoles.uniform.value = liveHoles
+          }
+          if (performance.now() - lastYield >= 12) {
+            await new Promise(resolve => setTimeout(resolve, 0))
+            lastYield = performance.now()
+          }
+        }
+        onProgress(++prepared, spells.length, 'spells')
+      }
+    } finally {
+      floorHoles.uniform.value = previewHoles
+      try {
+        this.reset()
+      } finally {
+        floorHoles.uniform.value = liveHoles
+      }
+      this.previousEnemies = null
+      this.elapsed = frame.uTime.value = frame.uDelta.value = 0
+    }
   }
 
   find(x, z, radius, out, living) {
@@ -270,7 +356,18 @@ class Runtime {
     this.shakeAmount = 0
   }
 
-  render() {
+  dispose() {
+    this.reset()
+    this.stage.removeFromParent()
+    this.manager.dispose()
+    this.particles.dispose()
+    this.decals.dispose()
+    this.bursts.dispose()
+    this.lights.dispose()
+    this.post.dispose()
+  }
+
+  render(toScreen = true) {
     if (!this.manager.active.length && !this.particles.live && !this.bursts.active.length
       && !this.decals.active.length && this.flash.strength < 0.001) return false
     const { camera } = this
@@ -285,7 +382,7 @@ class Runtime {
     shadows.needsUpdate = true
     try {
       this.post.sync(this.elapsed, this.flash)
-      this.post.render(true)
+      this.post.render(true, toScreen)
     } finally {
       camera.position.x -= x
       camera.position.y -= y

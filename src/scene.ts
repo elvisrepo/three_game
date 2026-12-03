@@ -7,7 +7,7 @@ import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
 import { AbilityEffects } from './ability-effects'
 import type { Gen2Runtime } from './gen2-vfx/runtime.js'
-import type { CinematicRuntime } from './cinematic-vfx/runtime.js'
+import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
 import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
@@ -350,7 +350,7 @@ export class ArenaView {
 
   get cinematicsReady() { return !!this.cinematics }
 
-  loadCinematics() {
+  loadCinematics(onProgress: CinematicLoadProgress) {
     if (!import.meta.env.DEV) return Promise.resolve()
     this.loadingCinematics ??= import('./cinematic-vfx/runtime.js').then(async ({ createCinematicRuntime }) => {
       this.cinematics = await createCinematicRuntime({
@@ -360,7 +360,8 @@ export class ArenaView {
           if (hand) return hand.getWorldPosition(out)
           return this.player.group.getWorldPosition(out).add(new THREE.Vector3(0, 1.12, 0))
         },
-      })
+      }, onProgress)
+      this.resize()
     }).catch(error => {
       this.loadingCinematics = undefined
       throw error

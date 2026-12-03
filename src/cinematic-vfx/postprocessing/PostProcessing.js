@@ -211,7 +211,7 @@ export class PostProcessing {
    *   see `App#_liveEffects`. Defaults to true so the boot-time warm-up draws
    *   the complete pipeline.
    */
-  render(live = true) {
+  render(live = true, toScreen = true) {
     if (live) this._renderDepth();
 
     const post = settings.post;
@@ -223,8 +223,14 @@ export class PostProcessing {
 
     // Tone mapping is applied by OutputPass: three automatically disables the
     // in-material tone mapping while rendering into the composer's targets.
-    this.composer.render();
-    this.gl.setRenderTarget(null);
+    const previous = this.composer.renderToScreen;
+    this.composer.renderToScreen = toScreen;
+    try {
+      this.composer.render();
+    } finally {
+      this.composer.renderToScreen = previous;
+      this.gl.setRenderTarget(null);
+    }
   }
 
   setSize(width, height, pixelRatio) {
