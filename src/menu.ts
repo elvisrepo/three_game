@@ -33,11 +33,11 @@ export async function createMenu(game: Game, resetView: () => void) {
 
   try {
     storage = await openSaves()
-    const { snapshot, xpRate, showFps } = await storage.readStartup(!game.spellLab)
+    const { snapshot, xpRate, showFps } = await storage.readStartup(game.usesCampaignSaves)
     game.xpRate = xpRate
     fps.checked = showFps
     if (snapshot) game.restore(snapshot)
-    if (!game.spellLab) {
+    if (game.usesCampaignSaves) {
       const { character } = await storage.keep(game.snapshot())
       game.restore(character.snapshot)
     }
@@ -45,19 +45,19 @@ export async function createMenu(game: Game, resetView: () => void) {
     storage = null
   }
   rate.value = String(game.xpRate)
-  element('xp-settings').hidden = game.spellLab
+  element('xp-settings').hidden = !game.usesCampaignSaves
 
   const store = storage
   const unavailable = 'Browser storage is unavailable. Named checkpoints cannot be saved here.'
   async function persistProgress() {
-    if (!store || game.spellLab) return
+    if (!store || !game.usesCampaignSaves) return
     const snapshot = game.snapshot()
     const { character } = await store.keep(snapshot, [...game.pendingLootClaims])
     if (game.characterId === snapshot.characterId) game.syncBackpack(character.snapshot.inventory, character.claimed)
   }
 
   function keepProgress() {
-    if (!store || game.spellLab || savePending) return
+    if (!store || !game.usesCampaignSaves || savePending) return
     const key = [game.characterId, game.zone, game.phase, game.className, game.specialization, game.xp, game.defeats, game.dungeonClears, game.gearRevision].join('|')
     if (key === lastKey || performance.now() < retryAt) return
     lastKey = key
@@ -71,7 +71,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   }
 
   async function activate(snapshot: Snapshot, label?: string) {
-    if (!store || savePending) return
+    if (!store || !game.usesCampaignSaves || savePending) return
     savePending = true
     try {
       await persistProgress()
@@ -210,6 +210,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   saves.addEventListener('close', () => closeOverwrite())
 
   element('open-saves').addEventListener('click', () => {
+    if (!game.usesCampaignSaves) return
     name.value = 'Lv. ' + game.level + ' ' + (game.specialization ?? game.className)
     saveStatus.textContent = store ? '' : unavailable
     form.querySelector('button')!.disabled = !store
@@ -243,7 +244,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   })
   form.addEventListener('submit', async event => {
     event.preventDefault()
-    if (!store || savePending) return
+    if (!store || !game.usesCampaignSaves || savePending) return
     closeOverwrite()
     const label = name.value.trim() || 'Lv. ' + game.level + ' ' + (game.specialization ?? game.className)
     savePending = true
@@ -280,12 +281,12 @@ export async function createMenu(game: Game, resetView: () => void) {
     get showFps() { return fps.checked },
     keepProgress,
     async readVault() {
-      if (!store || game.spellLab || game.zone !== 'city') throw new Error('The vault is unavailable.')
+      if (!store || !game.usesCampaignSaves || game.zone !== 'city') throw new Error('The vault is unavailable.')
       await persistProgress()
       return store.readVault()
     },
     async moveVaultItem(move: VaultMove) {
-      if (!store || game.spellLab || game.zone !== 'city') throw new Error('The vault is unavailable.')
+      if (!store || !game.usesCampaignSaves || game.zone !== 'city') throw new Error('The vault is unavailable.')
       const { character, vault, moved } = await store.keep(game.snapshot(), [...game.pendingLootClaims], move)
       game.syncBackpack(character.snapshot.inventory, character.claimed)
       return { vault, moved }

@@ -4,7 +4,8 @@ import type { HeatLane } from './pumpworks'
 export const sweepHalfAngle = 1.05
 export type Strike = {
   center: Point; radius: number; remaining: number; duration: number; damage: number
-  pattern?: 'sweep' | 'sigils' | 'heat' | 'boiler' | 'breath' | 'tail' | 'dive'
+  pattern?: 'sweep' | 'sigils' | 'heat' | 'boiler' | 'breath' | 'tail' | 'dive' | 'crucible-beam' | 'crucible-mark'
+  beam?: ReturnType<typeof import('./crucible').crucibleBeam>
   facing?: number; arc?: number; origin?: Point; extra?: Point[]; lanes?: HeatLane[]
 }
 

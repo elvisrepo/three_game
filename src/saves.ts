@@ -45,7 +45,7 @@ export function readSnapshot(value: unknown): Snapshot | null {
   if (!value || typeof value !== 'object') return null
   const data = value as Omit<Partial<Snapshot>, 'version'> & { version?: unknown }
   if ((data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5)
-    || typeof data.zone !== 'string' || !Object.hasOwn(regions, data.zone)) return null
+    || typeof data.zone !== 'string' || data.zone === 'crucible' || !Object.hasOwn(regions, data.zone)) return null
   if (data.characterId !== undefined && !isCampaignId(data.characterId)) return null
   if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage' && data.className !== 'Archer') return null
   if (typeof data.xp !== 'number' || !Number.isInteger(data.xp) || data.xp < 0 || data.xp > maxXp) return null

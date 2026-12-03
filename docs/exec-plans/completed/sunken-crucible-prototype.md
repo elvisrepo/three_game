@@ -1,0 +1,25 @@
+# Sunken Crucible prototype
+
+Baseline is 4b17049. The approved increment is the boss arena and Veyr’s beam, marked pier, and recovery sequence. See the [Sunken Crucible spec](../../product-specs/sunken-crucible.md).
+
+## Acceptance checks
+
+- Open the arena through the development UI. Show Veyr’s rigged model, the three piers, runoff, and the lit forge at default zoom.
+- Verify the beam stops at cover and hits an exposed character. Verify that the nearest pier is marked, leaving the mark avoids damage, and Veyr pauses after it erupts.
+- Verify class presets, retry, and a clear with ordinary campaign combat controls. Keep the prototype isolated from campaign progress and rewards.
+- Run the architecture tests, TypeScript, production build, and scoped desktop browser checks.
+
+## Verification
+
+Codex verified the working tree based on 4b17049 with Node 24 and Chrome 156.0.8078.47 using SwiftShader in a disposable profile.
+
+- Inspected the [entrance](/tmp/floodgate-crucible-entrance.png), [beam windup](/tmp/floodgate-crucible-beam.png), and [marked pier](/tmp/floodgate-crucible-mark.png) at default zoom. Veyr loaded as a rigged 3D model. All three piers were visible.
+- Verified in Chrome that the beam stopped at a pier, leaving the marked floor avoided the eruption, and retry reset the encounter. Scripted combat cleared the fight with level-10 Warrior, Mage, and Archer. No Continue record, XP, or loot was awarded by the prototype.
+- Verified that opening the prototype URL on a production preview launched the campaign with the development controls hidden.
+- All 14 architecture tests, TypeScript, the production build, and the diff check passed. Vite reported its chunk-size warning.
+
+The approach rooms and campaign placement are future work. First-player feedback on timing and difficulty will guide those decisions.
+
+## Veyr model revision
+
+On the working tree based on 4b17049, replaced Veyr's placeholder geometry with a reference-led sculpt and kept the authored casting clips. Codex inspected the [model close-up](/tmp/floodgate-veyr-model.png), [default arena view](/tmp/floodgate-veyr-arena.png), and [casting pose](/tmp/floodgate-veyr-cast.png) in Chrome 156 using SwiftShader. The browser loaded the revised asset and reached both attacks with the chest cue intact. The model is 2.1 MiB with 60 meshes after batching rigid details by joint. The production build copied the exact GLB. All 14 tests, TypeScript, the production build, and the diff check passed.

@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { buildDragon } from './dragon-model.mjs'
+import { sculptVeyr } from './veyr-model.mjs'
 
 // GLTFExporter uses FileReader to assemble the binary buffer in a browser.
 globalThis.FileReader ??= class {
@@ -78,10 +79,11 @@ function buildCharacter(kind) {
   const inner = warden ? 'clinker' : 'basalt'
   const guard = kind === 'gate-guard' || guardian
   const mage = kind === 'mage'
+  const veyr = kind === 'veyr'
   const archer = kind === 'archer'
-  const caster = kind === 'rune-caster' || mage
+  const caster = kind === 'rune-caster' || mage || veyr
   const root = new THREE.Group()
-  root.name = warden ? 'FurnaceWarden' : guardian ? 'StoneGuardian' : guard ? 'GateGuard' : mage ? 'Mage' : caster ? 'RuneCaster' : archer ? 'Archer' : 'Novice'
+  root.name = veyr ? 'Veyr' : warden ? 'FurnaceWarden' : guardian ? 'StoneGuardian' : guard ? 'GateGuard' : mage ? 'Mage' : caster ? 'RuneCaster' : archer ? 'Archer' : 'Novice'
   const joints = {}
 
   function joint(name, parent, position) {
@@ -180,7 +182,7 @@ function buildCharacter(kind) {
     block(socket, guardian ? outer : 'iron', [0, 0.78, 0], 0.36, 0.38, 0.78, 0.07)
     for (const z of [-0.39, 0.39]) block(socket, guardian ? inner : 'silver', [0, 0.78, z], 0.35, 0.34, 0.075)
     block(socket, guardian ? glow : 'orange', [0, 0.78, 0.04], 0.386, 0.12, 0.15)
-  } else if (caster) {
+  } else if (caster && !veyr) {
     tapered(socket, lining, [0, 0.22, 0], 1.68, 0.075, 0.046)
     tapered(socket, 'gold', [0, 0.92, 0], 0.18, 0.12, 0.07)
     tapered(socket, 'gold', [0, -0.53, 0], 0.14, 0.067, 0.067)
@@ -197,7 +199,7 @@ function buildCharacter(kind) {
     ], 0.062, 0.012)
     tapered(socket, 'linen', [-0.247, 0, -0.02], 1.39, 0.011, 0.011)
     block(socket, 'gold', [0.026, 0, 0], 0.10, 0.19, 0.094)
-  } else {
+  } else if (!veyr) {
     tapered(socket, 'leather', [0, 0.03, 0], 0.27, 0.051, 0.051)
     block(socket, 'gold', [0, 0.18, 0], 0.37, 0.07, 0.09)
     plate(socket, 'steel', [0, 0.19, 0], [[-0.11, 0], [0.11, 0], [0.085, 0.66], [0, 0.86], [-0.085, 0.66]], 0.06, 0.012)
@@ -289,7 +291,18 @@ function buildCharacter(kind) {
       Chest: [0.29, 0.18, -0.12], ArmR: [-1.08, 0.38, 0.18], ElbowR: [-0.16, 0, 0],
       ArmL: [-1.35, -0.30, 0.02], Cape: [0.83, 0.18, 0.1], WeaponSocket: [2.04, -0.22, -0.20],
     }
-    if (mage) {
+    if (veyr) {
+      const marked = { ...gather, ArmL: [-2.53, -0.24, -0.63], Head: [-0.41, 0, 0], Cape: [0.73, 0, 0.1] }
+      const seal = { ...release, Chest: [0.45, 0, 0], ArmR: [-0.63, 0, 0.35], ArmL: [-0.65, 0, -0.35] }
+      clips.push(
+        clip('Windup', 1.38, [[0, neutral], [0.38, gather], [0.81, gather], [1, release]]),
+        clip('Release', 0.32, [[0, release], [0.36, release], [1, neutral]]),
+        clip('SigilWindup', 1.24, [[0, neutral], [0.35, marked], [0.83, marked], [1, seal]]),
+        clip('SigilRelease', 0.32, [[0, seal], [0.35, seal], [1, neutral]]),
+        clip('Recover', 1.35, [[0, seal], [0.22, { Chest: [0.46, 0, 0], Head: [0.39, 0, 0], ArmR: [0.26, 0, 0.39], ArmL: [0.27, 0, -0.43] }],
+          [0.81, { Chest: [0.33, 0, 0], Head: [0.28, 0, 0] }], [1, neutral]]),
+      )
+    } else if (mage) {
       clips.push(
         clip('Attack', 0.44, [[0, neutral], [0.26, gather], [0.455, release], [1, neutral]]),
         clip('Cleave', 0.55, [[0, neutral], [0.32, gather], [0.455, release], [1, neutral]]),
@@ -327,12 +340,15 @@ function buildCharacter(kind) {
         [0.57, { Chest: [0.34, -0.28, 0.08], ArmL: [-1.49, 0, -0.17], ElbowL: [-0.1, 0, 0] }], [1, neutral]]),
     )
   }
+  if (veyr) sculptVeyr(root, joints)
   return { root, clips }
 }
 
 const target = new URL('../public/models/', import.meta.url)
 await mkdir(target, { recursive: true })
-for (const [name, scale] of [['novice', 1.07], ['gate-guard', 1.20], ['rune-caster', 1.13], ['mage', 1.04], ['stone-guardian', 1.95], ['furnace-warden', 2.15], ['archer', 1.08], ['ashwing', 1]]) {
+const requested = new Set(process.argv.slice(2))
+for (const [name, scale] of [['novice', 1.07], ['gate-guard', 1.20], ['rune-caster', 1.13], ['mage', 1.04], ['stone-guardian', 1.95], ['furnace-warden', 2.15], ['archer', 1.08], ['ashwing', 1], ['veyr', 1.72]]) {
+  if (requested.size && !requested.has(name)) continue
   const { root, clips } = name === 'ashwing' ? buildDragon() : buildCharacter(name)
   root.scale.setScalar(scale)
   const bytes = await new GLTFExporter().parseAsync(root, { binary: true, animations: clips })

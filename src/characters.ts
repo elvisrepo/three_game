@@ -6,7 +6,7 @@ import { attachGear } from './gear-view'
 import type { Equipment } from './items'
 
 type Pose = { clip: string; time: number }
-type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'archer' | 'stone-guardian' | 'furnace-warden' | 'ashwing'
+type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'archer' | 'stone-guardian' | 'furnace-warden' | 'ashwing' | 'veyr'
 const loader = new GLTFLoader()
 const modelFiles = new Map<Kind, Promise<GLTF>>()
 
@@ -52,7 +52,7 @@ export function loadCharacter(kind: Kind, scout = false) {
       root,
       runeGem,
       equip,
-      pose(pose: Pose, flash: boolean) {
+      pose(pose: Pose, flash: boolean, crucibleCharge = 0) {
         const current = clips.get(pose.clip) ?? clips.get('Cast') ?? clips.get('Idle')
         for (const action of clips.values()) action.setEffectiveWeight(action === current ? 1 : 0)
         if (current) current.time = Math.min(pose.time, current.getClip().duration - 0.00001)
@@ -64,6 +64,8 @@ export function loadCharacter(kind: Kind, scout = false) {
           if (flash) {
             surface.emissive.setHex(0xf5caa2)
             surface.emissiveIntensity = 0.36
+          } else if (original.name === 'fissure') {
+            surface.emissiveIntensity += crucibleCharge
           }
         })
       },

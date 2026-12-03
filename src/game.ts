@@ -6,6 +6,7 @@ import { bossDungeons, cityPortal, dungeonDestinations, inDungeon, isBossEnemy, 
   type DungeonEntry, type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
 import { dragonStrike, dragonTiming, flightPosition } from './dragon'
+import { beamContains, crucibleBeam, crucibleBeamWidth, crucibleMarkRadius, crucibleTiming, nearestCruciblePier } from './crucible'
 import { campaignId, canEquipItem, equipmentForInventory, gearStats, isItemId, itemDefinition, lootClaimKey, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { contactDistance, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
@@ -23,7 +24,7 @@ type Enemy = Actor & EnemyDefinition & {
 export type MageEffectKind = 'arcane-cast' | 'bolt-impact' | 'mage-blink'
 type StandardEffectKind = 'attack' | 'cleave' | 'burst' | 'enemy' | 'rune' | 'frost' | 'rush' | 'arcane' | 'sweep' | 'slam'
   | 'blink' | 'summon' | 'fire' | 'counter' | 'breath' | 'dragon-impact'
-export type Effect = ({ kind: MageEffectKind } | { kind: StandardEffectKind }) & {
+export type Effect = ({ kind: MageEffectKind } | { kind: StandardEffectKind | 'crucible-beam' }) & {
   center: Point; radius: number
   facing?: number
   from?: Point
@@ -117,6 +118,7 @@ export class Game {
   private counterReady = false
   heatLanes: HeatLane[] = []
   heatRemaining = 0
+  crucibleSeal: { center: Point; remaining: number; nextPulse: number } | null = null
   masteryCooldown = 0
   private heatTick = 0
   private wardenWaves = 0
@@ -161,12 +163,21 @@ export class Game {
   }
   get gearBonuses() { return gearStats(this.equipment) }
 
-  constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void) {
+  constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void, crucibleClass?: Promotion) {
+    if (crucibleClass) {
+      this.className = crucibleClass
+      this.xp = noviceXpCap
+      this.player.maxHp = this.kit.maxHp
+      this.enter('crucible')
+      return
+    }
     if (!spellLab) return
     this.className = 'Mage'
     this.player.maxHp = this.kit.maxHp
     this.enter('yard')
   }
+
+  get usesCampaignSaves() { return !this.spellLab && this.zone !== 'crucible' }
 
   canUseAbility(id: AbilityId) {
     return this.zone !== 'city' && (this.phase === 'fighting' || this.spellLab && this.phase === 'cleared')
@@ -527,6 +538,10 @@ export class Game {
   closeTrainer() { this.trainerOpen = false }
 
   returnToSpawn() {
+    if (this.zone === 'crucible') {
+      this.enter('crucible')
+      return
+    }
     if (this.spellLab) {
       this.enter('yard')
       return
@@ -553,6 +568,7 @@ export class Game {
     this.guardianSequence = 0
     this.wardenWaves = 0
     this.heatLanes = []
+    this.crucibleSeal = null
     this.heatRemaining = this.heatTick = this.masteryCooldown = 0
     this.specializationCooldown = this.riposteTime = this.riposteHealth = 0
     this.counterReady = false
@@ -931,7 +947,10 @@ export class Game {
     }
     if (this.enemies.every(unit => unit.hp === 0)) {
       this.phase = 'cleared'
-      if (this.zone === 'field') {
+      if (this.zone === 'crucible') {
+        this.crucibleSeal = null
+        this.notice = 'Veyr falls. The Sunken Crucible is clear.'
+      } else if (this.zone === 'field') {
         const earned = this.awardXp(fieldClearXp, noviceXpCap)
         this.notice = 'Briarfields cleared' + (earned ? ' · +' + earned + ' XP.' : '.')
           + (this.canPromote ? ' Return to the city for promotion.' : '')
@@ -1032,6 +1051,7 @@ export class Game {
     this.target = null
     this.heatLanes = []
     this.heatRemaining = 0
+    this.crucibleSeal = null
     this.enemies.forEach(unit => { unit.strike = null })
   }
 
@@ -1085,6 +1105,16 @@ export class Game {
     for (const field of this.mageFields) this.applyMageField(field)
     this.updateTrap(dt)
     this.updateHeat(dt)
+    const seal = this.crucibleSeal
+    if (seal) {
+      seal.remaining -= dt
+      seal.nextPulse -= dt
+      if (seal.remaining <= 0) this.crucibleSeal = null
+      else if (seal.nextPulse <= 0) {
+        seal.nextPulse += 0.55
+        if (distance(player.position, seal.center) <= crucibleMarkRadius) this.injurePlayer(11, 'The burning seal')
+      }
+    }
     if (!player.hp) return
     const pending = this.pendingLandmark
     const landmark = pending ? this.landmarks.find(item => item.id === pending) : undefined
@@ -1134,6 +1164,10 @@ export class Game {
     enemy.rooted = Math.max(0, enemy.rooted - dt)
     enemy.stagger = Math.max(0, enemy.stagger - dt)
     if (enemy.stagger > 0) return
+    if (enemy.kind === 'veyr') {
+      this.stepVeyr(enemy, dt, gap)
+      return
+    }
     if (!enemy.active) {
       if (gap > (dragon ? 10 : guardian ? 8 : caster ? 6.5 : 5.4) || !clearLine(enemy.position, player.position)) return
       enemy.active = true
@@ -1219,5 +1253,49 @@ export class Game {
       enemy.repath = 0.25
     }
     walk(enemy, enemy.path, (guardian ? 1.9 : caster ? 2.25 : scout ? 3.9 : 3.05) * (enemy.slowed > 0 ? 0.45 : 1) * dt)
+  }
+
+  private stepVeyr(enemy: Enemy, dt: number, gap: number) {
+    if (!enemy.active) {
+      if (gap > 10.5) return
+      enemy.active = true
+    }
+    const player = this.player.position
+    const { clearShot } = this.region.navigation
+    const strike = enemy.strike
+    if (strike) {
+      strike.remaining -= dt
+      if (strike.remaining > 0) return
+      enemy.strike = null
+      enemy.lastPattern = strike.pattern
+      enemy.swing = crucibleTiming.release
+      if (strike.beam) {
+        enemy.cooldown = crucibleTiming.afterBeam
+        this.effect(strike.beam.end, strike.radius, 'crucible-beam', strike.beam.origin)
+        if (beamContains(strike.beam, player) && clearShot(strike.beam.origin, player)) this.injurePlayer(strike.damage, 'Crucible Beam')
+      } else {
+        enemy.cooldown = crucibleTiming.recovery
+        this.crucibleSeal = { center: strike.center, remaining: crucibleTiming.recovery, nextPulse: 0.55 }
+        this.notice = 'Veyr is recovering. The marked pier is still burning.'
+        this.effect(strike.center, strike.radius, 'fire')
+        if (strikeContains(strike, player)) this.injurePlayer(strike.damage, 'Burning Seal')
+      }
+      return
+    }
+    enemy.cooldown = Math.max(0, enemy.cooldown - dt)
+    if (enemy.cooldown > 0) return
+    if (enemy.lastPattern === 'crucible-beam') {
+      const center = nearestCruciblePier(player)
+      face(enemy, center)
+      enemy.strike = { pattern: 'crucible-mark', center, radius: crucibleMarkRadius,
+        remaining: crucibleTiming.mark, duration: crucibleTiming.mark, damage: 30 }
+      this.notice = 'Burning Seal · Move away from the marked pier.'
+    } else {
+      face(enemy, player)
+      const beam = crucibleBeam(enemy.position, enemy.facing, clearShot)
+      enemy.strike = { pattern: 'crucible-beam', center: enemy.position, radius: crucibleBeamWidth, beam,
+        remaining: crucibleTiming.beam, duration: crucibleTiming.beam, damage: 36 }
+      this.notice = 'Crucible Beam · Move behind a stone pier.'
+    }
   }
 }

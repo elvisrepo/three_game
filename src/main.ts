@@ -43,8 +43,11 @@ const hud = {
 const labAvailable = import.meta.env.DEV
 const labQuery = new URLSearchParams(location.search)
 const spellLab = labAvailable && labQuery.has('spell-lab')
+const crucible = labAvailable && !spellLab && labQuery.has('crucible')
+const crucibleParam = labQuery.get('crucible')
+const crucibleClass = crucibleParam === 'mage' ? 'Mage' : crucibleParam === 'archer' ? 'Archer' : 'Warrior'
 const campaignAudio = spellLab ? undefined : createCampaignAudio()
-const game = new Game(spellLab, campaignAudio?.play)
+const game = new Game(spellLab, campaignAudio?.play, crucible ? crucibleClass : undefined)
 const labSpells: Record<LabBank, readonly AbilityId[]> = {
   combat: combatAbilityIds, 'path-casting': drawnSpellIds, cinematic: cinematicSpellIds, 'linear-ext': linearExtSpellIds, gen2: gen2SpellIds, 'gen2-vol2': gen2Vol2SpellIds,
 }
@@ -272,7 +275,7 @@ function updateHud() {
     : labBank === 'linear-ext' ? 'Aim with the cursor and press 1–7 to cast. Press 8, 9, or 0 to toggle a self-buff.'
     : isGen2Bank(labBank) ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.') : game.region.subtitle)
-  setText(hud.resetLabel, game.spellLab ? 'Reset encounter' : isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
+  setText(hud.resetLabel, game.spellLab || crucible ? 'Reset encounter' : isBossRoom(game.zone) && phase === 'cleared' ? 'Return to entrance'
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + Math.max(game.region.enemies.length, game.enemies.length))
   setText(hud.notice, game.notice)
@@ -335,14 +338,21 @@ function updateHud() {
     setText(hud.specializationState, aiming === 'trap' ? 'Choose a spot' : game.riposteHealth ? game.riposteHealth + ' shield'
       : manaStatus('specialization', game.specializationCooldown))
   }
-  const justEnded = defeated && hud.end.hidden
-  hud.end.hidden = !defeated
+  const crucibleCleared = crucible && phase === 'cleared'
+  const justEnded = (defeated || crucibleCleared) && hud.end.hidden
+  hud.end.hidden = !defeated && !crucibleCleared
+  if (crucibleCleared) {
+    setText(hud.endTitle, 'Veyr defeated')
+    setText(hud.endMessage, 'The Sunken Crucible is clear.')
+    setText(hud.retry, 'Replay encounter')
+    if (justEnded) hud.retry.focus()
+  }
   if (defeated) {
     setText(hud.endTitle, 'You fell')
     setText(hud.endMessage, game.spellLab ? 'Reset the encounter to restore health and clear spell cooldowns.'
-      : inDungeon(game.zone) ? 'Retry this room from its entrance with full health.'
+      : inDungeon(game.zone) || crucible ? 'Retry this room from its entrance with full health.'
       : 'Respawn in Floodgate City. Your earned XP is kept.')
-    setText(hud.retry, game.spellLab ? 'Reset encounter' : inDungeon(game.zone) ? 'Retry room' : 'Respawn in City')
+    setText(hud.retry, game.spellLab ? 'Reset encounter' : inDungeon(game.zone) || crucible ? 'Retry room' : 'Respawn in City')
     if (justEnded) hud.retry.focus()
   }
   if (game.trainerOpen) {
@@ -379,7 +389,21 @@ async function start() {
   })
   const canvas = view.canvas
   const labLink = html('spell-lab-link') as HTMLAnchorElement
-  labLink.hidden = !labAvailable
+  labLink.hidden = !labAvailable || crucible
+  const crucibleLink = html('crucible-link') as HTMLAnchorElement
+  crucibleLink.hidden = !labAvailable || spellLab
+  if (crucible) {
+    crucibleLink.href = '?'
+    crucibleLink.textContent = 'Return to Campaign'
+    const classes = html('crucible-classes')
+    classes.hidden = false
+    classes.querySelectorAll('a').forEach(link => {
+      if (link.textContent === crucibleClass) link.setAttribute('aria-current', 'page')
+    })
+    html('open-saves').hidden = true
+    html('xp-value').hidden = true
+    html('xp-progress').parentElement!.hidden = true
+  }
   const labControls = game.spellLab ? createSpellLab(labLink) : []
   const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
   canvas.addEventListener('pointermove', event => {

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Game, playerMoves, type Effect, type MageEffectKind } from './game'
 import { loadCharacter, type Character } from './characters'
 import { buildCourtyard } from './courtyard'
-import { buildCity, buildDungeon, buildField } from './regions-view'
+import { buildCity, buildCrucible, buildDungeon, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
 import { pathSampleLimit } from './path-casting'
@@ -18,6 +18,7 @@ import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
 import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
 import { sweepHalfAngle } from './guardian'
+import { crucibleBeamWidth, crucibleMarkRadius, crucibleTiming } from './crucible'
 import { type Point } from './navigation'
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
@@ -155,7 +156,7 @@ function fighter(kind: 'player' | 'mage' | 'archer' | EnemyKind) {
       console.warn('Could not load Mixamo warrior', error)
       return loadCharacter('novice')
     })
-    : loadCharacter(kind === 'archer' ? 'archer' : kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster' : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : kind === 'dragon' ? 'ashwing' : 'gate-guard', kind === 'scout')
+    : loadCharacter(kind === 'archer' ? 'archer' : kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster' : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : kind === 'dragon' ? 'ashwing' : kind === 'veyr' ? 'veyr' : 'gate-guard', kind === 'scout')
   const ready = load.then(character => {
     group.remove(rig)
     group.add(character.root)
@@ -195,11 +196,20 @@ export class ArenaView {
     return { group, material, border: edge.material }
   })
   private sigils = [marker(0xff7548), marker(0xff7548)]
+  private crucibleMark = marker(0xff9a58)
+  private crucibleBeam = new THREE.Group()
+  private crucibleBeamFloor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xff7b42, transparent: true, depthWrite: false }))
+  private crucibleBeamBorder = new THREE.LineSegments(new THREE.EdgesGeometry(this.crucibleBeamFloor.geometry),
+    new THREE.LineBasicMaterial({ color: 0xffb783, transparent: true, depthWrite: false }))
+  private crucibleBeamCore = new THREE.Mesh(streakShape, new THREE.MeshBasicMaterial({
+    color: 0xffc16b, transparent: true, depthWrite: false,
+  }))
   private charges: THREE.Group[]
   private maps = { city: buildCity(), field: buildField(), yard: buildCourtyard(),
     sluice: buildDungeon('sluice'), cistern: buildDungeon('cistern'), guardian: buildDungeon('guardian'),
     intake: buildDungeon('intake'), furnace: buildDungeon('furnace'), heroic: buildDungeon('heroic'),
-    emberhall: buildDungeon('emberhall'), roost: buildDungeon('roost') }
+    emberhall: buildDungeon('emberhall'), roost: buildDungeon('roost'), crucible: { room: new THREE.Group(), update(_time: number) {} } }
   private trainer = fighter('guard')
   private portal = buildPortal()
   private mageEffects = new MageEffects()
@@ -242,6 +252,7 @@ export class ArenaView {
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game) {
+    if (game.zone === 'crucible') this.maps.crucible = buildCrucible()
     this.scene.add(this.mageEffects.group, this.abilityEffects.group, this.facing)
     this.scene.background = new THREE.Color(0x182025)
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -276,6 +287,10 @@ export class ArenaView {
     this.strikes = regions.field.enemies.map(() => marker(0xff7548))
     this.charges = regions.field.enemies.map(() => runeCharge())
     this.scene.add(...this.charges, this.sweep.group, this.breath.group, ...this.sigils.map(item => item.group), ...this.heatTiles.map(tile => tile.group))
+    this.crucibleBeamBorder.position.y = 0.005
+    this.crucibleBeamCore.position.y = 1.68
+    this.crucibleBeam.add(this.crucibleBeamFloor, this.crucibleBeamBorder, this.crucibleBeamCore)
+    this.scene.add(this.crucibleBeam, this.crucibleMark.group)
     this.scene.add(this.player.group)
     this.scene.add(this.aimLine)
     this.drawnPath.geometry.setAttribute('position',
@@ -297,7 +312,7 @@ export class ArenaView {
       this.zone = game.zone
       for (const [zone, map] of Object.entries(this.maps)) map.room.visible = zone === game.zone
       const pumpworks = game.zone === 'intake' || game.zone === 'furnace' || game.zone === 'heroic'
-      this.scene.background = new THREE.Color(game.zone === 'field' ? 0x252f27 : game.zone === 'emberhall' || game.zone === 'roost' ? 0x23161a : pumpworks ? 0x241a17
+      this.scene.background = new THREE.Color(game.zone === 'crucible' ? 0x131a26 : game.zone === 'field' ? 0x252f27 : game.zone === 'emberhall' || game.zone === 'roost' ? 0x23161a : pumpworks ? 0x241a17
         : inDungeon(game.zone) ? 0x121a20 : 0x182025)
       if (isBossRoom(game.zone)) {
         const chestSite = game.region.landmarks.find(landmark => landmark.id === 'loot')!
@@ -593,6 +608,34 @@ export class ArenaView {
     })
   }
 
+  private renderCrucible(game: Game, time: number) {
+    const strike = game.zone === 'crucible' ? game.enemies[0]?.strike : null
+    const seal = game.crucibleSeal
+    const mark = strike?.pattern === 'crucible-mark' ? strike.center : seal?.center
+    this.crucibleMark.group.visible = !!mark
+    if (mark) {
+      placeMarker(this.crucibleMark, mark, crucibleMarkRadius, 0.068)
+      this.crucibleMark.fill.material.opacity = seal ? 0.25 + Math.sin(time * 12) * 0.07 : 0.32
+      this.crucibleMark.rim.material.opacity = seal ? 0.75 : 1
+    }
+    const impact = game.zone === 'crucible' ? game.effects.find(effect => effect.kind === 'crucible-beam') : undefined
+    const from = impact?.from ?? strike?.beam?.origin
+    const end = impact?.center ?? strike?.beam?.end
+    this.crucibleBeam.visible = !!from && !!end
+    if (!from || !end) return
+    const dx = end.x - from.x
+    const dz = end.z - from.z
+    this.crucibleBeam.position.set((from.x + end.x) / 2, 0.061, (from.z + end.z) / 2)
+    this.crucibleBeam.rotation.y = Math.atan2(dx, dz)
+    this.crucibleBeam.scale.set(crucibleBeamWidth * 2, 1, Math.hypot(dx, dz))
+    const alpha = impact ? impact.life / impact.duration : 1 - (strike!.remaining / strike!.duration)
+    this.crucibleBeamFloor.material.opacity = impact ? 0.55 * alpha : 0.17 + 0.32 * alpha
+    this.crucibleBeamBorder.material.opacity = impact ? alpha : 0.65 + 0.32 * alpha
+    this.crucibleBeamCore.visible = !!impact
+    this.crucibleBeamCore.material.opacity = alpha
+    this.crucibleBeamCore.scale.set(0.34 * alpha, 0.38 * alpha, 1)
+  }
+
   render(game: Game, aim: AimIndicator | null, time: number, simulationDelta = 0) {
     this.syncWorld(game)
     const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
@@ -621,14 +664,15 @@ export class ArenaView {
       if (actor.hp) model.fellAt = null
       else model.fellAt ??= time
       if (character) {
-        const strike = game.enemies[index - 1]?.strike
+        const enemy = game.enemies[index - 1]
+        const strike = enemy?.strike
         const action = index === 0 ? game.playerAction : null
         let pose = character.loop(actor.moving ? 'Run' : 'Idle', time + index * 0.17)
         if (model.fellAt !== null) pose = { clip: 'Die', time: time - model.fellAt }
         else if (strike) {
           const sourceTime = game.enemies[index - 1].kind === 'scout' ? 1.05 : strike.duration
           const clip = dragonClip(strike.pattern, 'Windup') ?? (strike.pattern === 'heat' ? 'HeatWindup'
-            : strike.pattern === 'sweep' ? 'SweepWindup' : strike.pattern === 'sigils' || strike.pattern === 'boiler' ? 'SigilWindup' : 'Windup')
+            : strike.pattern === 'sweep' ? 'SweepWindup' : strike.pattern === 'sigils' || strike.pattern === 'boiler' || strike.pattern === 'crucible-mark' ? 'SigilWindup' : 'Windup')
           pose = { clip, time: sourceTime * (1 - strike.remaining / strike.duration) }
         }
         else if (action) pose = {
@@ -638,11 +682,17 @@ export class ArenaView {
           const pattern = game.enemies[index - 1]?.lastPattern
           const dragonAttack = dragonClip(pattern, 'Release')
           const clip = dragonAttack ?? (pattern === 'heat' ? 'HeatRelease'
-            : pattern === 'sweep' ? 'SweepRelease' : pattern === 'sigils' || pattern === 'boiler' ? 'SigilRelease' : character.runeGem ? 'Release' : 'Slam')
+            : pattern === 'sweep' ? 'SweepRelease' : pattern === 'sigils' || pattern === 'boiler' || pattern === 'crucible-mark' ? 'SigilRelease'
+              : character.runeGem || pattern === 'crucible-beam' ? 'Release' : 'Slam')
           pose = { clip, time: (dragonAttack ? dragonTiming.recovery : 0.32) - actor.swing }
         }
+        else if (enemy?.kind === 'veyr' && enemy.lastPattern === 'crucible-mark' && enemy.cooldown > 0) {
+          pose = { clip: 'Recover', time: (crucibleTiming.recovery - enemy.cooldown) / crucibleTiming.recovery * 1.35 }
+        }
         else if (actor.flash) pose = { clip: 'Hit', time: Math.max(0, 0.17 - actor.flash) }
-        character.pose(pose, actor.flash > 0)
+        const charge = strike?.pattern === 'crucible-beam' ? 0.8 + 2.9 * (1 - strike.remaining / strike.duration)
+          : pose.clip === 'Recover' ? -0.9 : 0
+        character.pose(pose, actor.flash > 0, charge)
         if (index === 0) character.equip?.(game.equipment)
         return
       }
@@ -698,6 +748,7 @@ export class ArenaView {
     this.sweep.group.visible = false
     this.breath.group.visible = false
     this.sigils.forEach(item => { item.group.visible = false })
+    this.renderCrucible(game, time)
     const warming = game.enemies.find(enemy => enemy.strike?.pattern === 'heat')?.strike
     this.renderHeat(warming?.lanes ?? game.heatLanes, !!warming, time)
     game.enemies.forEach(({ strike, kind }, index) => {
@@ -708,7 +759,7 @@ export class ArenaView {
       if (!strike) return
       const progress = 1 - strike.remaining / strike.duration
       const opacity = 0.13 + progress * 0.35
-      if (strike.pattern === 'heat') item.group.visible = false
+      if (strike.pattern === 'heat' || strike.pattern === 'crucible-beam' || strike.pattern === 'crucible-mark') item.group.visible = false
       else if (strike.pattern === 'sweep' || strike.pattern === 'breath') {
         item.group.visible = false
         const cone = strike.pattern === 'breath' ? this.breath : this.sweep
@@ -738,7 +789,8 @@ export class ArenaView {
         })
       }
     })
-    const effects = game.effects.filter((effect): effect is Exclude<Effect, { kind: MageEffectKind }> => !isMageEffect(effect))
+    const effects = game.effects.filter((effect): effect is Effect & { kind: Exclude<Effect['kind'], MageEffectKind | 'crucible-beam'> } =>
+      !isMageEffect(effect) && effect.kind !== 'crucible-beam')
     while (this.effects.length < effects.length) {
       const item = impactEffect()
       this.effects.push(item)

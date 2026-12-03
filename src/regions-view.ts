@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { buildCourtyard } from './courtyard'
+import { cruciblePiers } from './crucible'
 import { cityObstacles, dungeonObstacles, fieldObstacles, type DungeonRoom } from './world'
 
 const solid = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
@@ -168,4 +169,95 @@ export function buildDungeon(zone: DungeonRoom) {
     }
   }
   return room
+}
+
+export function buildCrucible() {
+  const room = new THREE.Group()
+  const basalt = solid(0x35383f)
+  const darkStone = solid(0x20242c)
+  const walkway = solid(0x4c4e55)
+  const joints = solid(0x252833)
+  const bronze = solid(0x8a5641)
+  const water = new THREE.MeshStandardMaterial({ color: 0x164852, roughness: 0.31, metalness: 0.17 })
+  const heat = new THREE.MeshStandardMaterial({ color: 0x842b12, emissive: 0xee4210, emissiveIntensity: 0.72 })
+  const forge = new THREE.MeshBasicMaterial({ color: 0xffad51 })
+  const ripples = new THREE.MeshBasicMaterial({ color: 0x76bdba, transparent: true, opacity: 0.19 })
+  const waterStreaks: THREE.Object3D[] = []
+
+  piece(room, cube, darkStone, 0, -1.5, 0, 33, 0.42, 26)
+  piece(room, cube, water, 0, -1.16, 0, 32.5, 0.08, 25.5)
+  piece(room, cube, darkStone, 0, -0.55, 0, 26.2, 1.12, 20.2)
+  for (let row = -4; row <= 4; row++) {
+    for (let column = -5; column <= 5; column++) {
+      piece(room, cube, (row * row + 3 * column * column) % 5 === 0 ? walkway : basalt,
+        column * 2.36, -0.041, row * 2.24, 2.32, 0.084, 2.20)
+    }
+  }
+  const inlay = new THREE.Mesh(new THREE.RingGeometry(5.85, 5.98, 64), bronze)
+  inlay.rotation.x = -Math.PI / 2
+  inlay.position.set(0, 0.017, -2.55)
+  room.add(inlay)
+  const innerSeal = new THREE.Mesh(new THREE.RingGeometry(2.55, 2.60, 48), bronze)
+  innerSeal.rotation.x = -Math.PI / 2
+  innerSeal.position.set(0, 0.018, -5.35)
+  room.add(innerSeal)
+  for (let i = 0; i < 12; i++) {
+    const angle = i / 12 * Math.PI * 2
+    piece(room, cube, bronze, Math.sin(angle) * 6.17, 0.018, Math.cos(angle) * 6.17 - 2.55, 0.13, 0.026, 0.35, angle)
+  }
+
+  for (const side of [-1, 1]) {
+    piece(room, cube, joints, side * 12.94, 0.21, 0, 0.48, 0.46, 20.08)
+    piece(room, cube, bronze, side * 12.94, 0.47, 0, 0.55, 0.10, 20.1)
+    for (let i = 0; i < 10; i++) {
+      const z = -9.6 + i * 2.12
+      piece(room, cube, ripples, side * (14.1 + (i % 3) * 0.55), -1.1, z, 0.028, 0.014, 0.7 + i % 4 * 0.24)
+      waterStreaks.push(room.children[room.children.length - 1])
+    }
+    for (const z of [-7.6, -2.7, 2.2, 7.1]) {
+      piece(room, cube, bronze, side * 12.94, 0.61, z, 0.68, 1.44, 0.69)
+      piece(room, cube, forge, side * 12.94, 1.39, z, 0.34, 0.14, 0.40)
+    }
+  }
+
+  for (const z of [-10.06, 10.06]) {
+    piece(room, cube, joints, 0, 0.2, z, 26.1, 0.44, 0.38)
+    piece(room, cube, bronze, 0, 0.47, z, 26.1, 0.10, 0.48)
+  }
+  piece(room, cube, heat, 0, -0.84, -11.45, 16.8, 0.04, 2.25)
+  for (let x = -7; x <= 7; x += 1.75) {
+    piece(room, cube, joints, x, -0.75, -11.43, 0.18, 0.14, 2.34)
+  }
+  for (const x of [-7.65, 7.65]) {
+    piece(room, cube, basalt, x, 1.92, -11.65, 2.05, 5.46, 1.5)
+    piece(room, cube, bronze, x, 4.67, -11.65, 2.2, 0.28, 1.65)
+  }
+  piece(room, cube, joints, 0, 4.88, -11.65, 15.35, 0.92, 1.12)
+  piece(room, cube, bronze, 0, 4.40, -11.28, 15.35, 0.18, 0.47)
+  for (const x of [-5.55, 5.55]) {
+    piece(room, cube, bronze, x, 2.17, -11.2, 0.13, 4.22, 0.13)
+    piece(room, cube, forge, x, 0.13, -11.2, 0.57, 0.21, 0.57)
+  }
+
+  for (const { x, z, width, depth } of cruciblePiers) {
+    piece(room, cube, joints, x, 0.15, z, width, 0.30, depth)
+    piece(room, cube, basalt, x, 1.19, z, width, 2.05, depth)
+    for (const y of [0.42, 1.06, 1.70]) {
+      piece(room, cube, bronze, x, y, z, width, 0.09, depth)
+    }
+    piece(room, cube, walkway, x, 2.31, z, width, 0.24, depth)
+    piece(room, cube, joints, x, 2.46, z, width * 0.79, 0.12, depth * 0.77)
+    piece(room, cube, bronze, x, 2.535, z, 0.15, 0.04, depth * 0.60, Math.PI / 4)
+    piece(room, cube, bronze, x, 2.535, z, 0.15, 0.04, depth * 0.60, -Math.PI / 4)
+  }
+
+  return {
+    room,
+    update(time: number) {
+      waterStreaks.forEach((streak, index) => {
+        streak.scale.z = 0.94 + Math.sin(time * 1.85 + index * 1.43) * 0.31
+      })
+      heat.emissiveIntensity = 0.75 + Math.sin(time * 2.5) * 0.11
+    },
+  }
 }

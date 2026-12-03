@@ -1,14 +1,15 @@
 import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
+import { cruciblePiers } from './crucible'
 import { masteryLevel, promotionLevel, specializationLevel } from './progression'
 
 export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic' | 'embervault'
 export type BossRoom = 'guardian' | 'furnace' | 'heroic' | 'roost'
 export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake' | 'emberhall'
-export type Zone = 'city' | 'field' | 'yard' | DungeonRoom
+export type Zone = 'city' | 'field' | 'yard' | 'crucible' | DungeonRoom
 export type DungeonEntry = 'sluice' | 'intake' | 'heroic' | 'emberhall'
 export type LandmarkId = Zone | 'trainer' | 'loot' | 'portal'
-export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden' | 'dragon'
-export const isBossEnemy = (kind: EnemyKind) => kind === 'guardian' || kind === 'warden' || kind === 'dragon'
+export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden' | 'dragon' | 'veyr'
+export const isBossEnemy = (kind: EnemyKind) => kind === 'guardian' || kind === 'warden' || kind === 'dragon' || kind === 'veyr'
 export function inDungeon(zone: Zone): zone is DungeonRoom {
   return isBossRoom(zone) || zone === 'sluice' || zone === 'cistern' || zone === 'intake' || zone === 'emberhall'
 }
@@ -80,6 +81,11 @@ type Region = {
   navigation: ReturnType<typeof createNavigation>; enemies: EnemyDefinition[]
 }
 export const regions: Record<Zone, Region> = {
+  crucible: {
+    name: 'Sunken Crucible', subtitle: 'Use the piers to block Veyr’s beam. Leave the marked stone before it erupts.',
+    spawn: { x: 1.85, z: 6.85 }, navigation: createNavigation([...cruciblePiers]), landmarks: [],
+    enemies: [{ id: 'veyr', name: 'Veyr, the Crucible Mage', kind: 'veyr', position: { x: 0, z: -5.35 }, maxHp: 425, xp: 0 }],
+  },
   city: {
     name: 'Floodgate City', subtitle: 'The road north leads to the Briarfields.',
     spawn: { x: 0, z: 6.7 }, navigation: createNavigation(cityObstacles), enemies: [],

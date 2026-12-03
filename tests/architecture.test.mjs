@@ -337,3 +337,43 @@ test('G12: the Cistern entrance offers a covered Sentinel approach and an expose
     assert.ok(game.landmarkLock('guardian'), 'Both routes still require a room clear')
   }
 })
+
+test('G13: Veyr’s beam stops at cover and a marked pier burns during recovery', async () => {
+  const { crucibleTiming } = await vite.ssrLoadModule('/src/crucible.ts')
+  const game = new Game(false, undefined, 'Warrior')
+  const health = game.player.hp
+  const veyr = game.enemies[0]
+  assert.equal(game.usesCampaignSaves, false)
+  assert.equal(readSnapshot(game.snapshot()), null)
+  game.player.position = { x: 0, z: 4.65 }
+  game.step(0.4)
+  assert.equal(veyr.strike.pattern, 'crucible-beam')
+  assert.ok(veyr.strike.beam.end.z < 2.5, 'The beam ends at the pier before reaching the player')
+  game.step(crucibleTiming.beam)
+  assert.equal(game.player.hp, health)
+  assert.equal(veyr.lastPattern, 'crucible-beam')
+  game.step(crucibleTiming.afterBeam)
+  assert.equal(veyr.strike.pattern, 'crucible-mark')
+  assert.deepEqual(veyr.strike.center, { x: 0, z: 2.5 })
+  game.player.position = { x: 3.6, z: 2.5 }
+  game.step(crucibleTiming.mark)
+  assert.equal(game.player.hp, health)
+  assert.equal(veyr.cooldown, crucibleTiming.recovery)
+  assert.ok(game.crucibleSeal)
+  game.player.position = { x: 0, z: 4.65 }
+  game.step(0.6)
+  assert.ok(game.player.hp < health, 'Re-entering the marked ground during recovery deals damage')
+  game.returnToSpawn()
+  assert.equal(game.crucibleSeal, null)
+  assert.equal(game.player.hp, health)
+  game.player.position = { x: 3, z: 3.15 }
+  game.step(0.4)
+  game.step(crucibleTiming.beam)
+  assert.equal(game.player.hp, health - 36, 'The exposed lane takes beam damage')
+
+  const xp = game.xp
+  game.hurtEnemy(game.enemies[0], 1000)
+  assert.equal(game.phase, 'cleared')
+  assert.equal(game.xp, xp)
+  assert.deepEqual(game.unclaimedLoot, [])
+})
