@@ -422,10 +422,10 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 
 .vfx-stage #vfx-stage-status { position: absolute; inset: 0; display: grid; place-items: center; color: #d2dbec; margin: 0; }
 .vfx-stage .gen2-canvas { display: block; }
-#vfx-gen2-controls { display: grid; gap: 6px; }
-#vfx-gen2-controls details { border: 1px solid #3c5141; border-radius: 6px; padding: 7px 9px; }
-#vfx-gen2-controls summary { cursor: pointer; font-weight: 700; }
-#vfx-gen2-controls details[open] summary { margin-bottom: 8px; }
+#vfx-gen2-controls, #vfx-storm-details { display: grid; gap: 6px; }
+#vfx-gen2-controls details, #vfx-storm-details details { border: 1px solid #3c5141; border-radius: 6px; padding: 7px 9px; }
+#vfx-gen2-controls summary, #vfx-storm-details summary { cursor: pointer; font-weight: 700; }
+#vfx-gen2-controls details[open] summary, #vfx-storm-details details[open] summary { margin-bottom: 8px; }
 #vfx-gen2-controls input[type="color"] { display: block; margin-bottom: 8px; }
 #vfx-named-presets input { display: block; width: 100%; padding: 6px; margin-bottom: 8px; background: #172219; color: inherit; border: 1px solid #4f6150; border-radius: 5px; font: inherit; }
 #vfx-preset-list { margin-bottom: 8px; }

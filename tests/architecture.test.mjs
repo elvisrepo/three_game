@@ -557,9 +557,17 @@ test('G19: Star Fragments persist between a dungeon’s rooms and reset on a new
 test('Storm VFX presets round-trip visual settings and reject invalid values', async () => {
   const { decodeStormLooks, encodeStormLooks, newStormLooks } = await vite.ssrLoadModule('/src/storm-vfx-tuning.ts')
   const look = newStormLooks()
-  look.r = { color: '#f45be8', scale: 1.8, glow: 1.4, particles: 0.2 }
+  Object.assign(look.r, { color: '#f45be8', scale: 1.8, glow: 1.4, particles: 0.2 })
+  Object.assign(look.r.detail, { debrisSpread: 2, waveTint: '#a470ff' })
   assert.deepEqual(decodeStormLooks(encodeStormLooks(look)), look)
   assert.notEqual(newStormLooks().r.color, look.r.color)
+  assert.equal(newStormLooks().r.detail.debrisSpread, 1)
+  const legacy = Object.fromEntries(Object.entries(look).map(([key, { detail, ...base }]) => [key, base]))
+  const upgraded = decodeStormLooks(JSON.stringify({ format: 'floodgate-storm-vfx', version: 1, looks: legacy }))
+  assert.equal(upgraded.r.color, look.r.color)
+  assert.deepEqual(upgraded.r.detail, newStormLooks().r.detail)
+  assert.equal(decodeStormLooks(encodeStormLooks({ ...look, r: { ...look.r, detail: { ...look.r.detail, debrisSpread: 99 } } })), null)
+  assert.equal(decodeStormLooks(encodeStormLooks({ ...look, q: { ...look.q, detail: { ...look.q.detail, coreTint: 'red' } } })), null)
   assert.equal(decodeStormLooks(encodeStormLooks({ ...look, r: { ...look.r, scale: 99 } })), null)
   assert.equal(decodeStormLooks(encodeStormLooks({ ...look, r: { ...look.r, color: 'transparent' } })), null)
   assert.equal(decodeStormLooks('{"format":"floodgate-storm-vfx","version":2,"looks":{}}'), null)

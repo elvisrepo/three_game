@@ -40,7 +40,9 @@ Open **VFX Editor** from the development Spell Lab. The spell picker includes th
 
 Storm Dragon uses the arena’s WebGL canvas in a separate preview scene. Gen 2 · Vol. 2 uses its own instance of the bank renderer in the editor and steps its seeded effect simulation. The editor pauses the live encounter. The preview applies temporary appearance values and restores the bank settings, frame uniforms, and random state after drawing. Combat range, damage, and cooldowns use the existing game rules.
 
-Gen 2 · Vol. 2 exposes the source fields for each spell’s shape, glow, and colors plus shared particle, lighting, post-processing, and camera controls. Save a named look in this browser, export one spell’s look as JSON, or import it back into the same spell. Storm Dragon still exports its four looks as one file. **Reset this spell** restores the preview defaults.
+Storm Dragon keeps its shared appearance controls and adds controls for each effect’s visual layers. Astral Torrent exposes its core, outer glow, lightning arcs, and muzzle flash. Celestial Flight exposes its wake and sparks. Gravity Well exposes its vortex, boundary ring, center, and inward motes. Falling Star exposes its descent, star surface, impact ring, shockwave, flash, light, and debris. The settings affect the preview without changing the cast timing or hit geometry.
+
+Gen 2 · Vol. 2 exposes the source fields for each spell’s shape, glow, and colors plus shared particle, lighting, post-processing, and camera controls. Save a named look in this browser, export one spell’s look as JSON, or import it back into the same spell. Storm Dragon exports its four looks as one version 2 file and imports version 1 files with defaults for the added controls. **Reset this spell** restores the preview defaults.
 
 [Editor controls](../../src/vfx-editor.ts) · [Storm visuals](../../src/storm-dragon-view.ts) · [Preset format](../../src/storm-vfx-tuning.ts)
 

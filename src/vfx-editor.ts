@@ -7,7 +7,7 @@ import type { Gen2Runtime, PreviewSettings } from './gen2-vfx/runtime.js'
 import { buildGen2Controls, readGen2Look, type Gen2Look } from './vfx-gen2-controls'
 import { stormKeys, stormPower, stormSkills, type StormSkill } from './storm-dragon'
 import { StormDragonView, stormFlightLift, type StormVisualFrame } from './storm-dragon-view'
-import { decodeStormLooks, encodeStormLooks, newStormLooks, stormLookDefaults, stormLookLimits, stormLookSliders } from './storm-vfx-tuning'
+import { decodeStormLooks, encodeStormLooks, newStormLooks, stormDetailControls, stormLookLimits, stormLookSliders } from './storm-vfx-tuning'
 
 const fps = 60
 const openingFrame: Record<StormSkill, number> = { q: 42, w: 22, e: 70, r: 48 }
@@ -50,6 +50,7 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
           <label class="vfx-label" for="vfx-color">Primary color <input id="vfx-color" type="color"></label>
           <div id="vfx-sliders"></div>
                   </fieldset>
+        <div id="vfx-storm-details"></div>
         <div id="vfx-gen2-controls" hidden></div>
         <button class="reset" type="button" id="vfx-reset">Reset this spell</button>
         <fieldset>
@@ -114,6 +115,7 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
   for (const id of gen2Vol2SpellIds) volumeGroup.append(new Option(gen2Vol2Spells[id].name, id))
   select.append(stormGroup, volumeGroup)
 
+  const stormDetails = element('#vfx-storm-details')
   const genControls = element('#vfx-gen2-controls')
   const stageStatus = element('#vfx-stage-status')
   const presetList = element<HTMLSelectElement>('#vfx-preset-list')
@@ -156,6 +158,58 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
     dirty = true
     syncTime()
   }
+  function syncStormDetails() {
+    const openGroups = new Set(Array.from(stormDetails.querySelectorAll('details[open] summary'), item => item.textContent))
+    stormDetails.replaceChildren()
+    const selection = skill
+    const values: Record<string, number | string> = looks[selection].detail
+    const groups = new Map<string, HTMLDetailsElement>()
+    for (const [field, descriptor] of Object.entries(stormDetailControls[selection])) {
+      let group = groups.get(descriptor.group)
+      if (!group) {
+        group = document.createElement('details')
+        const summary = document.createElement('summary')
+        summary.textContent = descriptor.group
+        group.open = openGroups.has(descriptor.group) || (!openGroups.size && groups.size === 0)
+        group.append(summary)
+        stormDetails.append(group)
+        groups.set(descriptor.group, group)
+      }
+      const input = document.createElement('input')
+      input.id = 'vfx-storm-' + field
+      const label = document.createElement('label')
+      label.className = 'vfx-label'
+      label.htmlFor = input.id
+      label.textContent = descriptor.label
+      if ('min' in descriptor) {
+        input.type = 'range'
+        input.min = String(descriptor.min)
+        input.max = String(descriptor.max)
+        input.step = '0.01'
+        input.value = String(values[field])
+        const output = document.createElement('output')
+        output.htmlFor = input.id
+        output.value = input.valueAsNumber.toFixed(2)
+        label.append(output)
+        group.append(label, input)
+        input.addEventListener('input', () => {
+          values[field] = input.valueAsNumber
+          output.value = input.valueAsNumber.toFixed(2)
+          dirty = true
+        })
+      } else {
+        input.type = 'color'
+        input.value = String(values[field])
+        label.append(input)
+        group.append(label)
+        input.addEventListener('input', () => {
+          values[field] = input.value
+          dirty = true
+        })
+      }
+    }
+  }
+
   function syncLook() {
     color.value = looks[skill].color
     for (const { field, input, title, output } of sliders) {
@@ -163,6 +217,7 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
       title.textContent = field === 'scale' ? descriptions[skill] : field === 'glow' ? 'Glow intensity' : 'Particle intensity'
       output.value = Number(input.value).toFixed(2)
     }
+    syncStormDetails()
     dirty = true
   }
 
@@ -262,6 +317,7 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
 
   function updateMode() {
     genControls.hidden = !selectedGen
+    stormDetails.hidden = !!selectedGen
     element('#vfx-storm-appearance').hidden = !!selectedGen
     element('#vfx-named-presets').hidden = !selectedGen
     if (selectedGen) showGenPreview()
@@ -312,7 +368,7 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
   })
   element('#vfx-reset').addEventListener('click', () => {
     if (selectedGen) { applyGenLook({ changes: [], zoom: 1 }); return }
-    looks[skill] = { ...stormLookDefaults[skill] }
+    looks = { ...looks, [skill]: newStormLooks()[skill] }
     syncLook()
   })
   element('#vfx-export').addEventListener('click', () => {
