@@ -12,6 +12,7 @@ import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { contactDistance, deadeyeRange, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
 import { blinkLanding, frostField, heading, wildfire, type MageField } from './mage'
 import { abilities, AbilityBook, type AbilityId } from './abilities'
+import { stormKeys, stormPower, stormRun, stormSkills, type StormCast, type StormSkill } from './storm-dragon'
 import type { Snapshot, XpRate } from './saves'
 
 type Actor = { position: Point; hp: number; maxHp: number; facing: number; flash: number; swing: number; moving: boolean }
@@ -45,6 +46,8 @@ export const playerMoves = {
   deadeye: { clip: 'Cleave', impact: 0.25, duration: 0.55 },
   'mage-cast': { clip: 'QuickCast', impact: 0, duration: 0.36 },
   channel: { clip: abilities.novaBeam.animation, impact: 0, duration: abilities.novaBeam.duration },
+  'storm-beam': { clip: 'Channel', impact: 0, duration: stormSkills.q.duration },
+  'storm-flight': { clip: 'Flight', impact: 0, duration: stormSkills.w.duration },
   dodge: { clip: 'Run', impact: 0, duration: dodgeRules.duration },
 } as const
 type PlayerMove =
@@ -54,6 +57,8 @@ type PlayerMove =
   | { kind: 'deadeye'; target: Enemy }
   | { kind: 'mage-cast'; clip?: string }
   | { kind: 'channel' }
+  | { kind: 'storm-beam' }
+  | { kind: 'storm-flight'; origin: Point; end: Point }
   | { kind: 'dodge'; origin: Point; end: Point; evadedHit?: boolean }
 type PlayerAction = PlayerMove & { elapsed: number }
 export type CampaignSoundCue = 'guardian-sweep-windup' | 'guardian-rune-windup' | 'guardian-impact'
@@ -100,6 +105,9 @@ export class Game {
   effects: Effect[] = []
   projectiles: Projectile[] = []
   mageFields: MageField[] = []
+  starFragments = 0
+  stormCasts: StormCast[] = []
+  stormCooldowns = { q: 0, w: 0, e: 0, r: 0 }
   readonly abilityBook = new AbilityBook()
   trap: Trap | null = null
   cooldowns = { attack: 0, cleave: 0, burst: 0 }
@@ -150,22 +158,26 @@ export class Game {
   }
   get landmarks() { return this.spellLab ? [] : this.region.landmarks.filter(site => site.id !== 'loot' || !!this.lootAtChest) }
   get kit() { return kits[this.className] }
+  get hasStormKit() { return !this.spellLab && this.appearance === 'storm-dragon' }
+  get stormPower() { return stormPower(this.starFragments) }
+  private get stormAnchored() { return this.playerAction?.kind === 'storm-beam' || this.playerAction?.kind === 'storm-flight' }
   get level() { return levelFor(this.xp) }
   get canPromote() { return this.className === 'Novice' && this.level >= promotionLevel }
   get canSpecialize() { return this.className !== 'Novice' && this.level >= specializationLevel && !this.specialization }
   get specializationSkill() { return this.specialization && specializations[this.specialization] }
   get canUseSpecialization() {
-    return !!this.specialization && this.zone !== 'city' && this.phase === 'fighting'
+    return !this.hasStormKit && !!this.specialization && this.zone !== 'city' && this.phase === 'fighting'
       && this.specializationCooldown === 0 && !this.dodging && this.mana >= manaRules.cost.specialization
   }
   get masterySkill() { return this.className === 'Novice' || this.level < masteryLevel ? null : mastery[this.className] }
   get canUseMastery() {
-    return !!this.masterySkill && this.zone !== 'city' && this.phase === 'fighting'
+    return !this.hasStormKit && !!this.masterySkill && this.zone !== 'city' && this.phase === 'fighting'
       && this.masteryCooldown === 0 && !this.dodging && this.mana >= manaRules.cost.mastery
   }
   get dodging() { return this.playerAction?.kind === 'dodge' }
   get canDodge() {
-    return !this.spellLab && this.player.hp > 0 && !this.trainerOpen && !this.portalOpen && !this.dodging && this.dodgeCooldown === 0
+    return !this.spellLab && this.player.hp > 0 && !this.trainerOpen && !this.portalOpen && !this.dodging
+      && this.playerAction?.kind !== 'storm-flight' && this.dodgeCooldown === 0
   }
   get gearBonuses() { return gearStats(this.equipment) }
 
@@ -292,6 +304,7 @@ export class Game {
   }
 
   restore(snapshot: Snapshot) {
+    this.starFragments = 0
     if (snapshot.characterId) this.characterId = snapshot.characterId
     this.pendingLootClaims = []
     this.className = snapshot.className
@@ -571,6 +584,9 @@ export class Game {
 
   private enter(zone: Zone, roomCleared = false) {
     const previous = this.zone
+    if (stormRun(zone) !== stormRun(previous)) this.starFragments = 0
+    this.stormCasts = []
+    this.stormCooldowns = { q: 0, w: 0, e: 0, r: 0 }
     const arriving = this.phase !== 'defeated' && previous !== zone
     this.zone = zone
     const spawn = zone === 'city' && arriving
@@ -620,7 +636,7 @@ export class Game {
   }
 
   move(point: Point) {
-    if (!this.player.hp || this.trainerOpen || this.portalOpen || this.dodging) return false
+    if (!this.player.hp || this.trainerOpen || this.portalOpen || this.dodging || this.stormAnchored) return false
     this.stopChannel()
     this.cancelBasicWindup()
     this.pendingLandmark = null
@@ -675,7 +691,7 @@ export class Game {
   }
 
   select(enemy: Enemy) {
-    if (!this.player.hp || !enemy.hp || this.dodging || this.trainerOpen || this.portalOpen) return
+    if (!this.player.hp || !enemy.hp || this.dodging || this.stormAnchored || this.trainerOpen || this.portalOpen) return
     this.attackMoveDestination = null
     this.targetEnemy(enemy)
   }
@@ -741,7 +757,7 @@ export class Game {
 
   canCast(skill: 'cleave' | 'burst') {
     const action = this.playerAction
-    return this.zone !== 'city' && this.phase === 'fighting' && this.cooldowns[skill] === 0
+    return !this.hasStormKit && this.zone !== 'city' && this.phase === 'fighting' && this.cooldowns[skill] === 0
       && !this.dodging && this.mana >= manaRules.cost[skill]
       && (!action || action.kind === 'attack' || action.elapsed >= playerMoves[action.kind].impact)
   }
@@ -772,6 +788,103 @@ export class Game {
 
   blinkAim(point?: Point) {
     return blinkLanding(this.player.position, this.player.facing, point, mastery.Mage.range, this.region.navigation.walkablePoint)
+  }
+
+  canUseStormSkill(skill: StormSkill) {
+    return this.hasStormKit && this.zone !== 'city' && this.phase === 'fighting' && !!this.player.hp
+      && !this.dodging && !this.stormAnchored && this.stormCooldowns[skill] === 0 && this.mana >= stormSkills[skill].mana
+  }
+
+  stormAim(skill: StormSkill, point: Point) {
+    const origin = this.player.position
+    const gap = distance(origin, point)
+    const vector = direction(origin, point) ?? heading(this.player.facing)
+    const power = this.stormPower
+    const { clearShot, clearLine, walkablePoint } = this.region.navigation
+    const range = skill === 'q' ? power.beamRange : Math.min(gap, skill === 'w' ? power.flightRange : 9)
+    const clear = skill === 'w' ? (from: Point, to: Point) => distance(to, walkablePoint(to)) < 0.001 && clearLine(from, to) : clearShot
+    const length = travelDistance({ position: origin, direction: vector }, range, clear)
+    const end = project(origin, vector, length)
+    return {
+      point: end,
+      radius: skill === 'q' ? stormSkills.q.radius : skill === 'w' ? 0.48 : skill === 'e' ? power.wellRadius : power.starRadius,
+      valid: skill === 'w' || skill === 'q' ? length > 0.35 : true,
+    }
+  }
+
+  useStormSkill(skill: StormSkill, point?: Point) {
+    if (!this.canUseStormSkill(skill) || !point) return false
+    const aim = this.stormAim(skill, point)
+    if (!aim.valid) {
+      this.notice = 'Aim into a clear route.'
+      return false
+    }
+    const origin = { ...this.player.position }
+    if (distance(origin, aim.point) > 0.08) face(this.player, aim.point)
+    this.mana -= stormSkills[skill].mana
+    this.stormCooldowns[skill] = stormSkills[skill].cooldown
+    this.notice = stormSkills[skill].name + '.'
+    this.stopPlayerMovement()
+    if (skill === 'w') {
+      this.playerAction = { kind: 'storm-flight', elapsed: 0, origin, end: aim.point }
+      return true
+    }
+    const power = this.stormPower
+    this.stormCasts.push({ skill, origin, center: aim.point, radius: aim.radius,
+      damage: (skill === 'q' ? power.beamDamage : skill === 'e' ? stormSkills.e.damage : power.starDamage)
+        + Math.round(this.damageBonus(true) * (skill === 'r' ? 1 : 0.25)),
+      elapsed: 0, nextHit: skill === 'q' ? stormSkills.q.windup : skill === 'e' ? stormSkills.e.pulse : stormSkills.r.impact,
+      credited: new Set() })
+    if (skill === 'q') this.playerAction = { kind: 'storm-beam', elapsed: 0 }
+    else this.beginMageCast(skill === 'r' ? 'ThrowCast' : 'GroundCast')
+    return true
+  }
+
+  private stepStormSkills(dt: number) {
+    for (const key of stormKeys) this.stormCooldowns[key] = Math.max(0, this.stormCooldowns[key] - dt)
+    if (!this.stormCasts.length) return
+    const { clearLine, clearShot } = this.region.navigation
+    this.stormCasts = this.stormCasts.filter(cast => {
+      const { skill, center, origin, radius } = cast
+      if (skill === 'q' && this.playerAction?.kind !== 'storm-beam') return false
+      cast.elapsed += dt
+      const expires = stormSkills[skill].duration
+      const pulse = cast.nextHit <= Math.min(cast.elapsed, expires) + 1e-8
+      if (pulse) cast.nextHit += skill === 'q' ? stormSkills.q.pulse : skill === 'e' ? stormSkills.e.pulse : Infinity
+      const beamDirection = skill === 'q' ? direction(origin, center) : null
+      const beam = beamDirection && { position: origin, direction: beamDirection }
+      for (const enemy of this.enemies) {
+        if (!enemy.hp) continue
+        const gap = distance(center, enemy.position)
+        if (beam ? contactDistance(beam, enemy.position, distance(origin, center), radius) === null || !clearShot(origin, enemy.position)
+          : gap > radius || !clearShot(center, enemy.position)) continue
+        const boss = isBossEnemy(enemy.kind)
+        if (skill === 'e' && !boss && gap > 0.38) {
+          const toward = direction(enemy.position, center)
+          if (toward) {
+            const next = project(enemy.position, toward, Math.min(gap - 0.38, stormSkills.e.pull * dt))
+            if (clearLine(enemy.position, next)) {
+              enemy.position = next
+              enemy.path = []
+              enemy.slowed = Math.max(enemy.slowed, 0.18)
+            }
+          }
+        }
+        if (!pulse) continue
+        this.hurtEnemy(enemy, cast.damage)
+        if (!cast.credited.has(enemy.id)) {
+          cast.credited.add(enemy.id)
+          this.starFragments++
+        }
+        if (skill === 'r' && enemy.hp) {
+          enemy.strike = null
+          enemy.swing = 0
+          enemy.path = []
+          enemy.stagger = Math.max(enemy.stagger, boss ? stormSkills.r.bossStun : stormSkills.r.stun)
+        }
+      }
+      return cast.elapsed < expires
+    })
   }
 
   private acquireAttackMoveTarget() {
@@ -808,7 +921,7 @@ export class Game {
     const previous = action.elapsed
     const { impact, duration } = playerMoves[action.kind]
     action.elapsed += dt
-    if (action.kind === 'dodge') {
+    if (action.kind === 'dodge' || action.kind === 'storm-flight') {
       const progress = Math.min(1, action.elapsed / duration)
       this.player.position = {
         x: action.origin.x + (action.end.x - action.origin.x) * progress,
@@ -818,7 +931,7 @@ export class Game {
       if (progress === 1) this.playerAction = null
       return
     }
-    if (action.kind === 'mage-cast' || action.kind === 'channel') {
+    if (action.kind === 'mage-cast' || action.kind === 'channel' || action.kind === 'storm-beam') {
       if (action.elapsed >= duration) this.playerAction = null
       return
     }
@@ -849,7 +962,7 @@ export class Game {
     if (action.elapsed >= duration) this.playerAction = null
   }
 
-  private releaseArrow(action: PlayerAction & Exclude<PlayerMove, { kind: 'mage-cast' | 'channel' | 'dodge' }>) {
+  private releaseArrow(action: Extract<PlayerAction, { kind: 'attack' | 'cleave' | 'burst' | 'deadeye' }>) {
     const center = action.kind === 'burst' ? action.center : action.target?.position
     if (!center) return
     const vector = direction(this.player.position, center)
@@ -1119,6 +1232,7 @@ export class Game {
       return
     }
     this.phase = 'defeated'
+    this.stormCasts = []
     this.stopChannel()
     this.playerAction = null
     this.notice = 'You fell in ' + this.region.name + '.'
@@ -1160,6 +1274,7 @@ export class Game {
     }
     const player = this.player
     const navigation = this.region.navigation
+    this.stepStormSkills(dt)
     this.stepPlayerAction(dt)
     if (!this.dodging) this.acquireAttackMoveTarget()
     if (this.target) {

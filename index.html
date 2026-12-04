@@ -69,7 +69,7 @@
           <p id="fullscreen-status" role="status" hidden></p></div>
         <div class="heading-actions">
           <button id="open-veyr-guide" class="reset" type="button" aria-haspopup="dialog" aria-controls="veyr-guide" hidden>Veyr’s attacks</button>
-          <button id="reset" class="reset" type="button"><span id="reset-label">Return to spawn</span> <kbd>R</kbd></button>
+          <button id="reset" class="reset" type="button"><span id="reset-label">Return to spawn</span> <kbd id="reset-shortcut">R</kbd></button>
         </div>
       </div>
       <section class="arena" aria-label="Game world">
@@ -98,6 +98,7 @@
               <div class="mana-label"><span>Mana</span><span id="mana-value">100 / 100</span></div>
               <div class="track mana-track" role="meter" aria-label="Mana" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="mana" class="fill"></div></div>
             </div>
+            <div id="star-fragments" class="star-fragments" title="Earn fragments by damaging enemies with Astral Torrent, Gravity Well, and Falling Star." hidden><span>✦ Star Fragments</span><strong id="star-fragment-count">0</strong></div>
             <div class="xp-label"><span id="level-label">Lv. 1</span><span id="xp-value"></span></div>
             <div class="track xp-track" role="meter" aria-label="Experience to next level" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0"><div id="xp-progress" class="fill"></div></div>
           </div>

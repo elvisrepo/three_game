@@ -373,3 +373,13 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
   .portal-destinations li { align-items: flex-start; flex-direction: column; }
   .portal-destination-action { align-self: end; }
 }
+
+.star-fragments {
+  display: flex; justify-content: space-between; gap: 8px; margin-top: 6px;
+  color: #c4bbff; font-size: .75rem; font-variant-numeric: tabular-nums;
+}
+.star-fragments strong { color: #f3c98c; }
+.storm-ability .ability-icon { color: #c1e8ff; background: #293950; }
+.storm-e .ability-icon { color: #d9c0ff; background: #3c315c; }
+.storm-r { border-color: #755d42; }
+.storm-r .ability-icon { color: #ffe1aa; background: #503852; }

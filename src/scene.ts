@@ -21,6 +21,7 @@ import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
 import { sweepHalfAngle } from './guardian'
 import { crucibleBridge, crucibleChamber, crucibleTiming } from './crucible'
 import { CrucibleEffects } from './crucible-effects'
+import { StormDragonView, stormFlightLift } from './storm-dragon-view'
 import { worldPixelRatio } from './render-resolution'
 import { type Point } from './navigation'
 
@@ -180,6 +181,7 @@ export class ArenaView {
   private novice = fighter('player')
   private mage = fighter('mage')
   private archer = fighter('archer')
+  private stormView?: StormDragonView
   private stormDragon?: ReturnType<typeof fighter>
   private player = this.novice
   private enemyModels = new Map<string, ReturnType<typeof fighter>>()
@@ -624,7 +626,9 @@ export class ArenaView {
     const models = [this.player, ...this.enemies]
     models.forEach((model, index) => {
       const actor = actors[index]
-      model.group.position.set(actor.position.x, 0, actor.position.z)
+      const flight = index === 0 && game.playerAction?.kind === 'storm-flight' ? game.playerAction : null
+      const lift = flight ? stormFlightLift(flight.elapsed / playerMoves['storm-flight'].duration) : 0
+      model.group.position.set(actor.position.x, lift, actor.position.z)
       model.group.rotation.y = actor.facing
       const character = model.character
       if (actor.hp) model.fellAt = null
@@ -670,6 +674,11 @@ export class ArenaView {
       model.weapon.rotation.x = actor.swing ? -Math.sin(actor.swing * 9) * 1.65 : 0
       model.cloth.color.setHex(model.palette).lerp(white, actor.flash ? 0.75 : 0)
     })
+    if (game.hasStormKit && !this.stormView) {
+      this.stormView = new StormDragonView()
+      this.scene.add(this.stormView.group)
+    }
+    this.stormView?.update(game, this.camera, time)
     this.feet.group.visible = game.player.hp > 0
     this.facing.visible = this.feet.group.visible && game.className === 'Mage'
     if (this.facing.visible) {

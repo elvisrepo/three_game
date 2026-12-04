@@ -25,7 +25,7 @@ export function project(point: Point, vector: Point, length: number): Point {
   return { x: point.x + vector.x * length, z: point.z + vector.z * length }
 }
 
-export function contactDistance(arrow: Projectile, point: Point, length: number, radius: number) {
+export function contactDistance(arrow: Pick<Projectile, 'position' | 'direction'>, point: Point, length: number, radius: number) {
   const dx = point.x - arrow.position.x
   const dz = point.z - arrow.position.z
   const along = dx * arrow.direction.x + dz * arrow.direction.z

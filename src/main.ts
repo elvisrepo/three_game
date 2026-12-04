@@ -18,6 +18,7 @@ import { linearExtSpellIds, isLinearExtSpell } from './linear-ext-spells'
 import { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds, isGen2Bank, type Gen2Bank } from './gen2-spells'
 import { createSpellPreview } from './spell-preview'
 import { crucibleDamage, crucibleTiming } from './crucible'
+import { stormKeys, stormSkills, type StormSkill } from './storm-dragon'
 
 const html = (id: string) => document.getElementById(id)!
 const button = (id: string) => html(id) as HTMLButtonElement
@@ -72,7 +73,31 @@ function bankFor(id: AbilityId): LabBank {
   if (isLinearExtSpell(id)) return 'linear-ext'
   return gen2BankFor(id) ?? 'combat'
 }
-type Skill = 'cleave' | 'burst' | 'mastery' | 'specialization'
+type Skill = 'cleave' | 'burst' | 'mastery' | 'specialization' | StormSkill
+const isStormSkill = (skill: string): skill is StormSkill => stormKeys.some(key => key === skill)
+const stormControls = stormKeys.map(key => {
+  const skill = stormSkills[key]
+  const control = document.createElement('button')
+  control.id = 'storm-' + key
+  control.type = 'button'
+  control.hidden = true
+  control.className = 'ability storm-ability storm-' + key
+  const icon = document.createElement('span')
+  icon.className = 'ability-icon'
+  icon.textContent = skill.icon
+  icon.setAttribute('aria-hidden', 'true')
+  const text = document.createElement('span')
+  text.className = 'ability-text'
+  const name = document.createElement('strong')
+  name.textContent = skill.name
+  const status = document.createElement('small')
+  const shortcut = document.createElement('kbd')
+  shortcut.textContent = key.toUpperCase()
+  text.append(name, status)
+  control.append(icon, text, shortcut)
+  hud.trinket.before(control)
+  return { key, control, status }
+})
 type Aim = Skill | 'attack-move'
 let aiming: Aim | null = null
 let pointer: MouseEvent | null = null
@@ -172,12 +197,14 @@ function finishPathDrawing() {
 }
 
 function skillName(skill: Skill) {
+  if (isStormSkill(skill)) return stormSkills[skill].name
   if (skill === 'mastery') return game.masterySkill?.name ?? 'Mastery'
   if (skill === 'specialization') return game.specializationSkill?.skill ?? 'Specialization'
   return game.kit[skill].name
 }
 
 function skillAim(skill: Skill) {
+  if (isStormSkill(skill)) return skill === 'q' ? 'direction' : 'ground'
   if (skill === 'cleave') return game.className === 'Archer' ? 'enemy' : game.className === 'Mage' ? 'direction' : 'self'
   if (skill === 'burst') return game.className === 'Archer' ? 'direction' : 'ground'
   if (skill === 'mastery') return game.className === 'Mage' ? 'ground' : 'self'
@@ -197,6 +224,10 @@ function cancelAim() {
 }
 
 function castSkill(skill: Skill, point?: Point, enemy: Game['target'] = null) {
+  if (isStormSkill(skill)) {
+    if (!point) game.notice = 'Aim ' + stormSkills[skill].name + ' in the arena.'
+    return game.useStormSkill(skill, point)
+  }
   if (skillAim(skill) === 'ground' && !point && !(skill === 'mastery' && game.className === 'Mage')) {
     game.notice = 'Aim ' + skillName(skill) + ' at the ground.'
     return false
@@ -212,7 +243,7 @@ function castSkill(skill: Skill, point?: Point, enemy: Game['target'] = null) {
 }
 
 function requestCast(skill: Skill, mode: CastMode) {
-  const ready = skill === 'mastery' ? game.canUseMastery : skill === 'specialization' ? game.canUseSpecialization : game.canCast(skill)
+  const ready = isStormSkill(skill) ? game.canUseStormSkill(skill) : skill === 'mastery' ? game.canUseMastery : skill === 'specialization' ? game.canUseSpecialization : game.canCast(skill)
   if (!ready) return
   const aim = skillAim(skill)
   if (aim === 'self') {
@@ -234,6 +265,10 @@ function requestCast(skill: Skill, mode: CastMode) {
 
 function aimPreview(aim: Aim, point: Point, enemy: Game['target']): AimIndicator {
   if (aim === 'attack-move') return { point: enemy?.position ?? game.region.navigation.walkablePoint(point), radius: 0.55, valid: true, attackMove: true }
+  if (isStormSkill(aim)) {
+    const preview = game.stormAim(aim, point)
+    return aim === 'q' || aim === 'w' ? { ...preview, arrowEnd: preview.point } : preview
+  }
   const kind = skillAim(aim)
   if (kind === 'direction') {
     const range = aim === 'cleave' ? game.kit.cleave.range! : game.kit.burst.range!
@@ -332,7 +367,8 @@ function updateHud(testLoadout = false) {
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + Math.max(game.region.enemies.length, game.enemies.length))
   setText(hud.notice, game.notice)
-  setText(hud.character, (game.appearance === 'storm-dragon' ? 'Storm Dragon · ' : '') + (game.specialization ?? game.className))
+  const classLabel = game.specialization ?? game.className
+  setText(hud.character, game.hasStormKit ? 'Storm Dragon' : game.appearance === 'storm-dragon' ? 'Storm Dragon · ' + classLabel : classLabel)
   setText(hud.level, 'Lv. ' + game.level)
   const xp = xpProgress(game.xp)
   const xpLabel = game.canPromote ? 'Promotion ready' : xp.needed ? xp.current + ' / ' + xp.needed + ' XP' : 'Level cap'
@@ -358,6 +394,26 @@ function updateHud(testLoadout = false) {
     setText(hud.targetValue, target.hp + ' / ' + target.maxHp)
     hud.targetHealth.style.width = (target.hp / target.maxHp * 100) + '%'
   }
+  hud.cleave.hidden = hud.burst.hidden = game.hasStormKit
+  html('star-fragments').hidden = !game.hasStormKit
+  setText(html('star-fragment-count'), String(game.starFragments))
+  setText(html('reset-shortcut'), game.hasStormKit ? 'Shift+R' : 'R')
+  const power = game.stormPower
+  const details = {
+    q: power.beamDamage + ' damage per pulse. ' + power.beamRange.toFixed(1) + ' range.',
+    w: 'Fly up to ' + power.flightRange.toFixed(1) + ' units along a clear route.',
+    e: 'Pull enemies into a ' + (2 * power.wellRadius).toFixed(1) + '-unit field.',
+    r: power.starDamage + ' damage and a stun in a ' + (2 * power.starRadius).toFixed(1) + '-unit impact.',
+  }
+  for (const { key, control, status } of stormControls) {
+    const { mana, cooldown } = stormSkills[key]
+    const remaining = game.stormCooldowns[key]
+    control.hidden = !game.hasStormKit
+    control.disabled = !game.canUseStormSkill(key)
+    updateAimButton(control, key)
+    control.title = details[key] + ' ' + mana + ' mana. ' + cooldown + 's cooldown.'
+    setText(status, aiming === key ? 'Confirm aim' : remaining > 0 ? remaining.toFixed(1) + 's' : mana + ' mana')
+  }
   hud.cleave.disabled = !game.canCast('cleave')
   hud.burst.disabled = !game.canCast('burst')
   hud.cleave.title = game.kit.cleave.description + ' Costs ' + manaRules.cost.cleave + ' mana.'
@@ -374,7 +430,7 @@ function updateHud(testLoadout = false) {
   setText(hud.trinketState, game.wardHealth ? game.wardHealth + ' shield'
     : game.trinketCooldown > 0 ? game.trinketCooldown.toFixed(1) + 's' : 'Ready')
   const unlocked = game.masterySkill
-  hud.mastery.hidden = !unlocked
+  hud.mastery.hidden = game.hasStormKit || !unlocked
   hud.mastery.disabled = !game.canUseMastery
   if (unlocked) {
     hud.mastery.title = unlocked.description + ' Costs ' + manaRules.cost.mastery + ' mana.'
@@ -383,7 +439,7 @@ function updateHud(testLoadout = false) {
     setText(hud.masteryState, aiming === 'mastery' ? 'Confirm aim' : manaStatus('mastery', game.masteryCooldown))
   }
   const advanced = game.specializationSkill
-  hud.specialization.hidden = !advanced
+  hud.specialization.hidden = game.hasStormKit || !advanced
   hud.specialization.disabled = !game.canUseSpecialization
   if (advanced) {
     hud.specialization.title = advanced.description + ' Costs ' + manaRules.cost.specialization + ' mana.'
@@ -593,6 +649,7 @@ async function start() {
   button('zoom-in').addEventListener('click', () => view.zoom(-150))
   button('reset').addEventListener('click', reset)
   hud.retry.addEventListener('click', reset)
+  for (const { key, control } of stormControls) control.addEventListener('click', () => requestCast(key, 'normal'))
   hud.cleave.addEventListener('click', () => requestCast('cleave', 'normal'))
   hud.burst.addEventListener('click', () => requestCast('burst', 'normal'))
   hud.trinket.addEventListener('click', () => game.useTrinket())
@@ -661,7 +718,13 @@ async function start() {
       } else if (event.key.toLowerCase() === 'r') reset()
       return
     }
-    switch (event.key.toLowerCase()) {
+    const key = event.key.toLowerCase()
+    if (game.hasStormKit && isStormSkill(key) && !(key === 'r' && event.shiftKey)) {
+      event.preventDefault()
+      requestCast(key, menu.castMode)
+      return
+    }
+    switch (key) {
       case 'q': requestCast('cleave', menu.castMode); break
       case 'e': requestCast('burst', menu.castMode); break
       case 'f': game.useTrinket(); break

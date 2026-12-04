@@ -12,6 +12,7 @@ const dragonPoses: Record<string, readonly [source: string, speed: number]> = {
   Idle: ['Idle1_Base', 1],
   Run: ['Run1A', 1.18],
   Dodge: ['AurelionSol_dashing_IN.anm', 1.3],
+  Flight: ['AurelionSol_dashing_IN.anm', 1.0],
   Attack: ['AurelionSol_Attack1.anm', 2.5],
   Cleave: ['AurelionSol_Attack2.anm', 2.5],
   Cast: ['Spell3', 2.2],

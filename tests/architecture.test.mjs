@@ -469,3 +469,83 @@ test('G14: five sentries gate the bridge, and navigation keeps movement above th
   assert.ok(game.crucibleGateClosed)
   assert.equal(game.enemies.filter(enemy => enemy.kind === 'demon' && enemy.hp).length, 5)
 })
+
+test('G18: Storm Dragon earns fragments once per target per cast and scales the next cast', () => {
+  const game = new Game(false, undefined, 'Mage')
+  game.appearance = 'storm-dragon'
+  const [boss, foe] = game.enemies
+  game.enemies = [boss, foe]
+  foe.stagger = 4
+  game.player.position = { x: 0, z: 34 }
+  foe.position = { x: 0, z: 31 }
+  const start = { ...game.player.position }
+  const base = game.stormPower
+  const step = seconds => { for (let i = 0; i < Math.round(seconds * 60); i++) game.step(1 / 60) }
+  assert.equal(game.canCast('cleave'), false)
+  assert.equal(game.useStormSkill('q', { x: 0, z: 30 }), true)
+  assert.equal(game.move({ x: 3, z: 34 }), false)
+  const oldHealth = foe.hp
+  step(0.80)
+  assert.equal(game.starFragments, 1)
+  assert.ok(foe.hp < oldHealth - base.beamDamage)
+  assert.deepEqual(game.player.position, start)
+  assert.ok(game.stormPower.beamRange > base.beamRange)
+  assert.ok(game.stormPower.flightRange > base.flightRange)
+  assert.ok(game.stormPower.wellRadius > base.wellRadius)
+  assert.ok(game.stormPower.starRadius > base.starRadius)
+  assert.ok(game.stormPower.starDamage > base.starDamage)
+  step(0.82)
+  assert.equal(game.useStormSkill('w', { x: 9, z: 34 }), true)
+  assert.equal(game.playerAction.kind, 'storm-flight')
+  step(0.74)
+  assert.ok(game.player.position.x > base.flightRange)
+  assert.equal(game.starFragments, 1)
+
+  game.returnToSpawn()
+  assert.equal(game.starFragments, 1)
+  const wellTarget = game.enemies[1]
+  game.enemies = [wellTarget]
+  game.player.position = { x: 0, z: 35 }
+  wellTarget.position = { x: 1.85, z: 30 }
+  wellTarget.stagger = 4
+  const center = { x: 0, z: 30 }
+  assert.equal(game.useStormSkill('e', center), true)
+  step(0.66)
+  assert.ok(wellTarget.position.x < 1)
+  assert.equal(game.starFragments, 2)
+
+  game.returnToSpawn()
+  const sentry = game.enemies[1]
+  game.enemies = game.enemies.slice(0, 2)
+  sentry.stagger = 1
+  game.enemies[0].stagger = 1
+  game.player.position = { x: 0, z: 35 }
+  sentry.position = { x: 0, z: 30 }
+  sentry.hp = 180
+  game.enemies[0].position = { x: 0, z: 30.8 }
+  assert.equal(game.useStormSkill('r', center), true)
+  step(0.70)
+  assert.equal(game.starFragments, 2)
+  step(0.25)
+  assert.ok(sentry.hp < 180 && sentry.stagger > 1.8)
+  assert.ok(game.enemies[0].hp < boss.maxHp && game.enemies[0].stagger > 0.5)
+  assert.equal(game.starFragments, 4)
+  assert.ok(game.stormCooldowns.r > 40)
+})
+
+test('G19: Star Fragments persist between a dungeon’s rooms and reset on a new run', () => {
+  const game = restore({ appearance: 'storm-dragon', className: 'Mage', xp: noviceXpCap, zone: 'sluice' })
+  game.starFragments = 8
+  game.enter('cistern')
+  game.enter('guardian')
+  assert.equal(game.starFragments, 8)
+  assert.equal(Object.hasOwn(game.snapshot(), 'starFragments'), false)
+  game.enter('intake')
+  assert.equal(game.starFragments, 0)
+  game.starFragments = 3
+  game.restore(game.snapshot())
+  assert.equal(game.starFragments, 0)
+  const lab = new Game(true)
+  lab.configureLabCharacter(game.snapshot())
+  assert.equal(lab.hasStormKit, false)
+})

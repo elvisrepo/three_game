@@ -38,6 +38,14 @@ Every campaign character can dodge up to 3.4 units along a straight, walkable ro
 
 All campaign classes have 100 mana and regenerate 6 per second while alive. The starter skills cost 15 and 25 mana, mastery costs 30, and specialization costs 35. A successful cast spends mana and starts its skill cooldown. Auto-attacks, Dodge, and active trinkets are free. Entering or retrying a room refills mana and clears the dodge cooldown. The Spell Lab uses its own cast rules.
 
+## Class skills and hotbar
+
+The target for each playable class is **eight active class skills available together on the hotbar**, including **one ultimate with a longer cooldown**, plus **two class passives**. Basic attacks and universal Dodge sit outside the eight class slots. Future gear can grant its own active skills or passive effects. Gear-granted effects sit outside the class kit, and the number and placement of item buttons are open.
+
+Give each skill a clear job so the player has a reason to choose it during a fight. When drafting a kit, consider a frequent attack, an answer for enemy packs, single-target pressure, setup or crowd control, defense, repositioning, a follow-up that rewards using another skill well, and the ultimate. Each class can fill or combine those roles in a way that fits how it fights.
+
+This is the target for the expanded kits. Adventurer builds start with two skills and add mastery and specialization through progression. The [Storm Dragon](storm-dragon.md) is the first distinct kit pass and introduces four actives and Star Fragments.
+
 ## Enemy AI
 
 Campaign enemies use rules to decide when to approach and when to attack. They target the player character.
@@ -103,6 +111,6 @@ During combat, players should be able to tell what is about to happen, what they
 - Every character in the same browser profile and site origin shares one vault. Open it in Floodgate City from the campaign HUD.
 - Deposit and withdraw one item at a time. Unequip gear first, or deposit a spare copy. The receiving character follows existing equip and class rules. If strong gear makes early encounters trivial in playtests, consider minimum equip levels.
 - **Save & Load** lists characters separately from named checkpoints. **New character** starts a fresh Novice. Each character earns its own levels, skills, and dungeon clears.
-- Choose **Storm Dragon** under **Appearance** to use the supplied dragon model. The appearance follows the character through promotion, checkpoints, and inventory previews. The character uses its current class kit and receives the usual equipment stats.
+- Choose **Storm Dragon** under **Appearance** to use the dragon model and its [Storm Dragon skill kit](storm-dragon.md). The appearance follows the character through promotion, checkpoints, and inventory previews. Its underlying promotion still governs equipment eligibility and progression.
 - Transfers move gear between the vault and a character’s backpack. Loading a checkpoint restores campaign progress while keeping the current backpack. Claimed rewards stay claimed.
 - Checkpoint exports carry the character’s inventory at export time. The shared vault stays in the browser that owns it. For saves created before characters had IDs, the latest backpack for each class becomes the starting backpack for that class’s checkpoints.
