@@ -51,6 +51,8 @@ Campaign effects include attack arcs, projectiles, hit flashes, rune markers, fi
 
 Open **Test Loadout** in Spell Lab to search all six banks and select any combination of spells. Each choice shows its icon and effect. Pick a class preset or bring a copy of a saved character’s class, level, specialization, and equipped gear. The loadout shows only equipped spells and uses the regular Training Yard tiles for every cast. Click a spell or press its shortcut to prepare it on first use. The first six spells use **T**, **Y**, **U**, **G**, **H**, and **J** in equipped order. For Path Casting, hold the shortcut once the spell is ready and trace a path before releasing, or click the spell and drag on the ground. Use **×** on an equipped card to remove it immediately, or uncheck several spells and apply the changes in the picker. **Spell Banks** opens the full catalog. The Lab URL keeps the equipped spells across reloads. Changing characters starts a fresh yard encounter.
 
+The picker has recorded Training Yard previews for Storm Lance, Fire Trail, Dragonfire Circle, and Thousand Blades. Hover their rows with a mouse or use the **Preview** buttons. With reduced motion enabled, previews play on request. Search, character selection, and **Apply loadout** stay visible while the spell list scrolls.
+
 | Lab tab | What is implemented |
 | --- | --- |
 | **Combat** | Six combat abilities, including Frost Lance, Cinder Fall, and Nova Beam. The ability definitions specify range, cooldown, shape, damage, and statuses. The simulation resolves hits from line, impact, beam, and area geometry, with adapted GLSL effects for the visuals. The loader prepares all six effect timelines on first opening Combat. |

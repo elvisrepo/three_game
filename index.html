@@ -135,10 +135,23 @@
     </div>
     <p class="dialog-note">Try any spell in the Training Yard. Saved characters are copied for testing.</p>
     <form class="test-loadout-form">
-      <label>Character <select id="test-character"></select></label>
-      <label>Find a spell <input id="test-spell-search" type="search" placeholder="Search by name, bank, or effect" autofocus></label>
-      <div id="test-spell-list" class="test-spell-list" role="group" aria-label="Spells"></div>
-      <p id="test-spell-empty" class="dialog-note" role="status" hidden>No spells match your search.</p>
+      <div class="test-loadout-fields">
+        <label>Character <select id="test-character"></select></label>
+        <label>Find a spell <input id="test-spell-search" type="search" placeholder="Search by name, bank, or effect"></label>
+      </div>
+      <div class="test-loadout-content">
+        <div class="test-spell-results">
+          <div id="test-spell-list" class="test-spell-list" role="group" aria-label="Spells"></div>
+          <p id="test-spell-empty" class="dialog-note" role="status" hidden>No spells match your search.</p>
+        </div>
+        <section class="test-spell-preview" aria-label="Spell preview">
+          <h3 id="test-preview-title">Spell preview</h3>
+          <div class="test-preview-stage">
+            <p id="test-preview-message" class="dialog-note">Hover over a spell with a Preview button, or select the button.</p>
+            <video id="test-preview-video" muted playsinline controls preload="none" hidden></video>
+          </div>
+        </section>
+      </div>
       <div class="test-loadout-actions">
         <span id="test-spell-count" role="status"></span>
         <button class="reset" type="submit">Apply loadout</button>

@@ -14,6 +14,7 @@ import { cinematicSpellIds, isCinematicSpell } from './cinematic-spells'
 import { drawnSpellIds, isDrawnSpell, pathSampleLimit, pathSampleSpacing, prepareDrawnPath, type DrawnSpellId } from './path-casting'
 import { linearExtSpellIds, isLinearExtSpell } from './linear-ext-spells'
 import { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds, isGen2Bank, type Gen2Bank } from './gen2-spells'
+import { createSpellPreview } from './spell-preview'
 
 const html = (id: string) => document.getElementById(id)!
 const button = (id: string) => html(id) as HTMLButtonElement
@@ -915,6 +916,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
   })
   for (const { bank, control } of banks) control.addEventListener('click', () => selectBank(bank))
   const dialog = html('test-loadout') as HTMLDialogElement
+  const preview = createSpellPreview(dialog)
   const openLoadout = button('open-test-loadout')
   showBanks.addEventListener('click', () => {
     loadout = false
@@ -947,7 +949,9 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     choices.className = 'test-spell-choices'
     const spells = labSpells[bank].map(id => {
       const { name, description } = abilities[id]
-      const row = document.createElement('label')
+      const row = document.createElement('div')
+      row.className = 'test-spell-choice'
+      const label = document.createElement('label')
       const input = document.createElement('input')
       input.type = 'checkbox'
       input.name = 'test-spell'
@@ -958,7 +962,9 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
       const detail = document.createElement('small')
       detail.textContent = description
       copy.append(title, detail)
-      row.append(input, spellIcon(id), copy)
+      label.append(input, spellIcon(id), copy)
+      row.append(label)
+      preview.addControl(id, row)
       choices.append(row)
       return { id, row, input, terms: [name, description, loadingBankNames[bank]].join(' ').toLowerCase() }
     })
@@ -992,6 +998,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     filterSpells()
     updateCount()
     dialog.showModal()
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) search.focus({ preventScroll: true })
   })
   dialog.querySelector('button[data-close]')!.addEventListener('click', () => dialog.close())
   form.addEventListener('submit', event => {
