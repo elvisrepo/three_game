@@ -1,13 +1,15 @@
 import { dodgeRules, Game, manaRules } from './game'
 import type { Point } from './navigation'
-import { ArenaView } from './scene'
+import { ArenaView, type AimIndicator } from './scene'
+import type { CastMode } from './saves'
 import { createMenu } from './menu'
 import { createInventory } from './inventory'
 import { createVault } from './vault'
 import { createCampaignAudio } from './campaign-audio'
 import { createPortalMenu } from './portal-menu'
 import { kits, levelFor, specializations, xpProgress, type ClassName, type Specialization } from './progression'
-import { snare } from './archery'
+import { deadeyeRange, snare } from './archery'
+import { wildfire } from './mage'
 import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
 import { abilities, abilityIds, combatAbilityIds, type AbilityId } from './abilities'
 import { cinematicSpellIds, isCinematicSpell } from './cinematic-spells'
@@ -70,7 +72,9 @@ function bankFor(id: AbilityId): LabBank {
   if (isLinearExtSpell(id)) return 'linear-ext'
   return gen2BankFor(id) ?? 'combat'
 }
-let aiming: 'burst' | 'trap' | null = null
+type Skill = 'cleave' | 'burst' | 'mastery' | 'specialization'
+type Aim = Skill | 'attack-move'
+let aiming: Aim | null = null
 let pointer: MouseEvent | null = null
 let labCursor: Point | undefined
 let labTarget: string | undefined
@@ -167,22 +171,92 @@ function finishPathDrawing() {
   if (!game.useDrawnSpell(id, samples)) game.notice = 'Draw a longer path on open ground.'
 }
 
+function skillName(skill: Skill) {
+  if (skill === 'mastery') return game.masterySkill?.name ?? 'Mastery'
+  if (skill === 'specialization') return game.specializationSkill?.skill ?? 'Specialization'
+  return game.kit[skill].name
+}
+
+function skillAim(skill: Skill) {
+  if (skill === 'cleave') return game.className === 'Archer' ? 'enemy' : game.className === 'Mage' ? 'direction' : 'self'
+  if (skill === 'burst') return game.className === 'Archer' ? 'direction' : 'ground'
+  if (skill === 'mastery') return game.className === 'Mage' ? 'ground' : 'self'
+  if (game.specialization === 'Marksman' || game.specialization === 'Frostweaver') return 'enemy'
+  return game.specialization === 'Warden' || game.specialization === 'Pyromancer' ? 'ground' : 'self'
+}
+
+function updateAimButton(control: HTMLButtonElement, skill: Skill) {
+  if (skillAim(skill) === 'self') control.removeAttribute('aria-pressed')
+  else control.setAttribute('aria-pressed', String(aiming === skill))
+}
+
 function cancelAim() {
   if (!aiming) return
-  const name = aiming === 'trap' ? 'Snare Trap' : game.kit.burst.name
-  game.notice = name + ' canceled.'
+  game.notice = aiming === 'attack-move' ? 'Attack-move canceled.' : skillName(aiming) + ' canceled.'
   aiming = null
 }
 
-function toggleAim() {
-  if (game.className === 'Mage') {
-    aiming = null
-    game.castBurst()
-  } else if (aiming === 'burst') cancelAim()
-  else if (game.canCast('burst')) {
-    aiming = 'burst'
-    game.notice = 'Choose a spot for ' + game.kit.burst.name + '. Esc cancels.'
+function castSkill(skill: Skill, point?: Point, enemy: Game['target'] = null) {
+  if (skillAim(skill) === 'ground' && !point && !(skill === 'mastery' && game.className === 'Mage')) {
+    game.notice = 'Aim ' + skillName(skill) + ' at the ground.'
+    return false
   }
+  if (skill === 'cleave') return game.castCleave(point, enemy)
+  if (skill === 'burst') return game.castBurst(point)
+  if (skill === 'mastery') return game.useMastery(point)
+  if (game.specialization === 'Frostweaver' && enemy && !game.reachableEnemy(enemy, 8.5)) {
+    game.notice = 'Aim Deep Freeze at a visible enemy in range or at open ground to cast around yourself.'
+    return false
+  }
+  return game.useSpecialization(point, enemy)
+}
+
+function requestCast(skill: Skill, mode: CastMode) {
+  const ready = skill === 'mastery' ? game.canUseMastery : skill === 'specialization' ? game.canUseSpecialization : game.canCast(skill)
+  if (!ready) return
+  const aim = skillAim(skill)
+  if (aim === 'self') {
+    aiming = null
+    castSkill(skill)
+  } else if (mode === 'normal') {
+    if (aiming === skill) cancelAim()
+    else {
+      aiming = skill
+      game.notice = 'Aim ' + skillName(skill) + ' and left-click to confirm. Esc cancels.'
+    }
+  } else {
+    aiming = null
+    const picked = pointer && view.pick(pointer, game, aim === 'enemy')
+    const point = picked && inArena(picked.point) ? picked.point : undefined
+    castSkill(skill, point, picked ? game.enemies[picked.enemyIndex] ?? null : null)
+  }
+}
+
+function aimPreview(aim: Aim, point: Point, enemy: Game['target']): AimIndicator {
+  if (aim === 'attack-move') return { point: enemy?.position ?? game.region.navigation.walkablePoint(point), radius: 0.55, valid: true, attackMove: true }
+  const kind = skillAim(aim)
+  if (kind === 'direction') {
+    const range = aim === 'cleave' ? game.kit.cleave.range! : game.kit.burst.range!
+    const end = game.projectileAimEnd(point, range)
+    return { point: end, radius: aim === 'cleave' ? game.kit.cleave.radius : game.kit.burst.radius,
+      valid: aim === 'cleave' || game.canAimAt(point), arrowEnd: end }
+  }
+  if (kind === 'enemy') {
+    const freeze = game.specialization === 'Frostweaver' && aim === 'specialization'
+    const range = aim === 'cleave' ? game.kit.cleave.range! : freeze ? 8.5 : deadeyeRange
+    const valid = enemy ? game.reachableEnemy(enemy, range) : freeze
+    return { point: enemy?.position ?? (freeze ? game.player.position : point), radius: freeze ? 3.1 : 0.88, valid }
+  }
+  if (aim === 'mastery') {
+    const landing = game.blinkAim(point)
+    return { point: landing ?? point, radius: 0.65, valid: !!landing }
+  }
+  if (aim === 'specialization') {
+    if (game.specialization === 'Pyromancer') return { point: game.mageFieldCenter('wildfire', point), radius: wildfire.radius, valid: true }
+    return { point, radius: snare.radius, valid: game.canPlaceSnare(point) }
+  }
+  if (game.className === 'Mage') return { point: game.mageFieldCenter('frost', point), radius: game.kit.burst.radius, valid: true }
+  return { point, radius: game.kit.burst.radius, valid: game.canAimAt(point) }
 }
 
 function dodge() {
@@ -194,27 +268,6 @@ function manaStatus(skill: keyof typeof manaRules.cost, cooldown: number) {
   const cost = manaRules.cost[skill]
   if (cooldown > 0) return cooldown.toFixed(1) + 's'
   return game.mana < cost ? 'Need ' + cost + ' mana' : cost + ' mana'
-}
-
-function useMastery() {
-  if (!game.canUseMastery) return
-  aiming = null
-  const point = game.className === 'Mage' && pointer ? view.pick(pointer, game, false).point : null
-  game.useMastery(point ?? undefined)
-}
-
-function useSpecialization() {
-  if (!game.canUseSpecialization) return
-  if (game.specialization === 'Warden') {
-    if (aiming === 'trap') cancelAim()
-    else {
-      aiming = 'trap'
-      game.notice = 'Choose open ground for Snare Trap. Esc cancels.'
-    }
-  } else {
-    aiming = null
-    game.useSpecialization()
-  }
 }
 
 function inArena(point: Point | null): point is Point {
@@ -262,7 +315,7 @@ function updateHud(testLoadout = false) {
   const { player, cooldowns, phase } = game
   const target = game.target ?? game.enemies.find(enemy => isBossEnemy(enemy.kind) && enemy.active && enemy.hp > 0)
   const defeated = phase === 'defeated'
-  if (phase !== 'fighting' || game.zone === 'city') aiming = null
+  if (defeated || (aiming !== 'attack-move' && (phase !== 'fighting' || game.zone === 'city'))) aiming = null
   world.classList.toggle('aiming', !!aiming || game.spellLab && !defeated)
   hud.encounter.hidden = game.zone === 'city'
   setText(hud.title, game.spellLab ? 'Training Yard · Spell Lab' : game.region.name)
@@ -309,12 +362,12 @@ function updateHud(testLoadout = false) {
   hud.burst.disabled = !game.canCast('burst')
   hud.cleave.title = game.kit.cleave.description + ' Costs ' + manaRules.cost.cleave + ' mana.'
   hud.burst.title = game.kit.burst.description + ' Costs ' + manaRules.cost.burst + ' mana.'
-  if (game.className === 'Mage') hud.burst.removeAttribute('aria-pressed')
-  else hud.burst.setAttribute('aria-pressed', String(aiming === 'burst'))
-  setText(hud.leftClickAction, aiming ? 'Cast aimed skill' : 'Move or interact')
+  updateAimButton(hud.cleave, 'cleave')
+  updateAimButton(hud.burst, 'burst')
+  setText(hud.leftClickAction, aiming === 'attack-move' ? 'Confirm attack-move' : aiming ? 'Cast aimed skill' : 'Interact or confirm')
   setText(hud.cleaveName, game.kit.cleave.name)
   setText(hud.burstName, game.kit.burst.name)
-  setText(hud.cleaveState, manaStatus('cleave', cooldowns.cleave))
+  setText(hud.cleaveState, aiming === 'cleave' ? 'Confirm aim' : manaStatus('cleave', cooldowns.cleave))
   setText(hud.burstState, aiming === 'burst' ? 'Choose a spot' : manaStatus('burst', cooldowns.burst))
   hud.trinket.hidden = !game.trinketSkill
   hud.trinket.disabled = !game.canUseTrinket
@@ -326,16 +379,17 @@ function updateHud(testLoadout = false) {
   if (unlocked) {
     hud.mastery.title = unlocked.description + ' Costs ' + manaRules.cost.mastery + ' mana.'
     setText(hud.masteryName, unlocked.name)
-    setText(hud.masteryState, manaStatus('mastery', game.masteryCooldown))
+    updateAimButton(hud.mastery, 'mastery')
+    setText(hud.masteryState, aiming === 'mastery' ? 'Confirm aim' : manaStatus('mastery', game.masteryCooldown))
   }
   const advanced = game.specializationSkill
   hud.specialization.hidden = !advanced
   hud.specialization.disabled = !game.canUseSpecialization
   if (advanced) {
     hud.specialization.title = advanced.description + ' Costs ' + manaRules.cost.specialization + ' mana.'
-    hud.specialization.setAttribute('aria-pressed', String(aiming === 'trap'))
+    updateAimButton(hud.specialization, 'specialization')
     setText(hud.specializationName, advanced.skill)
-    setText(hud.specializationState, aiming === 'trap' ? 'Choose a spot' : game.riposteHealth ? game.riposteHealth + ' shield'
+    setText(hud.specializationState, aiming === 'specialization' ? 'Confirm aim' : game.riposteHealth ? game.riposteHealth + ' shield'
       : manaStatus('specialization', game.specializationCooldown))
   }
   const crucibleCleared = crucible && phase === 'cleared'
@@ -435,25 +489,30 @@ async function start() {
   function handleWorldClick(event: MouseEvent, rightClick: boolean) {
     pointer = event
     if (game.phase === 'defeated') return
-    if (game.zone === 'city' && view.hitsPortal(event)) {
+    if (game.zone === 'city' && (rightClick || !aiming) && view.hitsPortal(event)) {
       event.preventDefault()
       aiming = null
       game.openPortal()
       portal.update()
       return
     }
-    const { point, enemyIndex } = view.pick(event, game, rightClick)
+    const touch = event instanceof PointerEvent && event.pointerType === 'touch'
+    const { point, enemyIndex } = view.pick(event, game, rightClick || touch || !!aiming)
+    const enemy = game.enemies[enemyIndex]
     if (rightClick) {
       event.preventDefault()
       aiming = null
-      const enemy = game.enemies[enemyIndex]
       if (enemy?.hp) game.select(enemy)
-      else if (!game.spellLab && inArena(point)) game.move(point)
+      else if (inArena(point)) game.move(point)
     } else if (inArena(point)) {
-      if (aiming) {
-        const cast = aiming === 'trap' ? game.useSpecialization(point) : game.castBurst(point)
-        if (cast) aiming = null
-      } else game.move(point)
+      if (aiming === 'attack-move') {
+        if (enemy?.hp) game.select(enemy)
+        else game.attackMove(point)
+        aiming = null
+      } else if (aiming) {
+        if (castSkill(aiming, point, enemy ?? null)) aiming = null
+      } else if (touch && enemy?.hp) game.select(enemy)
+      else if (game.spellLab || touch) game.move(point)
     }
   }
   canvas.addEventListener('pointerdown', event => {
@@ -477,7 +536,10 @@ async function start() {
       if (pathDrawing?.pointerId === event.pointerId) cancelPathDrawing()
     })
   }
-  window.addEventListener('blur', cancelPathDrawing)
+  window.addEventListener('blur', () => {
+    cancelPathDrawing()
+    aiming = null
+  })
   let secondaryPress: { x: number; y: number; at: number } | undefined
   function handleSecondaryClick(event: MouseEvent) {
     // Chrome can send a mouse context-menu event with placeholder coordinates.
@@ -485,7 +547,7 @@ async function start() {
       && event.type === 'contextmenu' && event.button === -1 && event.clientX <= 1 && event.clientY <= 1
     const click = lostPosition ? pointer : event
     if (!click || (!lostPosition && event.button !== 2) || spellLoadingVisible() || trainer.open || game.portalOpen
-      || menu.paused || inventory.paused || vault.paused || cooldownDialog?.open) return
+      || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open) return
     if (click.target instanceof Element && click.target.closest('button, a, dialog, input, select, textarea')) return
     const { clientX, clientY } = click
     const { timeStamp } = event
@@ -514,11 +576,11 @@ async function start() {
   button('zoom-in').addEventListener('click', () => view.zoom(-150))
   button('reset').addEventListener('click', reset)
   hud.retry.addEventListener('click', reset)
-  hud.cleave.addEventListener('click', () => game.castCleave())
-  hud.burst.addEventListener('click', toggleAim)
+  hud.cleave.addEventListener('click', () => requestCast('cleave', 'normal'))
+  hud.burst.addEventListener('click', () => requestCast('burst', 'normal'))
   hud.trinket.addEventListener('click', () => game.useTrinket())
-  hud.mastery.addEventListener('click', useMastery)
-  hud.specialization.addEventListener('click', useSpecialization)
+  hud.mastery.addEventListener('click', () => requestCast('mastery', 'normal'))
+  hud.specialization.addEventListener('click', () => requestCast('specialization', 'normal'))
   hud.dodge.title = 'Dodge toward the cursor or straight ahead and avoid damage briefly. ' + dodgeRules.cooldown + 's cooldown.'
   hud.dodge.addEventListener('click', dodge)
   for (const [choice, detail] of Object.entries(specializations)) {
@@ -550,6 +612,20 @@ async function start() {
       return
     }
     if (event.repeat) return
+    if (event.key.toLowerCase() === 'a' && game.phase !== 'defeated') {
+      event.preventDefault()
+      cancelPathDrawing()
+      if (aiming === 'attack-move') cancelAim()
+      else {
+        aiming = 'attack-move'
+        game.notice = 'Left-click to attack-move. Esc cancels.'
+      }
+      return
+    }
+    if (aiming && event.key === 'Escape') {
+      cancelAim()
+      return
+    }
     if (game.spellLab) {
       if (pathDrawing && event.key === 'Escape') {
         const { name } = abilities[pathDrawing.id]
@@ -569,13 +645,12 @@ async function start() {
       return
     }
     switch (event.key.toLowerCase()) {
-      case 'q': game.castCleave(); break
-      case 'e': toggleAim(); break
+      case 'q': requestCast('cleave', menu.castMode); break
+      case 'e': requestCast('burst', menu.castMode); break
       case 'f': game.useTrinket(); break
       case 'i': aiming = null; inventory.open(); break
-      case '3': useMastery(); break
-      case '4': useSpecialization(); break
-      case 'escape': cancelAim(); break
+      case '3': requestCast('mastery', menu.castMode); break
+      case '4': requestCast('specialization', menu.castMode); break
       case 'r': reset(); break
     }
   })
@@ -608,6 +683,7 @@ async function start() {
       return
     }
     const paused = loading || menu.paused || inventory.paused || vault.paused || game.portalOpen || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open
+    if (paused) aiming = null
     if (pathDrawing && (paused || game.phase === 'defeated')) cancelPathDrawing()
     accumulator = paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
     last = now
@@ -623,11 +699,8 @@ async function start() {
     menu.keepProgress()
     inventory.updateBadge()
     vault.update()
-    const point = aiming && pointer ? view.pick(pointer, game, false).point : null
-    const indicator = inArena(point) ? aiming === 'trap'
-      ? { point, radius: snare.radius, valid: game.canPlaceSnare(point) }
-        : { point, radius: game.kit.burst.radius, valid: game.canAimAt(point),
-          arrowEnd: game.className === 'Archer' ? game.arrowAimEnd(point) : undefined } : null
+    const pick = aiming && pointer ? view.pick(pointer, game, aiming === 'attack-move' || skillAim(aiming) === 'enemy') : null
+    const indicator = aiming && pick && inArena(pick.point) ? aimPreview(aiming, pick.point, game.enemies[pick.enemyIndex] ?? null) : null
     view.render(game, indicator, now / 1000, simulationDelta)
     if (loading) {
       showSpellLoading()

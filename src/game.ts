@@ -9,7 +9,7 @@ import { dragonStrike, dragonTiming, flightPosition } from './dragon'
 import { beamContains, crucibleBeam, crucibleBeamWidth, crucibleBridge, crucibleDamage, crucibleMarkRadius, crucibleTiming, nearestCruciblePier } from './crucible'
 import { campaignId, canEquipItem, equipmentForInventory, gearStats, isItemId, itemDefinition, lootClaimKey, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
-import { contactDistance, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
+import { contactDistance, deadeyeRange, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
 import { blinkLanding, frostField, heading, wildfire, type MageField } from './mage'
 import { abilities, AbilityBook, type AbilityId } from './abilities'
 import type { Snapshot, XpRate } from './saves'
@@ -94,6 +94,7 @@ export class Game {
   player: Actor = { position: { ...regions.city.spawn }, hp: 100, maxHp: 100, facing: Math.PI, flash: 0, swing: 0, moving: false }
   enemies: Enemy[] = []
   target: Enemy | null = null
+  private attackMoveDestination: Point | null = null
   destination: Point | null = null
   path: Point[] = []
   effects: Effect[] = []
@@ -371,7 +372,7 @@ export class Game {
       + (this.pumpworksClears ? ' The Heroic Furnace is open.' : '')
   }
 
-  useSpecialization(point?: Point) {
+  useSpecialization(point?: Point, hovered = this.target) {
     const skill = this.specializationSkill
     if (!skill || !this.canUseSpecialization) return false
     if (this.specialization === 'Warden') {
@@ -382,9 +383,9 @@ export class Game {
       this.trap = { center: { ...point }, remaining: snare.duration }
     }
     if (this.specialization === 'Marksman') {
-      const target = this.target
-      if (!target || !this.reachableEnemy(target, 10.5)) {
-        this.notice = 'Right-click a visible enemy before using Deadeye.'
+      const target = hovered
+      if (!target || !this.reachableEnemy(target, deadeyeRange)) {
+        this.notice = 'Aim Deadeye at a visible enemy in range.'
         return false
       }
       face(this.player, target.position)
@@ -395,7 +396,7 @@ export class Game {
     this.notice = skill.skill + '.'
     if (this.className === 'Archer') return true
     if (this.specialization === 'Pyromancer') {
-      this.placeMageField('wildfire')
+      this.placeMageField('wildfire', point)
       return true
     }
     if (this.specialization === 'Vanguard') {
@@ -405,7 +406,7 @@ export class Game {
       return true
     }
     const melee = this.specialization === 'Berserker'
-    const target = !melee && this.target && this.reachableEnemy(this.target, 8.5) ? this.target : null
+    const target = !melee && hovered && this.reachableEnemy(hovered, 8.5) ? hovered : null
     const center = target?.position ?? this.player.position
     const radius = melee ? 3.35 : 3.1
     this.effect(center, radius, melee ? 'slam' : 'frost')
@@ -460,7 +461,7 @@ export class Game {
       return false
     }
     if (this.className === 'Mage') {
-      const landing = blinkLanding(origin, this.player.facing, point, mastery.Mage.range, this.region.navigation.walkablePoint)
+      const landing = this.blinkAim(point)
       if (!landing) {
         this.notice = 'There is no open ground in that direction.'
         return false
@@ -595,6 +596,7 @@ export class Game {
     this.trainerOpen = false
     this.portalOpen = false
     this.target = null
+    this.attackMoveDestination = null
     this.destination = null
     this.path = []
     this.effects = []
@@ -618,13 +620,19 @@ export class Game {
   }
 
   move(point: Point) {
-    if (!this.player.hp || this.trainerOpen || this.portalOpen || this.dodging) return
+    if (!this.player.hp || this.trainerOpen || this.portalOpen || this.dodging) return false
     this.stopChannel()
     this.cancelBasicWindup()
     this.pendingLandmark = null
     this.target = null
+    this.attackMoveDestination = null
     this.destination = this.region.navigation.walkablePoint(point)
     this.path = this.region.navigation.findPath(this.player.position, this.destination)
+    return true
+  }
+
+  attackMove(point: Point) {
+    if (this.move(point)) this.attackMoveDestination = this.destination
   }
 
   dodge(point?: Point) {
@@ -659,6 +667,7 @@ export class Game {
 
   private stopPlayerMovement() {
     this.target = null
+    this.attackMoveDestination = null
     this.pendingLandmark = null
     this.path = []
     this.destination = null
@@ -666,7 +675,12 @@ export class Game {
   }
 
   select(enemy: Enemy) {
-    if (!this.player.hp || !enemy.hp || this.dodging) return
+    if (!this.player.hp || !enemy.hp || this.dodging || this.trainerOpen || this.portalOpen) return
+    this.attackMoveDestination = null
+    this.targetEnemy(enemy)
+  }
+
+  private targetEnemy(enemy: Enemy) {
     this.stopChannel()
     this.pendingLandmark = null
     if (enemy !== this.target) this.cancelBasicWindup()
@@ -678,10 +692,11 @@ export class Game {
     this.retreatHold = 0
   }
 
-  castCleave() {
-    if (!this.canCast('cleave')) return
+  castCleave(point?: Point, hovered = this.target) {
+    if (!this.canCast('cleave')) return false
     if (this.className === 'Mage') {
       const skill = this.kit.cleave
+      if (point && distance(this.player.position, point) > 0.08) face(this.player, point)
       this.cooldowns.cleave = skill.cooldown
       this.mana -= manaRules.cost.cleave
       this.beginMageCast()
@@ -690,18 +705,19 @@ export class Game {
         remaining: skill.range!, radius: skill.radius, damage: skill.damage + this.damageBonus(true),
         pierce: false, slow: 0, hit: new Set(),
       })
-      return
+      return true
     }
     const targeted = this.className === 'Archer'
-    const target = targeted ? this.target : null
+    const target = targeted ? hovered : null
     if (targeted && (!target || !this.reachableEnemy(target, this.kit.cleave.range!))) {
-      this.notice = 'Right-click a visible enemy in range before using ' + this.kit.cleave.name + '.'
-      return
+      this.notice = 'Aim ' + this.kit.cleave.name + ' at a visible enemy in range.'
+      return false
     }
     if (target) face(this.player, target.position)
     this.cooldowns.cleave = this.kit.cleave.cooldown
     this.mana -= manaRules.cost.cleave
     this.playerAction = { kind: 'cleave', elapsed: 0, target: target ?? undefined }
+    return true
   }
 
   castBurst(point?: Point) {
@@ -709,7 +725,7 @@ export class Game {
     if (this.className === 'Mage') {
       this.cooldowns.burst = this.kit.burst.cooldown
       this.mana -= manaRules.cost.burst
-      this.placeMageField('frost')
+      this.placeMageField('frost', point)
       return true
     }
     if (!point || !this.canAimAt(point)) {
@@ -733,24 +749,51 @@ export class Game {
   canAimAt(point: Point) {
     const target = this.region.navigation.walkablePoint(point)
     const gap = distance(this.player.position, point)
-    return gap <= this.kit.burst.range! && (this.className !== 'Archer' || gap > 0.1)
+    if (this.className === 'Archer') return gap > 0.1 && this.region.navigation.contains(point)
+    return gap <= this.kit.burst.range!
       && (this.className !== 'Warrior' || (distance(point, target) < 0.05
         && this.region.navigation.clearLine(this.player.position, target)))
   }
 
-  arrowAimEnd(point: Point) {
+  projectileAimEnd(point: Point, range: number) {
     const origin = this.player.position
     const vector = direction(origin, point)
     if (!vector) return origin
-    const length = travelDistance({ position: origin, direction: vector }, this.kit.burst.range!, this.region.navigation.clearShot)
+    const length = travelDistance({ position: origin, direction: vector }, range, this.region.navigation.clearShot)
     return project(origin, vector, length)
   }
 
-  private reachableEnemy(enemy: Enemy, range: number) {
+  reachableEnemy(enemy: Enemy, range: number) {
     const { clearLine, clearShot } = this.region.navigation
     const clear = this.className === 'Archer' ? clearShot : clearLine
     return enemy.hp > 0 && distance(this.player.position, enemy.position) <= range + (enemy.kind === 'dragon' ? 0.75 : 0)
       && clear(this.player.position, enemy.position)
+  }
+
+  blinkAim(point?: Point) {
+    return blinkLanding(this.player.position, this.player.facing, point, mastery.Mage.range, this.region.navigation.walkablePoint)
+  }
+
+  private acquireAttackMoveTarget() {
+    const destination = this.attackMoveDestination
+    if (!destination || this.target) return
+    const origin = this.player.position
+    const range = Math.max(4.2, this.kit.attackRange)
+    let nearest: Enemy | undefined
+    let closest = Infinity
+    for (const enemy of this.enemies) {
+      const gap = distance(origin, enemy.position)
+      if (gap < closest && this.reachableEnemy(enemy, range)) {
+        nearest = enemy
+        closest = gap
+      }
+    }
+    if (nearest) this.targetEnemy(nearest)
+    else if (!this.path.length) {
+      if (distance(origin, destination) >= 0.08) this.path = this.region.navigation.findPath(origin, destination)
+      if (this.path.length) this.destination = destination
+      else this.attackMoveDestination = null
+    }
   }
 
   private cancelBasicWindup() {
@@ -855,12 +898,19 @@ export class Game {
     this.effect(this.player.position, 0.91, 'arcane-cast')
   }
 
-  private placeMageField(kind: MageField['kind']) {
+  mageFieldCenter(kind: MageField['kind'], point?: Point) {
     const parameters = kind === 'frost' ? frostField : wildfire
     const origin = this.player.position
-    const vector = heading(this.player.facing)
-    const clear = travelDistance({ position: origin, direction: vector }, parameters.distance, this.region.navigation.clearShot)
-    const center = project(origin, vector, Math.max(0, clear - (clear < parameters.distance ? 0.12 : 0)))
+    const vector = (point && direction(origin, point)) || heading(this.player.facing)
+    const range = point ? Math.min(parameters.distance, distance(origin, point)) : parameters.distance
+    const clear = travelDistance({ position: origin, direction: vector }, range, this.region.navigation.clearShot)
+    return project(origin, vector, Math.max(0, clear - (clear < range ? 0.12 : 0)))
+  }
+
+  private placeMageField(kind: MageField['kind'], point?: Point) {
+    const parameters = kind === 'frost' ? frostField : wildfire
+    const center = this.mageFieldCenter(kind, point)
+    if (distance(this.player.position, center) > 0.08) face(this.player, center)
     const bonus = this.damageBonus(true)
     const field: MageField = {
       kind, center, duration: parameters.duration, remaining: parameters.duration, touched: new Set(),
@@ -1074,6 +1124,7 @@ export class Game {
     this.notice = 'You fell in ' + this.region.name + '.'
     this.destination = null
     this.target = null
+    this.attackMoveDestination = null
     this.heatLanes = []
     this.heatRemaining = 0
     this.crucibleSeal = null
@@ -1110,11 +1161,12 @@ export class Game {
     const player = this.player
     const navigation = this.region.navigation
     this.stepPlayerAction(dt)
+    if (!this.dodging) this.acquireAttackMoveTarget()
     if (this.target) {
       const target = this.target
       if (this.reachableEnemy(target, this.kit.attackRange)) {
         this.path = []
-        if (this.playerAction?.kind !== 'burst' && this.playerAction?.kind !== 'mage-cast') face(player, target.position)
+        if (!this.playerAction || this.playerAction.kind === 'attack') face(player, target.position)
         if (!this.playerAction && this.cooldowns.attack === 0) {
           this.cooldowns.attack = Math.max(0.55, 0.82 - this.gearBonuses.Agility * 0.015)
           this.playerAction = { kind: 'attack', target, elapsed: 0 }

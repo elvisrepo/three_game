@@ -15,9 +15,9 @@ export const mastery = {
 export const specializations = {
   Vanguard: { className: 'Warrior', skill: 'Riposte', description: 'Block up to 48 damage for four seconds. The first hit triggers a counterattack.', cooldown: 12 },
   Berserker: { className: 'Warrior', skill: 'Blood Fury', description: 'Strike nearby enemies. The less health you have, the harder it hits.', cooldown: 9 },
-  Frostweaver: { className: 'Mage', skill: 'Deep Freeze', description: 'Freeze regular enemies and slow bosses around your target or yourself.', cooldown: 10 },
-  Pyromancer: { className: 'Mage', skill: 'Wildfire', description: 'Create a fire circle 6.2 units ahead. Enemies that cross it take damage and start burning.', cooldown: 10 },
-  Marksman: { className: 'Archer', skill: 'Deadeye', description: 'Fire a heavy arrow at the selected enemy.', cooldown: 10 },
+  Frostweaver: { className: 'Mage', skill: 'Deep Freeze', description: 'Freeze regular enemies and slow bosses around an aimed enemy or yourself.', cooldown: 10 },
+  Pyromancer: { className: 'Mage', skill: 'Wildfire', description: 'Create a fire circle up to 6.2 units toward the cursor. Enemies that cross it take damage and start burning.', cooldown: 10 },
+  Marksman: { className: 'Archer', skill: 'Deadeye', description: 'Fire a heavy arrow at the enemy under the cursor.', cooldown: 10 },
   Warden: { className: 'Archer', skill: 'Snare Trap', description: 'Place a trap that damages and slows nearby enemies when triggered.', cooldown: 11 },
 } as const
 export type Specialization = keyof typeof specializations
@@ -53,12 +53,12 @@ export const kits: Record<ClassName, Kit> = {
   },
   Mage: {
     maxHp: 90, attackRange: 5.25, attackDamage: 19,
-    cleave: { name: 'Arcane Bolt', description: 'Fire a bolt straight ahead for up to 8.5 units. It stops at the first enemy or wall.', cooldown: 2.8, radius: 0.75, range: 8.5, damage: 43 },
-    burst: { name: 'Frost Field', description: 'Freeze the ground 5.8 units ahead. Enemies take damage on entry and move slower inside it.', cooldown: 5.5, radius: 3.0, range: 5.8, damage: 37 },
+    cleave: { name: 'Arcane Bolt', description: 'Fire a bolt toward the cursor for up to 8.5 units. It stops at the first enemy or wall.', cooldown: 2.8, radius: 0.75, range: 8.5, damage: 43 },
+    burst: { name: 'Frost Field', description: 'Freeze the ground up to 5.8 units toward the cursor. Enemies take damage on entry and move slower inside it.', cooldown: 5.5, radius: 3.0, range: 5.8, damage: 37 },
   },
   Archer: {
     maxHp: 106, attackRange: 6.75, attackDamage: 22,
-    cleave: { name: 'Piercing Shot', description: 'Fire through enemies lined up with your selected target.', cooldown: 3.2, radius: 0.64, range: 9.5, damage: 47 },
+    cleave: { name: 'Piercing Shot', description: 'Fire through enemies lined up with the enemy under the cursor.', cooldown: 3.2, radius: 0.64, range: 9.5, damage: 47 },
     burst: { name: 'Hamstring Shot', description: 'Aim an arrow that slows the first enemy it hits.', cooldown: 5, radius: 0.48, range: 9, damage: 34 },
   },
 }

@@ -261,6 +261,7 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .dialog-note { color: #b8c5b7; line-height: 1.45; margin: 10px 0; font-size: .88rem; }
 .game-dialog label { display: block; margin-bottom: 6px; font-size: .8rem; color: #c4cdbf; }
 .game-dialog .checkbox-setting { display: flex; align-items: center; gap: 8px; margin-top: 16px; cursor: pointer; }
+#cast-settings { margin-top: 14px; }
 .checkbox-setting input { margin: 0; accent-color: var(--green); }
 .save-form-row, .slot-actions { display: flex; align-items: center; gap: 8px; }
 .save-form-row input { flex: 1; min-width: 0; }

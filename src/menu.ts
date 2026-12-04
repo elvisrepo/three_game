@@ -1,6 +1,6 @@
 import { Game } from './game'
 import { levelFor } from './progression'
-import { openSaves, readRate, readSnapshot, xpRates, type SaveSlot, type Snapshot, type VaultMove } from './saves'
+import { openSaves, readCastMode, readRate, readSnapshot, xpRates, type SaveSlot, type Snapshot, type VaultMove } from './saves'
 import { regions } from './world'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -13,6 +13,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   const settings = element<HTMLDialogElement>('settings')
   const rate = element<HTMLSelectElement>('xp-rate')
   const fps = element<HTMLInputElement>('show-fps')
+  const casting = element<HTMLSelectElement>('cast-mode')
   const saveStatus = element('save-status')
   const settingsStatus = element('settings-status')
   const list = element('save-list')
@@ -35,9 +36,10 @@ export async function createMenu(game: Game, resetView: () => void) {
 
   try {
     storage = await openSaves()
-    const { snapshot, xpRate, showFps } = await storage.readStartup(game.usesCampaignSaves)
+    const { snapshot, xpRate, showFps, castMode } = await storage.readStartup(game.usesCampaignSaves)
     game.xpRate = xpRate
     fps.checked = showFps
+    casting.value = castMode
     if (snapshot) game.restore(snapshot)
     if (game.usesCampaignSaves) {
       const { character } = await storage.keep(game.snapshot())
@@ -48,6 +50,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   }
   rate.value = String(game.xpRate)
   element('xp-settings').hidden = !game.usesCampaignSaves
+  element('cast-settings').hidden = game.spellLab
 
   const store = storage
   const unavailable = 'Browser storage is unavailable. Named checkpoints cannot be saved here.'
@@ -249,6 +252,11 @@ export async function createMenu(game: Game, resetView: () => void) {
   fps.addEventListener('change', () => {
     store?.updateSettings({ showFps: fps.checked }).catch(() => { settingsStatus.textContent = 'Could not keep this setting after reload.' })
   })
+  casting.addEventListener('change', () => {
+    store?.updateSettings({ castMode: readCastMode(casting.value) }).catch(() => {
+      settingsStatus.textContent = 'Could not keep this setting after reload.'
+    })
+  })
   form.addEventListener('submit', async event => {
     event.preventDefault()
     if (!store || !game.usesCampaignSaves || savePending) return
@@ -286,6 +294,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   return {
     get paused() { return savePending || saves.open || settings.open },
     get showFps() { return fps.checked },
+    get castMode() { return readCastMode(casting.value) },
     keepProgress,
     async readLabCharacters() {
       if (!store || !game.spellLab) return []

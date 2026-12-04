@@ -54,14 +54,15 @@ In the Cistern playtest, check whether moving behind a pillar makes the Hexer re
 
 | Input | Campaign action |
 | --- | --- |
-| Left click | Move to a point, interact with a landmark, or place a skill when aiming. |
-| Right click | Select an enemy for auto-attacks. Click open ground to move. |
-| `Q` / `E` | Use the two starting class skills. Ground-targeted skills ask for a placement click. |
+| Right click | Move to open ground or order basic attacks against an enemy. All classes close to range and keep attacking while the target is valid. |
+| `A`, then left click | Attack-move toward a destination. Acquire a nearby visible enemy and resume the route after it falls. Clicking a specific enemy issues a direct attack order. |
+| Left click | Interact or confirm an aimed skill or attack-move. |
+| `Q` / `E` | Use the two starting class skills with the selected casting mode. |
 | `Space` or **Dodge** | Dodge toward the cursor. Without a ground point under the cursor, dodge straight ahead. |
 | `3` / `4` / `F` | Use the mastery skill, specialization skill, or equipped active trinket when available. |
 | `Esc` / `I` / `R` | Cancel aiming, open Inventory, or return to spawn and retry as appropriate. |
 
-The HUD exposes buttons for the same combat actions. The current bindings assume a mouse or trackpad and keyboard. In playtests, check that players discover right-click targeting and can tell when their next left click will place a skill.
+Quick Cast is the default. A hotkey uses the cursor to aim a projectile, place a ground effect, or pick an enemy. Self-casts fire from the hotkey alone. Select Normal Cast in Settings to preview aimed skills and confirm with left-click. Clicking an aimed skill’s HUD button also opens its preview. Touch can tap the arena to move or attack and tap again to confirm aimed skills.
 
 ## Camera controls
 

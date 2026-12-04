@@ -1,5 +1,6 @@
 import { distance, type Point } from './navigation'
 
+export const deadeyeRange = 10.5
 export const snare = { radius: 2.2, range: 6.5, duration: 8, damage: 36, slow: 4.5 } as const
 export type Trap = { center: Point; remaining: number }
 export type Projectile = {

@@ -156,6 +156,46 @@ test('G5: Arcane Bolt fires along the Mage’s facing without a selected target'
   assert.equal(game.projectiles.length, 1)
 })
 
+test('G16: every class keeps basic attacking, and attack-move resumes its route after combat', () => {
+  for (const className of ['Novice', 'Warrior', 'Mage', 'Archer']) {
+    const game = restore({ className, xp: noviceXpCap, zone: 'yard' })
+    const [enemy, second] = game.enemies
+    Object.assign(enemy, { position: { x: 0, z: 4.65 }, hp: 600, rooted: 99, cooldown: 99 })
+    for (const other of game.enemies.slice(1)) other.hp = 0
+    const start = game.player.position
+    game.select(enemy)
+    for (let i = 0; i < 120; i++) game.step(1 / 60)
+    assert.equal(game.target, enemy)
+    assert.ok(enemy.hp <= 600 - 2 * game.kit.attackDamage, className)
+    game.move(start)
+    assert.equal(game.target, null)
+
+    enemy.hp = 1
+    Object.assign(second, { position: { x: 0, z: 3.1 }, hp: 1, rooted: 99, cooldown: 99 })
+    const destination = { x: 0, z: 1.7 }
+    game.attackMove(destination)
+    for (let i = 0; i < 240; i++) game.step(1 / 60)
+    assert.equal(enemy.hp + second.hp, 0, className)
+    assert.deepEqual(game.player.position, destination)
+    assert.equal(game.target, null)
+  }
+})
+
+test('G17: cursor casts use their direction, landing point or explicit target', () => {
+  const mage = restore({ className: 'Mage', xp: noviceXpCap, zone: 'yard' })
+  assert.equal(mage.castCleave({ x: 3, z: mage.player.position.z }), true)
+  assert.ok(mage.projectiles[0].direction.x > 0.99)
+  const center = { x: 1.2, z: 5 }
+  assert.equal(mage.castBurst(center), true)
+  assert.deepEqual(mage.mageFields[0].center, center)
+  const archer = restore({ className: 'Archer', xp: noviceXpCap, zone: 'yard' })
+  const enemy = archer.enemies[0]
+  enemy.position = { x: 0, z: 4 }
+  assert.equal(archer.castCleave(undefined, enemy), true)
+  assert.equal(archer.playerAction.target, enemy)
+  assert.equal(archer.target, null)
+})
+
 test('G9: campaign mana is spent on successful class skills, regenerates, and resets at the checkpoint', () => {
   const game = restore({ className: 'Archer', xp: maxXp, zone: 'yard', specialization: 'Warden' })
   const { cost, maximum, regeneration } = manaRules

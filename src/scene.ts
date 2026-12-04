@@ -25,7 +25,7 @@ import { type Point } from './navigation'
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
 const dark = material(0x272e27)
-export type AimIndicator = { point: Point; valid: boolean; radius: number; arrowEnd?: Point }
+export type AimIndicator = { point: Point; valid: boolean; radius: number; arrowEnd?: Point; attackMove?: boolean }
 
 const white = new THREE.Color(0xffe8c6)
 
@@ -704,7 +704,7 @@ export class ArenaView {
       this.aimLine.rotation.y = Math.atan2(dx, dz)
     }
     if (aim) {
-      const color = aim.valid ? 0x9addf6 : 0xf87d6c
+      const color = aim.attackMove ? 0xffb675 : aim.valid ? 0x9addf6 : 0xf87d6c
       this.aimMarker.fill.material.color.setHex(color)
       this.aimMarker.rim.material.color.setHex(color)
       placeMarker(this.aimMarker, aim.point, aim.radius, 0.08)

@@ -28,7 +28,8 @@ export type SaveSlot = { kind: 'manual'; id: string; label: string; updated: num
 type CharacterSave = { kind: 'character'; id: string; label: string; snapshot: Snapshot; claimed: Set<string> }
 type Vault = { kind: 'vault'; id: 'vault'; inventory: Inventory }
 export type VaultMove = { item: ItemId; direction: 'deposit' | 'withdraw' }
-type Settings = { xpRate: XpRate; showFps: boolean }
+export type CastMode = 'quick' | 'normal'
+type Settings = { xpRate: XpRate; showFps: boolean; castMode: CastMode }
 type RecordData = SaveSlot
   | CharacterSave | Vault
   | { kind: 'continue'; id: 'continue'; snapshot: Snapshot }
@@ -38,8 +39,12 @@ export function readRate(value: unknown): XpRate {
   return xpRates.find(rate => rate === value) ?? 1
 }
 
+export function readCastMode(value: unknown): CastMode {
+  return value === 'normal' ? 'normal' : 'quick'
+}
+
 function readSettings(settings?: Partial<Settings>): Settings {
-  return { xpRate: readRate(settings?.xpRate), showFps: settings?.showFps === true }
+  return { xpRate: readRate(settings?.xpRate), showFps: settings?.showFps === true, castMode: readCastMode(settings?.castMode) }
 }
 
 export function readSnapshot(value: unknown): Snapshot | null {

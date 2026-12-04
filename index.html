@@ -129,7 +129,7 @@
           <section id="spell-lab-bar" class="spell-lab-bar" aria-label="Training Yard spells"></section>
         </div>
       </section>
-      <p class="controls"><span><strong>Left click</strong> <span id="left-click-action">Move or interact</span></span><span><strong>Right click</strong> Move or auto-attack</span><span><strong>Scroll</strong> Zoom</span><span><strong>I</strong> Inventory</span></p>
+      <p class="controls"><span><strong>Right click</strong> Move or basic attack</span><span><strong>A → left click</strong> Attack-move</span><span><strong>Left click</strong> <span id="left-click-action">Select or interact</span></span><span><strong>Scroll</strong> Zoom</span><span><strong>I</strong> Inventory</span></p>
     </main>
   </div>
   <dialog id="veyr-guide" class="game-dialog" aria-labelledby="veyr-guide-title">
@@ -309,6 +309,14 @@
       <p class="dialog-note">The XP rate applies to new XP earned across all save slots on this browser.</p>
       <label for="xp-rate">Experience rate</label>
       <select id="xp-rate"></select>
+    </div>
+    <div id="cast-settings">
+      <label for="cast-mode">Ability casting</label>
+      <select id="cast-mode" aria-describedby="cast-mode-help">
+        <option value="quick">Quick Cast</option>
+        <option value="normal">Normal Cast</option>
+      </select>
+      <p id="cast-mode-help" class="dialog-note">Quick Cast aims with your cursor. Normal Cast previews aimed abilities and uses left-click to confirm.</p>
     </div>
     <label class="checkbox-setting"><input id="show-fps" type="checkbox"> Show FPS counter</label>
     <p id="settings-status" class="dialog-note" role="status"></p>
