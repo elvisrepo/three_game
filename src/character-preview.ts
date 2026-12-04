@@ -2,14 +2,17 @@ import * as THREE from 'three'
 import { loadCharacter, type Character } from './characters'
 import type { Equipment } from './items'
 import type { ClassName } from './progression'
+import type { Snapshot } from './saves'
+
+type PreviewModel = 'warrior' | 'mage' | 'archer' | 'storm-dragon'
 
 export class CharacterPreview {
   private renderer: THREE.WebGLRenderer | null = null
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-1.4, 1.4, 1.4, -1.4, 0.1, 30)
   private wearer: Character | null = null
-  private models = new Map<'warrior' | 'mage' | 'archer', Promise<Character>>()
-  private model: 'warrior' | 'mage' | 'archer' | null = null
+  private models = new Map<PreviewModel, Promise<Character>>()
+  private model: PreviewModel | null = null
   private equipment: Equipment = {}
   private angle = -0.25
   private unavailable = false
@@ -40,11 +43,11 @@ export class CharacterPreview {
     new ResizeObserver(() => this.draw()).observe(this.host)
   }
 
-  update(className: ClassName, equipment: Equipment) {
+  update(className: ClassName, equipment: Equipment, appearance: Snapshot['appearance']) {
     this.equipment = { ...equipment }
     this.initialize()
     if (!this.renderer) return
-    const next = className === 'Mage' ? 'mage' : className === 'Archer' ? 'archer' : 'warrior'
+    const next = appearance === 'storm-dragon' ? appearance : className === 'Mage' ? 'mage' : className === 'Archer' ? 'archer' : 'warrior'
     if (this.model !== next) {
       this.model = next
       let request = this.models.get(next)
@@ -77,14 +80,15 @@ export class CharacterPreview {
     const height = this.host.clientHeight
     if (!this.renderer || !width || !height || this.unavailable) return
     this.renderer.setSize(width, height, false)
-    const horizontal = Math.max(1.02, 1.45 * width / height)
+    const dragon = this.model === 'storm-dragon'
+    const horizontal = Math.max(dragon ? 2.25 : 1.02, (dragon ? 1.9 : 1.45) * width / height)
     const vertical = horizontal * height / width
     Object.assign(this.camera, { left: -horizontal, right: horizontal, top: vertical, bottom: -vertical })
-    this.camera.position.set(0, 1.65, 5)
-    this.camera.lookAt(0, 1.13, 0)
+    this.camera.position.set(0, dragon ? 2.85 : 1.65, dragon ? 6 : 5)
+    this.camera.lookAt(0, dragon ? 0.83 : 1.13, dragon ? -0.55 : 0)
     this.camera.updateProjectionMatrix()
     if (this.wearer) {
-      this.wearer.root.rotation.y = this.angle
+      this.wearer.root.rotation.y = this.angle + (dragon ? 1.25 : 0)
       this.wearer.pose({ clip: 'Idle', time: 0 }, false)
       this.wearer.equip?.(this.equipment)
     }

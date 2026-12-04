@@ -90,5 +90,6 @@ During combat, players should be able to tell what is about to happen, what they
 - Every character in the same browser profile and site origin shares one vault. Open it in Floodgate City from the campaign HUD.
 - Deposit and withdraw one item at a time. Unequip gear first, or deposit a spare copy. The receiving character follows existing equip and class rules. If strong gear makes early encounters trivial in playtests, consider minimum equip levels.
 - **Save & Load** lists characters separately from named checkpoints. **New character** starts a fresh Novice. Each character earns its own levels, skills, and dungeon clears.
+- Choose **Storm Dragon** under **Appearance** to use the supplied dragon model. The appearance follows the character through promotion, checkpoints, and inventory previews. The character uses its current class kit and receives the usual equipment stats.
 - Transfers move gear between the vault and a character’s backpack. Loading a checkpoint restores campaign progress while keeping the current backpack. Claimed rewards stay claimed.
 - Checkpoint exports carry the character’s inventory at export time. The shared vault stays in the browser that owns it. For saves created before characters had IDs, the latest backpack for each class becomes the starting backpack for that class’s checkpoints.

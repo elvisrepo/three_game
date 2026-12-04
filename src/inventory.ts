@@ -57,9 +57,10 @@ export function createInventory(game: Game, onChange: () => void) {
 
   function render() {
     const worn = Object.values(game.equipment).map(id => itemDefinition(id).name)
-    previewHost.setAttribute('aria-label', (game.specialization ?? game.className)
-      + (worn.length ? ' wearing ' + worn.join(', ') : ' with empty equipment slots'))
-    preview.update(game.className, game.equipment)
+    const wearer = game.appearance === 'storm-dragon' ? 'Storm Dragon' : game.specialization ?? game.className
+    previewHost.setAttribute('aria-label', wearer
+      + (worn.length ? ' with ' + worn.join(', ') + ' equipped' : ' with empty equipment slots'))
+    preview.update(game.className, game.equipment, game.appearance)
     const bonuses = game.gearBonuses
     statsList.replaceChildren(...statNames.map(stat => {
       const item = document.createElement('div')

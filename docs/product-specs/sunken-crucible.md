@@ -6,6 +6,8 @@ The Sunken Crucible is a flooded underground forge. Its dungeon encounters teach
 
 Open the **Sunken Crucible** link in the development build. Pick a level-10 Warrior, Mage, or Archer from the header. The encounter uses ordinary combat, movement, mana, and Dodge. Progress and equipment in this practice encounter are temporary.
 
+The **Storm Dragon** preset uses the level-10 Mage kit. Its Spell Lab link opens the same appearance for spell testing.
+
 The dungeon is a continuous 50-unit route from the entry hall to the forge arena. Five Cinder Sentries guard the entrance. Their original rigged models have broad bat wings, hooked horns, clawed hands and feet, red waistcloth, and ember-tipped tails. Their wings fold as they move and spread as they wind up a claw strike.
 
 Defeat all five sentries to raise the portcullis. The stone bridge crosses a flowing lava channel with basalt banks. The rails keep movement on the bridge, and the fixed-angle camera follows the player through the longer space. Entering Veyr’s arena restores health and mana once. Retrying restarts the entrance fight.

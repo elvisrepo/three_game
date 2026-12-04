@@ -127,7 +127,7 @@ function placeMarker(item: Marker, point: Point, radius: number, y = 0.024) {
   item.group.visible = true
 }
 
-function fighter(kind: 'player' | 'mage' | 'archer' | EnemyKind) {
+function fighter(kind: 'player' | 'mage' | 'archer' | 'storm-dragon' | EnemyKind) {
   const group = new THREE.Group()
   const rig = new THREE.Group()
   group.add(rig)
@@ -158,7 +158,7 @@ function fighter(kind: 'player' | 'mage' | 'archer' | EnemyKind) {
       console.warn('Could not load Mixamo warrior', error)
       return loadCharacter('novice')
     })
-    : loadCharacter(kind === 'archer' ? 'archer' : kind === 'mage' ? 'mage' : kind === 'caster' ? 'rune-caster'
+    : loadCharacter(kind === 'storm-dragon' || kind === 'archer' || kind === 'mage' ? kind : kind === 'caster' ? 'rune-caster'
       : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : kind === 'dragon' ? 'ashwing'
         : kind === 'veyr' ? 'veyr' : kind === 'demon' ? 'cinder-demon' : 'gate-guard', kind === 'scout')
   const ready = load.then(character => {
@@ -178,6 +178,7 @@ export class ArenaView {
   private novice = fighter('player')
   private mage = fighter('mage')
   private archer = fighter('archer')
+  private stormDragon?: ReturnType<typeof fighter>
   private player = this.novice
   private enemyModels = new Map<string, ReturnType<typeof fighter>>()
   private enemies: ReturnType<typeof fighter>[] = []
@@ -316,7 +317,8 @@ export class ArenaView {
       }
       this.resetTracking()
     }
-    const player = game.className === 'Mage' ? this.mage : game.className === 'Archer' ? this.archer : this.novice
+    const player = game.appearance === 'storm-dragon' ? (this.stormDragon ??= fighter('storm-dragon'))
+      : game.className === 'Mage' ? this.mage : game.className === 'Archer' ? this.archer : this.novice
     if (this.player !== player) {
       this.scene.remove(this.player.group)
       this.player = player
@@ -487,7 +489,8 @@ export class ArenaView {
       this.cinematics = await createCinematicRuntime({
         renderer: this.renderer, scene: this.scene, camera: this.camera, yard: this.maps.yard.room,
         handsPoint: out => {
-          const hand = this.player.character?.root.getObjectByName('HandR')
+          const root = this.player.character?.root
+          const hand = root?.getObjectByName('HandR') ?? root?.getObjectByName('R_Hand')
           if (hand) return hand.getWorldPosition(out)
           return this.player.group.getWorldPosition(out).add(new THREE.Vector3(0, 1.12, 0))
         },
@@ -635,7 +638,9 @@ export class ArenaView {
           pose = { clip, time: sourceTime * (1 - strike.remaining / strike.duration) }
         }
         else if (action) pose = {
-          clip: action.kind === 'mage-cast' && action.clip ? action.clip : playerMoves[action.kind].clip, time: action.elapsed,
+          clip: action.kind === 'dodge' && game.appearance === 'storm-dragon' ? 'Dodge'
+            : action.kind === 'mage-cast' && action.clip ? action.clip : playerMoves[action.kind].clip,
+          time: action.elapsed,
         }
         else if (actor.swing) {
           const pattern = game.enemies[index - 1]?.lastPattern

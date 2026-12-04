@@ -9,6 +9,7 @@ export type XpRate = typeof xpRates[number]
 export type Snapshot = {
   version: 5
   characterId?: string
+  appearance?: 'storm-dragon'
   zone: Zone
   className: ClassName
   xp: number
@@ -47,6 +48,7 @@ export function readSnapshot(value: unknown): Snapshot | null {
   if ((data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5)
     || typeof data.zone !== 'string' || data.zone === 'crucible' || !Object.hasOwn(regions, data.zone)) return null
   if (data.characterId !== undefined && !isCampaignId(data.characterId)) return null
+  if (data.appearance !== undefined && data.appearance !== 'storm-dragon') return null
   if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage' && data.className !== 'Archer') return null
   if (typeof data.xp !== 'number' || !Number.isInteger(data.xp) || data.xp < 0 || data.xp > maxXp) return null
   if ((data.className !== 'Novice' && levelFor(data.xp) < promotionLevel)
@@ -110,7 +112,8 @@ export function readSnapshot(value: unknown): Snapshot | null {
       ? Math.max(data.xp, noviceXpCap + dungeonXp.floodgate) : data.xp
   if ((data.zone === 'intake' || data.zone === 'furnace')
     && (data.dungeonClears <= pumpworksClears + heroicClears + dragonClears || levelFor(xp) < masteryLevel)) return null
-  return { version: 5, ...(data.characterId ? { characterId: data.characterId } : {}), zone: data.zone, className: data.className, xp,
+  return { version: 5, ...(data.characterId ? { characterId: data.characterId } : {}),
+    ...(data.appearance ? { appearance: data.appearance } : {}), zone: data.zone, className: data.className, xp,
     fieldDefeats: [...new Set(data.fieldDefeats.filter(id => defeats.has(id)))],
     roomCleared: data.roomCleared && inDungeon(data.zone), dungeonClears: data.dungeonClears, pumpworksClears,
     heroicClears, dragonClears, specialization, inventory, equipment, unclaimedLoot }
@@ -239,7 +242,9 @@ export async function openSaves() {
           moved = true
         }
       }
-      const latest = withCharacterGear({ ...snapshot, characterId }, inventory, claimed)
+      const latest = withCharacterGear({
+        ...snapshot, characterId, appearance: previous ? previous.snapshot.appearance : snapshot.appearance,
+      }, inventory, claimed)
       const character: CharacterSave = { kind: 'character', id: key, label: previous?.label ?? label ?? 'Adventurer',
         snapshot: latest, claimed }
       store.put(character)

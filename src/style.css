@@ -104,6 +104,10 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .controls strong { color: #d9e1d4; margin-right: 4px; }
 .top-actions a { color: inherit; text-decoration: none; }
 #crucible-classes a[aria-current="page"] { border-color: #bd9167; color: #ffdeb7; }
+@media (max-width: 860px) {
+  .topbar:has(#crucible-classes:not([hidden])) { height: auto; min-height: 48px; padding-block: 6px; flex-wrap: wrap; gap: 8px; }
+  .top-actions:has(#crucible-classes:not([hidden])), #crucible-classes { flex-wrap: wrap; }
+}
 .spell-lab-panel { flex: 1 1 950px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .spell-lab-bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .spell-lab-panel .ability { min-width: 0; }
@@ -260,6 +264,9 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .checkbox-setting input { margin: 0; accent-color: var(--green); }
 .save-form-row, .slot-actions { display: flex; align-items: center; gap: 8px; }
 .save-form-row input { flex: 1; min-width: 0; }
+#new-character-form > input { width: 100%; }
+.new-character-appearance { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 8px; margin-top: 9px; }
+.new-character-appearance label { grid-column: 1 / -1; margin: 0; }
 .game-dialog input[type="text"], .game-dialog input[type="search"], .game-dialog select {
   font: inherit; font-size: .88rem; color: #ebeadd; background: #131b14; border: 1px solid #536651;
   padding: 8px 10px; border-radius: 5px;

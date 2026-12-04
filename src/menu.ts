@@ -5,6 +5,7 @@ import { regions } from './world'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const describe = (snapshot: Snapshot) =>
+  (snapshot.appearance === 'storm-dragon' ? 'Storm Dragon · ' : '') +
   'Lv. ' + levelFor(snapshot.xp) + ' ' + (snapshot.specialization ?? snapshot.className) + ' · ' + regions[snapshot.zone].name
 
 export async function createMenu(game: Game, resetView: () => void) {
@@ -18,6 +19,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   const characters = element('character-list')
   const newCharacter = element<HTMLFormElement>('new-character-form')
   const characterName = element<HTMLInputElement>('character-name')
+  const appearance = element<HTMLSelectElement>('character-appearance')
   const form = element<HTMLFormElement>('save-form')
   const name = element<HTMLInputElement>('save-name')
   const upload = element<HTMLInputElement>('import-save')
@@ -223,8 +225,13 @@ export async function createMenu(game: Game, resetView: () => void) {
     event.preventDefault()
     const label = characterName.value.trim()
     if (!label) return
-    void activate(new Game().snapshot(), label).then(() => {
-      if (!saves.open) characterName.value = ''
+    const character = new Game()
+    if (appearance.value === 'storm-dragon') character.appearance = 'storm-dragon'
+    void activate(character.snapshot(), label).then(() => {
+      if (!saves.open) {
+        characterName.value = ''
+        appearance.value = 'adventurer'
+      }
     })
   })
   element('open-settings').addEventListener('click', () => {

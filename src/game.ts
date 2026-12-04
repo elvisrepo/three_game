@@ -86,6 +86,7 @@ function face(actor: Actor, point: Point) {
 export class Game {
   zone: Zone = 'city'
   className: ClassName = 'Novice'
+  appearance: Snapshot['appearance']
   xp = 0
   xpRate: XpRate = 1
   mana: number = manaRules.maximum
@@ -179,10 +180,11 @@ export class Game {
     this.configureLabCharacter('Mage')
   }
 
-  configureLabCharacter(character: ClassName | Pick<Snapshot, 'className' | 'xp' | 'specialization' | 'equipment'>) {
+  configureLabCharacter(character: ClassName | Pick<Snapshot, 'className' | 'xp' | 'specialization' | 'equipment' | 'appearance'>) {
     if (!this.spellLab) return
     const build = typeof character === 'string' ? undefined : character
     this.className = typeof character === 'string' ? character : character.className
+    this.appearance = build?.appearance
     this.xp = build?.xp ?? 0
     this.specialization = build?.specialization ?? null
     this.equipment = { ...build?.equipment }
@@ -280,7 +282,8 @@ export class Game {
 
   snapshot(): Snapshot {
     const zone = this.phase === 'defeated' && !inDungeon(this.zone) ? 'city' : this.zone
-    return { version: 5, characterId: this.characterId, zone, className: this.className, xp: this.xp, fieldDefeats: [...this.defeatedField],
+    return { version: 5, characterId: this.characterId, ...(this.appearance ? { appearance: this.appearance } : {}),
+      zone, className: this.className, xp: this.xp, fieldDefeats: [...this.defeatedField],
       roomCleared: inDungeon(zone) && this.phase === 'cleared', dungeonClears: this.dungeonClears,
       pumpworksClears: this.pumpworksClears, heroicClears: this.heroicClears, dragonClears: this.dragonClears, specialization: this.specialization,
       inventory: { ...this.inventory }, equipment: { ...this.equipment },
@@ -291,6 +294,7 @@ export class Game {
     if (snapshot.characterId) this.characterId = snapshot.characterId
     this.pendingLootClaims = []
     this.className = snapshot.className
+    this.appearance = snapshot.appearance
     this.xp = snapshot.xp
     this.defeatedField = new Set(snapshot.fieldDefeats)
     this.dungeonClears = snapshot.dungeonClears

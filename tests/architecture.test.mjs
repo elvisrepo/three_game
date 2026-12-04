@@ -21,6 +21,21 @@ function restore(overrides, game = new Game()) {
   return game
 }
 
+test('G15: Storm Dragon is an optional appearance across campaign saves and Lab builds', () => {
+  const ordinary = new Game()
+  assert.equal(readSnapshot(ordinary.snapshot()).appearance, undefined)
+  assert.equal(readSnapshot({ ...ordinary.snapshot(), appearance: 'unrecognized' }), null)
+  const dragon = restore({ appearance: 'storm-dragon', className: 'Mage', xp: noviceXpCap })
+  const snapshot = readSnapshot(JSON.parse(JSON.stringify(dragon.snapshot())))
+  assert.equal(snapshot.appearance, 'storm-dragon')
+  assert.equal(snapshot.className, 'Mage')
+  const lab = new Game(true)
+  lab.configureLabCharacter(snapshot)
+  assert.equal(lab.appearance, 'storm-dragon')
+  lab.configureLabCharacter('Warrior')
+  assert.equal(lab.appearance, undefined)
+})
+
 test('G1: portal rechecks promotion, clear history, and specialization when traveling', () => {
   const novice = restore({ xp: noviceXpCap })
   novice.openPortal()

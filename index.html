@@ -43,6 +43,7 @@
           <a class="reset" href="?crucible=warrior">Warrior</a>
           <a class="reset" href="?crucible=mage">Mage</a>
           <a class="reset" href="?crucible=archer">Archer</a>
+          <a class="reset" href="?crucible=storm-dragon">Storm Dragon</a>
         </nav>
         <div id="spell-lab-banks" class="spell-lab-banks" role="group" aria-label="Spell collection" hidden>
           <button id="spell-lab-combat" class="reset" type="button">Combat</button>
@@ -272,7 +273,15 @@
     <ul id="character-list" class="save-list"></ul>
     <form id="new-character-form">
       <label for="character-name">Character name</label>
-      <div class="save-form-row"><input id="character-name" type="text" maxlength="64" required><button class="reset" type="submit">New character</button></div>
+      <input id="character-name" type="text" maxlength="64" required>
+      <div class="new-character-appearance">
+        <label for="character-appearance">Appearance</label>
+        <select id="character-appearance">
+          <option value="adventurer">Adventurer</option>
+          <option value="storm-dragon">Storm Dragon</option>
+        </select>
+        <button class="reset" type="submit">New character</button>
+      </div>
     </form>
     <h3>Checkpoints</h3>
     <p class="dialog-note">A checkpoint restores campaign progress. Your backpack keeps its latest gear.</p>

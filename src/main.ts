@@ -47,9 +47,11 @@ const labQuery = new URLSearchParams(location.search)
 const spellLab = labAvailable && labQuery.has('spell-lab')
 const crucible = labAvailable && !spellLab && labQuery.has('crucible')
 const crucibleParam = labQuery.get('crucible')
-const crucibleClass = crucibleParam === 'mage' ? 'Mage' : crucibleParam === 'archer' ? 'Archer' : 'Warrior'
+const crucibleDragon = crucible && crucibleParam === 'storm-dragon'
+const crucibleClass = crucibleParam === 'mage' || crucibleDragon ? 'Mage' : crucibleParam === 'archer' ? 'Archer' : 'Warrior'
 const campaignAudio = spellLab ? undefined : createCampaignAudio()
 const game = new Game(spellLab, campaignAudio?.play, crucible ? crucibleClass : undefined)
+if (crucibleDragon) game.appearance = 'storm-dragon'
 const labSpells: Record<LabBank, readonly AbilityId[]> = {
   combat: combatAbilityIds, 'path-casting': drawnSpellIds, cinematic: cinematicSpellIds, 'linear-ext': linearExtSpellIds, gen2: gen2SpellIds, 'gen2-vol2': gen2Vol2SpellIds,
 }
@@ -277,7 +279,7 @@ function updateHud(testLoadout = false) {
     : inDungeon(game.zone) ? 'Restart room' : game.zone === 'yard' ? 'Restart encounter' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + Math.max(game.region.enemies.length, game.enemies.length))
   setText(hud.notice, game.notice)
-  setText(hud.character, game.specialization ?? game.className)
+  setText(hud.character, (game.appearance === 'storm-dragon' ? 'Storm Dragon · ' : '') + (game.specialization ?? game.className))
   setText(hud.level, 'Lv. ' + game.level)
   const xp = xpProgress(game.xp)
   const xpLabel = game.canPromote ? 'Promotion ready' : xp.needed ? xp.current + ' / ' + xp.needed + ' XP' : 'Level cap'
@@ -381,8 +383,10 @@ async function start() {
   const requestedCharacter = labQuery.get('test-character')
   const saved = roster.find(character => character.id === requestedCharacter)
   const preset = labClasses.find(name => name === requestedCharacter)
-  const testCharacter = saved?.id ?? preset ?? 'Mage'
+  const dragonPreset = game.spellLab && requestedCharacter === 'storm-dragon'
+  const testCharacter = saved?.id ?? (dragonPreset ? 'storm-dragon' : preset ?? 'Mage')
   if (saved) game.configureLabCharacter(saved.snapshot)
+  else if (dragonPreset) game.configureLabCharacter({ className: 'Mage', xp: 0, specialization: null, equipment: {}, appearance: 'storm-dragon' })
   else if (preset) game.configureLabCharacter(preset)
   const inventory = createInventory(game, menu.keepProgress)
   const vault = createVault(game, menu)
@@ -400,14 +404,16 @@ async function start() {
   if (crucible) {
     const url = new URL(location.href)
     url.searchParams.set('spell-lab', 'combat')
-    url.searchParams.set('test-character', crucibleClass)
+    url.searchParams.set('test-character', crucibleDragon ? 'storm-dragon' : crucibleClass)
     labLink.href = url.href
     crucibleLink.href = '?'
     crucibleLink.textContent = 'Return to Campaign'
     const classes = html('crucible-classes')
     classes.hidden = false
     classes.querySelectorAll('a').forEach(link => {
-      if (link.textContent === crucibleClass) link.setAttribute('aria-current', 'page')
+      if (link.search === '?crucible=' + (crucibleDragon ? 'storm-dragon' : crucibleClass.toLowerCase())) {
+        link.setAttribute('aria-current', 'page')
+      }
     })
     html('open-saves').hidden = true
     html('xp-value').hidden = true
@@ -957,9 +963,11 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     element.append(...options)
     return element
   }
-  characterSelect.append(group('Class presets', labClasses.map(name => new Option(name, name))))
+  characterSelect.append(group('Presets', [...labClasses.map(name => new Option(name, name)),
+    new Option('Storm Dragon · Mage', 'storm-dragon')]))
   if (roster.length) characterSelect.append(group('Saved characters', roster.map(({ id, label, snapshot }) =>
-    new Option(label + ' · Lv. ' + levelFor(snapshot.xp) + ' ' + (snapshot.specialization ?? snapshot.className), id))))
+    new Option(label + (snapshot.appearance === 'storm-dragon' ? ' · Storm Dragon' : '') +
+      ' · Lv. ' + levelFor(snapshot.xp) + ' ' + (snapshot.specialization ?? snapshot.className), id))))
   const spellGroups = banks.map(({ bank }) => {
     const section = document.createElement('section')
     const heading = document.createElement('h3')
