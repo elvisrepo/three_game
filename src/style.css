@@ -49,6 +49,12 @@ button:focus-visible { outline: 2px solid #d8ecbf; outline-offset: 4px; }
 .mode i, .feed i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: #a5cb8e; }
 main { width: min(1280px, calc(100% - 56px)); margin-inline: auto; padding-block: 20px 16px; }
 .heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 16px; gap: 12px; }
+.heading-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.veyr-guide-attacks { display: grid; gap: 10px; margin: 18px 0 0; }
+.veyr-guide-attacks > div { padding: 12px; border: 1px solid var(--edge); border-radius: 7px; background: #222b22; }
+.veyr-guide-attacks dt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; font-weight: 700; }
+.veyr-guide-attacks strong { color: #ffc78a; font-size: .8rem; }
+.veyr-guide-attacks dd { margin: 7px 0 0; color: #c5cec3; font-size: .88rem; line-height: 1.45; }
 h1, h2 { font: 500 clamp(2rem, 4vw, 2.8rem)/1 Georgia, serif; margin: 0; letter-spacing: -.03em; }
 .heading p { color: var(--muted); margin: 8px 0 0; font-size: .9rem; }
 kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; border-radius: 4px; min-width: 20px; min-height: 20px; display: inline-grid; place-items: center; background: #202920; color: #d6dece; }

@@ -14,9 +14,11 @@ The boss platform has three piers, dark water at its edges, and molten light ben
 
 | Beat | Player decision |
 | --- | --- |
-| Crucible Beam | Veyr commits to a direction and telegraphs a straight lane. Step out of the lane or get behind a pier. The beam ends at the first obstruction. |
-| Burning Seal | Veyr marks the pier nearest the player. Move out of the circle before it erupts. The ground around that pier remains dangerous during recovery. |
+| Crucible Beam | Veyr locks a straight lane for 1.38 seconds. Its bright rails mark the full hit area. The furnace beam deals 36 base damage and ends at the first obstruction. Step out of the lane or take cover behind a pier. |
+| Burning Seal | Veyr marks the nearest pier with a rune circle and erupts after 1.24 seconds for 30 base damage. The circle burns through 2.75 seconds of recovery and deals 11 per tick, for up to 74 total. Leave the circle when the rune appears. |
 | Recovery | Veyr lowers his hands. Use the opening to reposition, close the gap, or fire from a clear angle. |
+
+Open **Veyr’s attacks** to review damage, timing, and avoidance. The guide pauses the encounter on demand.
 
 ## Later dungeon work
 

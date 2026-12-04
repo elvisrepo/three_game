@@ -579,6 +579,13 @@ interface BeamPass {
   mat: THREE.ShaderMaterial;
 }
 
+const furnaceColors = {
+  uColorInner: [1, 0.72, 0.22],
+  uColorOuter: [1, 0.24, 0.035],
+  uColorHalo: [0.8, 0.055, 0.008],
+  uColorRing: [1, 0.52, 0.09],
+} as const
+
 /** Nova Beam: discharge on cast, hold the column, and collapse. */
 export class NovaBeam {
   private passes: BeamPass[] = [];
@@ -591,7 +598,7 @@ export class NovaBeam {
   private origin = new THREE.Vector3();
   private target = new THREE.Vector3();
 
-  constructor(scene: THREE.Group) {
+  constructor(scene: THREE.Group, private readonly palette: 'ice' | 'furnace' = 'ice') {
     const tube = createBeamTube();
     const coils = createCoilRibbon();
     const rings = createBeamRings();
@@ -609,6 +616,13 @@ export class NovaBeam {
       this.passes.push({ mesh, mat });
     }
     this.orbMat = createBeamMaterial(5, this.timeUniform);
+    if (palette === 'furnace') {
+      for (const material of [...this.passes.map(pass => pass.mat), this.orbMat]) {
+        for (const [key, rgb] of Object.entries(furnaceColors)) {
+          material.uniforms[key].value.setRGB(...rgb);
+        }
+      }
+    }
     this.orb = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 14), this.orbMat);
     this.orb.visible = false;
     this.orb.renderOrder = 15;
@@ -616,10 +630,10 @@ export class NovaBeam {
   }
 
   /** Discharge from the caster's hands along dir (normalized, y=0). */
-  cast(origin: THREE.Vector3, dir: THREE.Vector3, length: number, width: number, lifetime: number): void {
+  cast(origin: THREE.Vector3, dir: THREE.Vector3, length: number, width: number, lifetime: number, height = 1.2): void {
     if (length < 0.04) return;
     this.lifetime = lifetime;
-    this.origin.set(origin.x, 1.2, origin.z);
+    this.origin.set(origin.x, height, origin.z);
     this.target.set(origin.x + dir.x * length, 0.24, origin.z + dir.z * length);
     const side = new THREE.Vector3(-dir.z, 0, dir.x);
     const seed = Math.random() * 100;
@@ -644,7 +658,7 @@ export class NovaBeam {
     this.timeUniform.value += dt;
     // The press releases the beam immediately, including the muzzle flash.
     const charge = Math.min(1, 0.44 + this.age / 0.075);
-    const progress = Math.min(1, 0.78 + this.age / 0.11);
+    const progress = this.palette === 'furnace' ? 1 : Math.min(1, 0.78 + this.age / 0.11);
     const fade = Math.min(1, Math.max(0, (this.lifetime - this.age) / 0.22));
     const widthFade = fade;
     this.orb.scale.setScalar(0.2 + charge * 0.35);

@@ -31,3 +31,9 @@ Verified the working tree based on `1313103` with Node 24.19.0 and Chrome 156.0.
 - Chrome rendered five original rigged sentries at the entrance. Codex inspected the [sentry model](/tmp/floodgate-cinder-sentry.png), [entrance](/tmp/floodgate-crucible-entrance-sentries.png), and [lava bridge](/tmp/floodgate-crucible-lava-bridge.png). Browser input targeted a sentry and showed its attack windup. A scripted entrance clear opened the gate, then ordinary click-to-move crossed the bridge with the camera following and Veyr’s telegraph visible.
 - Separate scripted combat runs used the level-10 Warrior, Mage, and Archer kits to clear the sentries, cross the bridge, and defeat Veyr. Automated coverage verified the gate, lava-edge blockers, projectile range in the entrance, the recovery on arena entry, and retry.
 - All 15 tests, TypeScript, the production build, and the diff check passed. Vite reported its chunk-size warning.
+
+## Veyr attack guide and spell effects
+
+Codex verified the working tree based on `4e9f8da` in disposable Chrome 156 with SwiftShader. The [attack guide](/tmp/floodgate-veyr-guide.png) paused an active windup, displayed the current damage and timing, and returned focus to its button on Escape. The guide stayed hidden in the production preview.
+
+At default zoom, inspected the [beam warning](/tmp/floodgate-veyr-beam-warning.png), [discharge at cover](/tmp/floodgate-veyr-beam-hit.png), [seal warning](/tmp/floodgate-veyr-seal-warning.png), [eruption](/tmp/floodgate-veyr-seal-eruption.png), and [burning floor](/tmp/floodgate-veyr-seal-burning.png). The covered beam dealt zero damage, the seal dealt 30 on eruption and 74 across its full lifetime, and retry cleared both effects. All 15 tests, TypeScript, the production build, and the diff check passed.

@@ -19,7 +19,8 @@ import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
 import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
 import { sweepHalfAngle } from './guardian'
-import { crucibleBeamWidth, crucibleMarkRadius, crucibleTiming } from './crucible'
+import { crucibleTiming } from './crucible'
+import { CrucibleEffects } from './crucible-effects'
 import { type Point } from './navigation'
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
@@ -199,16 +200,8 @@ export class ArenaView {
     return { group, material, border: edge.material }
   })
   private sigils = [marker(0xff7548), marker(0xff7548)]
-  private crucibleMark = marker(0xff9a58)
   private crucibleGate: THREE.Object3D | undefined
-  private crucibleBeam = new THREE.Group()
-  private crucibleBeamFloor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0xff7b42, transparent: true, depthWrite: false }))
-  private crucibleBeamBorder = new THREE.LineSegments(new THREE.EdgesGeometry(this.crucibleBeamFloor.geometry),
-    new THREE.LineBasicMaterial({ color: 0xffb783, transparent: true, depthWrite: false }))
-  private crucibleBeamCore = new THREE.Mesh(streakShape, new THREE.MeshBasicMaterial({
-    color: 0xffc16b, transparent: true, depthWrite: false,
-  }))
+  private crucibleEffects: CrucibleEffects | undefined
   private charges: THREE.Group[]
   private maps = { city: buildCity(), field: buildField(), yard: buildCourtyard(),
     sluice: buildDungeon('sluice'), cistern: buildDungeon('cistern'), guardian: buildDungeon('guardian'),
@@ -254,6 +247,8 @@ export class ArenaView {
     if (game.zone === 'crucible') {
       this.maps.crucible = buildCrucible()
       this.crucibleGate = this.maps.crucible.room.getObjectByName('CrucibleGate')
+      this.crucibleEffects = new CrucibleEffects()
+      this.scene.add(this.crucibleEffects.group)
     }
     this.scene.add(this.mageEffects.group, this.abilityEffects.group, this.facing)
     this.scene.background = new THREE.Color(0x182025)
@@ -290,10 +285,6 @@ export class ArenaView {
     this.strikes = Array.from({ length: markerCount }, () => marker(0xff7548))
     this.charges = Array.from({ length: markerCount }, () => runeCharge())
     this.scene.add(...this.charges, this.sweep.group, this.breath.group, ...this.sigils.map(item => item.group), ...this.heatTiles.map(tile => tile.group))
-    this.crucibleBeamBorder.position.y = 0.005
-    this.crucibleBeamCore.position.y = 1.68
-    this.crucibleBeam.add(this.crucibleBeamFloor, this.crucibleBeamBorder, this.crucibleBeamCore)
-    this.scene.add(this.crucibleBeam, this.crucibleMark.group)
     this.scene.add(this.player.group)
     this.scene.add(this.aimLine)
     this.drawnPath.geometry.setAttribute('position',
@@ -598,35 +589,6 @@ export class ArenaView {
     })
   }
 
-  private renderCrucible(game: Game, time: number) {
-    if (this.crucibleGate) this.crucibleGate.position.y = game.crucibleGateClosed ? 0 : 3.25
-    const strike = game.zone === 'crucible' ? game.enemies[0]?.strike : null
-    const seal = game.crucibleSeal
-    const mark = strike?.pattern === 'crucible-mark' ? strike.center : seal?.center
-    this.crucibleMark.group.visible = !!mark
-    if (mark) {
-      placeMarker(this.crucibleMark, mark, crucibleMarkRadius, 0.068)
-      this.crucibleMark.fill.material.opacity = seal ? 0.25 + Math.sin(time * 12) * 0.07 : 0.32
-      this.crucibleMark.rim.material.opacity = seal ? 0.75 : 1
-    }
-    const impact = game.zone === 'crucible' ? game.effects.find(effect => effect.kind === 'crucible-beam') : undefined
-    const from = impact?.from ?? strike?.beam?.origin
-    const end = impact?.center ?? strike?.beam?.end
-    this.crucibleBeam.visible = !!from && !!end
-    if (!from || !end) return
-    const dx = end.x - from.x
-    const dz = end.z - from.z
-    this.crucibleBeam.position.set((from.x + end.x) / 2, 0.061, (from.z + end.z) / 2)
-    this.crucibleBeam.rotation.y = Math.atan2(dx, dz)
-    this.crucibleBeam.scale.set(crucibleBeamWidth * 2, 1, Math.hypot(dx, dz))
-    const alpha = impact ? impact.life / impact.duration : 1 - (strike!.remaining / strike!.duration)
-    this.crucibleBeamFloor.material.opacity = impact ? 0.55 * alpha : 0.17 + 0.32 * alpha
-    this.crucibleBeamBorder.material.opacity = impact ? alpha : 0.65 + 0.32 * alpha
-    this.crucibleBeamCore.visible = !!impact
-    this.crucibleBeamCore.material.opacity = alpha
-    this.crucibleBeamCore.scale.set(0.34 * alpha, 0.38 * alpha, 1)
-  }
-
   render(game: Game, aim: AimIndicator | null, time: number, simulationDelta = 0) {
     this.syncWorld(game)
     const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
@@ -742,7 +704,8 @@ export class ArenaView {
     this.sweep.group.visible = false
     this.breath.group.visible = false
     this.sigils.forEach(item => { item.group.visible = false })
-    this.renderCrucible(game, time)
+    if (this.crucibleGate) this.crucibleGate.position.y = game.crucibleGateClosed ? 0 : 3.25
+    this.crucibleEffects?.update(game, this.camera)
     const warming = game.enemies.find(enemy => enemy.strike?.pattern === 'heat')?.strike
     this.renderHeat(warming?.lanes ?? game.heatLanes, !!warming, time)
     game.enemies.forEach(({ strike, kind }, index) => {

@@ -25,7 +25,8 @@ export const crucibleBlockers: readonly Obstacle[] = [
     depth: crucibleBridge.near - crucibleBridge.far,
   })),
 ]
-export const crucibleTiming = { beam: 1.38, mark: 1.24, afterBeam: 0.65, recovery: 2.75, release: 0.32 }
+export const crucibleTiming = { beam: 1.38, mark: 1.24, afterBeam: 0.65, recovery: 2.75, pulse: 0.55, release: 0.32 }
+export const crucibleDamage = { beam: 36, seal: 30, pulse: 11 }
 export const crucibleMarkRadius = 2.65
 export const crucibleBeamWidth = 1.05
 

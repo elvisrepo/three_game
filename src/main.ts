@@ -15,6 +15,7 @@ import { drawnSpellIds, isDrawnSpell, pathSampleLimit, pathSampleSpacing, prepar
 import { linearExtSpellIds, isLinearExtSpell } from './linear-ext-spells'
 import { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds, isGen2Bank, type Gen2Bank } from './gen2-spells'
 import { createSpellPreview } from './spell-preview'
+import { crucibleDamage, crucibleTiming } from './crucible'
 
 const html = (id: string) => document.getElementById(id)!
 const button = (id: string) => html(id) as HTMLButtonElement
@@ -414,6 +415,7 @@ async function start() {
   }
   const lab = game.spellLab ? createSpellLab(labLink, testCharacter, roster) : null
   const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
+  const veyrGuide = crucible ? createVeyrGuide() : null
   canvas.addEventListener('pointermove', event => {
     pointer = event
     if (pathDrawing?.mode === 'key' || pathDrawing?.pointerId === event.pointerId) addPathPoint(event)
@@ -535,7 +537,7 @@ async function start() {
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
     if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || trainer.open
-      || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open) return
+      || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open) return
     if (!game.spellLab && event.key === ' ') {
       event.preventDefault()
       if (!event.repeat) dodge()
@@ -599,7 +601,7 @@ async function start() {
       requestAnimationFrame(frame)
       return
     }
-    const paused = loading || menu.paused || inventory.paused || vault.paused || game.portalOpen || lab?.dialog.open || cooldownDialog?.open
+    const paused = loading || menu.paused || inventory.paused || vault.paused || game.portalOpen || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open
     if (pathDrawing && (paused || game.phase === 'defeated')) cancelPathDrawing()
     accumulator = paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
     last = now
@@ -646,6 +648,23 @@ async function start() {
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
+}
+
+function createVeyrGuide() {
+  const dialog = html('veyr-guide') as HTMLDialogElement
+  const open = button('open-veyr-guide')
+  const ticks = Math.ceil(crucibleTiming.recovery / crucibleTiming.pulse) - 1
+  setText(html('veyr-beam-damage'), crucibleDamage.beam + ' damage')
+  setText(html('veyr-seal-damage'), crucibleDamage.seal + ' on eruption · ' + crucibleDamage.pulse + ' every ' + crucibleTiming.pulse + ' s')
+  setText(html('veyr-beam-windup'), String(crucibleTiming.beam))
+  setText(html('veyr-seal-windup'), String(crucibleTiming.mark))
+  setText(html('veyr-seal-recovery'), String(crucibleTiming.recovery))
+  setText(html('veyr-seal-total'), String(crucibleDamage.seal + crucibleDamage.pulse * ticks))
+  open.hidden = false
+  open.addEventListener('click', () => dialog.showModal())
+  dialog.querySelector('button[data-close]')!.addEventListener('click', () => dialog.close())
+  dialog.addEventListener('close', () => open.focus({ preventScroll: true }))
+  return dialog
 }
 
 function castLabAbility(id: AbilityId) {

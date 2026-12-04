@@ -6,7 +6,7 @@ import { bossDungeons, cityPortal, dungeonDestinations, inDungeon, isBossEnemy, 
   type DungeonEntry, type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
 import { dragonStrike, dragonTiming, flightPosition } from './dragon'
-import { beamContains, crucibleBeam, crucibleBeamWidth, crucibleBridge, crucibleMarkRadius, crucibleTiming, nearestCruciblePier } from './crucible'
+import { beamContains, crucibleBeam, crucibleBeamWidth, crucibleBridge, crucibleDamage, crucibleMarkRadius, crucibleTiming, nearestCruciblePier } from './crucible'
 import { campaignId, canEquipItem, equipmentForInventory, gearStats, isItemId, itemDefinition, lootClaimKey, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { contactDistance, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
@@ -1139,8 +1139,8 @@ export class Game {
       seal.nextPulse -= dt
       if (seal.remaining <= 0) this.crucibleSeal = null
       else if (seal.nextPulse <= 0) {
-        seal.nextPulse += 0.55
-        if (distance(player.position, seal.center) <= crucibleMarkRadius) this.injurePlayer(11, 'The burning seal')
+        seal.nextPulse += crucibleTiming.pulse
+        if (distance(player.position, seal.center) <= crucibleMarkRadius) this.injurePlayer(crucibleDamage.pulse, 'The burning seal')
       }
     }
     if (!player.hp) return
@@ -1306,9 +1306,8 @@ export class Game {
         if (beamContains(strike.beam, player) && clearShot(strike.beam.origin, player)) this.injurePlayer(strike.damage, 'Crucible Beam')
       } else {
         enemy.cooldown = crucibleTiming.recovery
-        this.crucibleSeal = { center: strike.center, remaining: crucibleTiming.recovery, nextPulse: 0.55 }
+        this.crucibleSeal = { center: strike.center, remaining: crucibleTiming.recovery, nextPulse: crucibleTiming.pulse }
         this.notice = 'Veyr is recovering. The marked pier is still burning.'
-        this.effect(strike.center, strike.radius, 'fire')
         if (strikeContains(strike, player)) this.injurePlayer(strike.damage, 'Burning Seal')
       }
       return
@@ -1319,13 +1318,13 @@ export class Game {
       const center = nearestCruciblePier(player)
       face(enemy, center)
       enemy.strike = { pattern: 'crucible-mark', center, radius: crucibleMarkRadius,
-        remaining: crucibleTiming.mark, duration: crucibleTiming.mark, damage: 30 }
+        remaining: crucibleTiming.mark, duration: crucibleTiming.mark, damage: crucibleDamage.seal }
       this.notice = 'Burning Seal · Move away from the marked pier.'
     } else {
       face(enemy, player)
       const beam = crucibleBeam(enemy.position, enemy.facing, clearShot)
       enemy.strike = { pattern: 'crucible-beam', center: enemy.position, radius: crucibleBeamWidth, beam,
-        remaining: crucibleTiming.beam, duration: crucibleTiming.beam, damage: 36 }
+        remaining: crucibleTiming.beam, duration: crucibleTiming.beam, damage: crucibleDamage.beam }
       this.notice = 'Crucible Beam · Move behind a stone pier.'
     }
   }
