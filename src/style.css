@@ -282,6 +282,13 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 }
 .inventory-dialog { width: min(660px, calc(100% - 32px)); }
 .inventory-dialog h3 { margin: 0 0 8px; font-size: .86rem; color: #e6e8dc; }
+.item-codex { margin-top: 12px; border: 1px solid #425549; border-radius: 7px; background: #222c23; }
+.item-codex summary { padding: 9px 12px; cursor: pointer; font-size: .85rem; font-weight: 600; }
+.item-codex summary:hover { background: #2b392d; }
+.item-codex-content { padding: 12px; border-top: 1px solid #425549; }
+.item-codex-content .dialog-note { margin: 0 0 10px; }
+.item-codex .gear-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.loot-chance { color: #e9c88d; font-size: .76rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vault-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 16px; }
 .gear-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin: 15px 0 0; }
 .gear-stats div, .gear-list li { border: 1px solid #394a3a; border-radius: 6px; padding: 9px; background: #19221a; }

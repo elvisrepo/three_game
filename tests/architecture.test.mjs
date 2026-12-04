@@ -13,6 +13,7 @@ after(() => vite.close())
 const { dodgeRules, Game, manaRules } = await vite.ssrLoadModule('/src/game.ts')
 const { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds } = await vite.ssrLoadModule('/src/gen2-spells.ts')
 const { readSnapshot } = await vite.ssrLoadModule('/src/saves.ts')
+const { possibleDungeonDrops, rollDungeonLoot } = await vite.ssrLoadModule('/src/items.ts')
 const { kits, maxXp, firstDungeonXp } = await vite.ssrLoadModule('/src/progression.ts')
 const { fieldCamps } = await vite.ssrLoadModule('/src/world.ts')
 
@@ -23,6 +24,20 @@ function restore(overrides, game = new Game()) {
   if (overrides.zone === 'yard') game.enter('yard')
   return game
 }
+
+test('G3: Stone Guardian drop odds match the weighted roll for each class', () => {
+  for (const className of ['Warrior', 'Mage', 'Archer']) {
+    const drops = possibleDungeonDrops('floodgate', className)
+    const rolled = new Map()
+    for (let roll = 0; roll < 100; roll++) {
+      const item = rollDungeonLoot('floodgate', (roll + 0.5) / 100, className)
+      rolled.set(item, (rolled.get(item) ?? 0) + 1)
+    }
+    assert.deepEqual(drops, Array.from(rolled, ([item, weight]) => ({ item, chance: weight / 100 })))
+    assert.equal(drops.length, className === 'Archer' ? 5 : 6)
+    if (className === 'Archer') assert.deepEqual(drops[0], { item: 'sluice-longbow', chance: 0.4 })
+  }
+})
 
 test('G15: Storm Dragon is an optional appearance across campaign saves and Lab builds', () => {
   const ordinary = new Game()

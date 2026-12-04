@@ -83,7 +83,7 @@ Run `npm test` with Node 24. The IDs below are in the [automated regression suit
 | --- | --- |
 | G1 | The city portal unlocks Sunken Crucible after the Stone Guardian falls and retains the campaign character. Retired locations resolve to Floodgate City and preserve XP, gear, and pending loot. |
 | G2 | All starter classes begin at level 1 and awaken the outdoor Guardian after a Briarfields camp clear at ×1 XP. Camps respawn for replay and their XP is credited once. Legacy Novice checkpoints retain progress and gear as Warriors. Specialization is chosen in the city at level 15. |
-| G3 | The same boss clear keeps its original roll after a reload. The reward can be claimed once from that restored state. |
+| G3 | The same boss clear keeps its original roll after a reload. The reward can be claimed once from that restored state. The Stone Guardian codex derives odds from the live class-specific loot table and combines duplicate outcomes. |
 | G4 | Earlier accepted snapshots migrate, with a deterministic legacy reward. Unsupported versions, incompatible equipment, and duplicate reward IDs are rejected. |
 | G5 | Arcane Bolt fires on the facing vector without an enemy selection and respects its cooldown. |
 | G6 | Cinematic, both Gen 2 banks, Linear Ext, and Path Casting abilities are Lab-only. Zero cooldown can recast a Lab spell and retains only one live cast for that ID. Linear Ext ground casts resolve at the cursor, while self-buffs resolve at the caster without changing facing. Path Casting rejects short paths, clips overlong or obstructed routes, and applies damage once at impact. Reset clears live casts and preserves the configured cooldown. |

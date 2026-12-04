@@ -14,6 +14,8 @@ Players kill enemies to gain XP, level up to unlock skills, and equip drops. One
 | Player skills | Read telegraphs, dodge, manage distance, prioritize targets, and time attacks and cooldowns. |
 | Chance | Bosses roll from weighted loot tables. The same clear keeps its roll when reloaded. Boss loot can be saved for another character. |
 
+Under **Inventory → Possible Drops**, the Stone Guardian’s codex lists each item, its stats and effects, and its chance per clear for the active character. For Archers, the Guardian’s two weapon rolls both produce the Sluice Longbow and appear as one 40% entry.
+
 ## Gameplay
 
 The east and west camps introduce sustained attacks and Dodge. In the north camp, the rock blocks the Hexers’ view from the left while the melee Sentinel can approach. The open lane to the right gives the player a clear shot at the Hexers. The Stone Guardian’s hammer sweep and marked runes combine movement with openings to attack. Play the route at ×1 XP with each starting class before expanding it.

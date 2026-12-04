@@ -35,7 +35,7 @@ Use the camps, trail, rock cover, and old stone markers to connect the three les
 | Area | Direction |
 | --- | --- |
 | **Map and travel** | Keep the city portal ready for future destinations. Revisit a map when the world needs more navigation help. |
-| **Item codex and loot filter** | Show **Possible Drops** for the Stone Guardian using its existing loot table. Add a loot filter when drop volume makes sorting a recurring chore. |
+| **Item codex and loot filter** | Open **Inventory → Possible Drops** for the Stone Guardian’s items, stats, effects, and odds for the active character. Revisit filtering when drop volume makes sorting a recurring chore. |
 | **Quests** | Start with concise objectives such as reaching the Briarfields, clearing a camp, or finding a route to the boss. These fit the campaign’s current approach to story. |
 | **Camera and spell range** | Keep the fixed-angle camera and zoom. Use the Spell Lab to test range rings and distance markers. Keep Normal Cast previews available in combat. |
 | **Enemy and item testing** | Extend the developer Lab with an enemy and model catalog for spawns, plus an item catalog to inspect and equip test gear. Use these tools to repeat the same encounter or equipment check. |

@@ -89,17 +89,31 @@ const dragonLoot: typeof guardianLoot = [
   { item: 'ashfang', weight: 32 },
 ]
 
-export function rollDungeonLoot(dungeon: DungeonId, sample = Math.random(), className?: ClassName) {
+function dungeonLootTable(dungeon: DungeonId, className?: ClassName) {
   const tables = { floodgate: guardianLoot, pumpworks: pumpworksLoot, heroic: heroicLoot, embervault: dragonLoot, crucible: pumpworksLoot }
   const bows: Partial<Record<DungeonId, ItemId>> = { floodgate: 'sluice-longbow', pumpworks: 'emberwood-bow',
     embervault: 'talon-longbow', crucible: 'emberwood-bow' }
   const bow = bows[dungeon]
   const source = tables[dungeon]
-  const table = className === 'Archer' && bow
+  return className === 'Archer' && bow
     ? source.map(entry => itemDefinition(entry.item).slot === 'weapon'
       ? { ...entry, item: bow }
       : entry)
     : source
+}
+
+export function possibleDungeonDrops(dungeon: DungeonId, className: ClassName) {
+  const weights = new Map<ItemId, number>()
+  let total = 0
+  for (const { item, weight } of dungeonLootTable(dungeon, className)) {
+    weights.set(item, (weights.get(item) ?? 0) + weight)
+    total += weight
+  }
+  return Array.from(weights, ([item, weight]) => ({ item, chance: weight / total }))
+}
+
+export function rollDungeonLoot(dungeon: DungeonId, sample = Math.random(), className?: ClassName) {
+  const table = dungeonLootTable(dungeon, className)
   let roll = sample * table.reduce((total, entry) => total + entry.weight, 0)
   for (const { item, weight } of table) {
     roll -= weight

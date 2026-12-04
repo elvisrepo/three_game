@@ -1,9 +1,15 @@
 import type { Game } from './game'
-import { baseStats, canEquipItem, dungeonNames, gearSlots, isItemId, itemDefinition, passiveText, statNames, ward, type Stats } from './items'
+import { baseStats, canEquipItem, dungeonNames, gearSlots, isItemId, itemDefinition, passiveText, possibleDungeonDrops, statNames, ward, type Stats } from './items'
 import { CharacterPreview } from './character-preview'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const titleCase = (name: string) => name[0].toUpperCase() + name.slice(1)
+const dropChance = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })
+
+function itemEffect(item: ReturnType<typeof itemDefinition>) {
+  if (item.skill) return ward.name + ' · Absorbs up to ' + ward.capacity + ' damage for ' + ward.duration + ' s'
+  return item.passive ? passiveText[item.passive] : undefined
+}
 
 function statsText(stats: Partial<Stats>) {
   return statNames.filter(stat => stats[stat])
@@ -37,6 +43,8 @@ export function createInventory(game: Game, onChange: () => void) {
   const backpack = element('backpack')
   const pending = element('pending-loot')
   const rewardSection = element('reward-section')
+  const guardianDrops = element('guardian-drops')
+  const guardianDropsNote = element('guardian-drops-note')
   const previewHost = element('gear-preview')
   const preview = new CharacterPreview(previewHost)
   let badgeCount = -1
@@ -104,8 +112,7 @@ export function createInventory(game: Game, onChange: () => void) {
       const node = row(item.name + (count > 1 ? ' ×' + count : ''), [
         titleCase(item.slot) + (equipped === id ? ' · Equipped' : ''),
         statsText(item.stats),
-        item.skill ? ward.name + ' · Absorbs up to ' + ward.capacity + ' damage for ' + ward.duration + ' s' : undefined,
-        item.passive ? passiveText[item.passive] : undefined,
+        itemEffect(item),
         canEquip ? undefined : item.bow ? 'Archer weapon' : 'Archers equip bows',
         summary,
       ])
@@ -127,12 +134,27 @@ export function createInventory(game: Game, onChange: () => void) {
     }))
   }
 
+  function renderCodex() {
+    guardianDropsNote.textContent = game.className + ' · One item per clear in Briarfields'
+    guardianDrops.replaceChildren(...possibleDungeonDrops('floodgate', game.className).map(({ item, chance }) => {
+      const definition = itemDefinition(item)
+      const node = row(definition.name, [definition.bow ? 'Bow' : titleCase(definition.slot),
+        statsText(definition.stats), itemEffect(definition)])
+      const odds = document.createElement('span')
+      odds.className = 'loot-chance'
+      odds.textContent = dropChance.format(chance)
+      node.append(odds)
+      return node
+    }))
+  }
+
   status.tabIndex = -1
   function open() {
     if (dialog.open) return
     status.textContent = ''
     dialog.showModal()
     render()
+    renderCodex()
   }
   opener.addEventListener('click', open)
   element('close-inventory').addEventListener('click', () => dialog.close())
