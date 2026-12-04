@@ -1,8 +1,10 @@
 import type { Group, Object3D, OrthographicCamera, Scene, WebGLRenderer } from 'three'
 import type { Game } from '../game'
+import type { AbilityId } from '../abilities'
 import type { LinearExtSpellId } from '../linear-ext-spells'
 
 export interface LinearExtRuntime {
+  prepare(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]): Promise<void>
   update(game: Game, dt: number): void
   isBoostActive(id: LinearExtSpellId): boolean
   render(): void
@@ -16,4 +18,4 @@ export function createLinearExtRuntime(options: {
   renderer: WebGLRenderer
   player: Group
   rig?: Object3D
-}, onProgress: (prepared: number, total: number) => void): Promise<LinearExtRuntime>
+}, onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]): Promise<LinearExtRuntime>

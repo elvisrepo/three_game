@@ -13,6 +13,8 @@
 
 The separate renderer brings additional GPU resources and render passes while Gen 2 is selected. Changes to that renderer boundary or the visual-quality target belong to the human project owner. The current contracts and browser checks are in [Architecture](../../ARCHITECTURE.md#structural-decisions-and-ownership).
 
+Test Loadout uses the standard courtyard floor in the Gen 2 canvases. The Gen 2 bank showcases use the marble and its rune surface. Both views use the same spell runtimes.
+
 ## Implementation boundaries
 
 | Boundary | Owners |

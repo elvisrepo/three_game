@@ -79,27 +79,12 @@ function normalizeDummy(model) {
     offset: { x: -center.x * scale, y: -box.min.y * scale, z: -center.z * scale }, forwardYaw: 0 }
 }
 
-export async function createCinematicRuntime(options, onProgress) {
+export async function createCinematicRuntime(options, onProgress, spells) {
   const loader = new GLTFLoader()
-  const total = names.length + 1
-  let loaded = 0
-  let acceptingProgress = true
-  const loadModel = async url => {
-    const model = await loader.loadAsync(url)
-    if (acceptingProgress) onProgress(++loaded, total, 'models')
-    return model
-  }
-  onProgress(0, total, 'models')
-  const [entries, dummy] = await Promise.all([
-    Promise.all(names.map(async ([id, url, build]) => [id, build(await loadModel(url))])),
-    loadModel(import.meta.env.BASE_URL + 'models/mixamo-warrior.glb'),
-  ]).finally(() => {
-    acceptingProgress = false
-  })
-  const models = { ...Object.fromEntries(entries), shark: makeSharkRig(), wolf: makeWolfRig() }
-  const runtime = new Runtime(options, models, normalizeDummy(dummy))
+  const dummy = await loader.loadAsync(import.meta.env.BASE_URL + 'models/mixamo-warrior.glb')
+  const runtime = new Runtime(options, {}, normalizeDummy(dummy))
   try {
-    await runtime.prepareFirstCasts(options.scene, onProgress)
+    await runtime.prepare(options.scene, onProgress, spells)
   } catch (error) {
     runtime.dispose()
     throw error
@@ -168,8 +153,31 @@ class Runtime {
     this.post.setSize(width, height, ratio)
   }
 
-  async prepareFirstCasts(scene, onProgress) {
-    const spells = Object.keys(cinematicSpells)
+  async prepare(scene, onProgress, spells = Object.keys(cinematicSpells)) {
+    const models = this.manager.ctx.models
+    const elements = new Set(spells.map(id => cinematicSpells[id].element))
+    if (elements.has('shark')) models.shark ??= makeSharkRig()
+    if (elements.has('wolf')) models.wolf ??= makeWolfRig()
+    const pending = names.filter(([id]) => elements.has(id) && !models[id])
+    const loader = new GLTFLoader()
+    let loaded = 0
+    onProgress(loaded, pending.length + 1, 'models')
+    const entries = await Promise.all(pending.map(async ([id, url, build]) => {
+      const model = await loader.loadAsync(url)
+      onProgress(++loaded, pending.length + 1, 'models')
+      return [id, build(model)]
+    }))
+    Object.assign(models, Object.fromEntries(entries))
+    onProgress(pending.length + 1, pending.length + 1, 'models')
+    const parent = this.stage.parent
+    try {
+      await this.prepareFirstCasts(scene, onProgress, spells)
+    } finally {
+      parent?.add(this.stage)
+    }
+  }
+
+  async prepareFirstCasts(scene, onProgress, spells) {
     const origin = { x: 0, z: 2 }
     const target = { x: 0, z: -2 }
     const tick = 1 / 60

@@ -8,6 +8,7 @@ import { isMageEffect, MageEffects } from './mage-effects'
 import { pathSampleLimit } from './path-casting'
 import type { PathCastingRuntime } from './path-casting-vfx/runtime.js'
 import { AbilityEffects } from './ability-effects'
+import type { AbilityId } from './abilities'
 import type { Gen2Bank } from './gen2-spells'
 import type { Gen2Runtime } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
@@ -239,18 +240,13 @@ export class ArenaView {
   private resetView = true
   private cameraFocus = new THREE.Vector3()
   private priorViewTime: number | undefined
-  private combatPrepared = false
-  private loadingCombat: Promise<void> | undefined
   private cinematics: CinematicRuntime | undefined
-  private loadingCinematics: Promise<void> | undefined
   private linearExt: LinearExtRuntime | undefined
-  private loadingLinearExt: Promise<void> | undefined
   private linearExtActive = false
   private pathCasting: PathCastingRuntime | undefined
-  private loadingPathCasting: Promise<void> | undefined
   private pathCastingActive = false
   private gen2 = new Map<Gen2Bank, Gen2Runtime>()
-  private loadingGen2 = new Map<Gen2Bank, Promise<void>>()
+  private normalLabTerrain = false
   private gen2Active: Gen2Bank | undefined
   readonly canvas: HTMLCanvasElement
 
@@ -375,22 +371,26 @@ export class ArenaView {
 
   gen2Backend(bank: Gen2Bank) { return this.gen2.get(bank)?.backend }
 
-  loadGen2(bank: Gen2Bank, onSpellsPrepared: (prepared: number, total: number) => void) {
-    if (!import.meta.env.DEV) return Promise.resolve()
-    const existing = this.loadingGen2.get(bank)
-    if (existing) return existing
-    const loading = import('./gen2-vfx/runtime.js').then(async ({ createGen2Runtime }) => {
-      const runtime = await createGen2Runtime(bank, this.host.clientWidth, this.host.clientHeight, this.camera.clone(), onSpellsPrepared)
+  async loadGen2(bank: Gen2Bank, onSpellsPrepared: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
+    if (!import.meta.env.DEV) return
+    const existing = this.gen2.get(bank)
+    const camera = this.camera.clone()
+    if (existing) {
+      await existing.prepare(camera, onSpellsPrepared, spells)
+    } else {
+      const { createGen2Runtime } = await import('./gen2-vfx/runtime.js')
+      const runtime = await createGen2Runtime(bank, this.host.clientWidth, this.host.clientHeight, camera, onSpellsPrepared, spells, this.normalLabTerrain)
       this.gen2.set(bank, runtime)
+      runtime.setNormalTerrain(this.normalLabTerrain)
       runtime.canvas.hidden = this.gen2Active !== bank
       this.host.append(runtime.canvas)
-      this.resize()
-    }).catch(error => {
-      this.loadingGen2.delete(bank)
-      throw error
-    })
-    this.loadingGen2.set(bank, loading)
-    return loading
+    }
+    this.resize()
+  }
+
+  setNormalLabTerrain(normal: boolean) {
+    this.normalLabTerrain = normal
+    for (const runtime of this.gen2.values()) runtime.setNormalTerrain(normal)
   }
 
   setGen2Active(bank: Gen2Bank | undefined) {
@@ -408,38 +408,28 @@ export class ArenaView {
     }
   }
 
-  get combatReady() { return this.combatPrepared }
-
-  loadCombat(onProgress: (prepared: number, total: number) => void) {
-    if (!import.meta.env.DEV) return Promise.resolve()
-    if (this.combatPrepared) return Promise.resolve()
-    this.loadingCombat ??= this.player.ready.then(async () => {
-      const camera = this.camera.clone()
-      camera.position.sub(this.cameraFocus)
-      camera.lookAt(0, 0, 0)
-      camera.zoom = 1
-      camera.updateProjectionMatrix()
-      // The loader covers the canvas, so these draws use the live framebuffer's shader variants.
-      await this.abilityEffects.prepare(() => this.renderer.render(this.scene, camera), onProgress)
-      this.combatPrepared = true
-    }).finally(() => { this.loadingCombat = undefined })
-    return this.loadingCombat
+  async loadCombat(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
+    if (!import.meta.env.DEV) return
+    await this.player.ready
+    const camera = this.camera.clone()
+    camera.position.sub(this.cameraFocus)
+    camera.lookAt(0, 0, 0)
+    camera.zoom = 1
+    camera.updateProjectionMatrix()
+    // The loader covers the canvas, so these draws use the live framebuffer's shader variants.
+    await this.abilityEffects.prepare(() => this.renderer.render(this.scene, camera), onProgress, spells)
   }
 
-  get pathCastingReady() { return !!this.pathCasting }
-
-  loadPathCasting(onProgress: (prepared: number, total: number) => void) {
-    if (!import.meta.env.DEV) return Promise.resolve()
-    this.loadingPathCasting ??= import('./path-casting-vfx/runtime.js').then(async ({ createPathCastingRuntime }) => {
+  async loadPathCasting(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
+    if (!import.meta.env.DEV) return
+    if (this.pathCasting) await this.pathCasting.prepare(onProgress, spells)
+    else {
+      const { createPathCastingRuntime } = await import('./path-casting-vfx/runtime.js')
       this.pathCasting = await createPathCastingRuntime({
         renderer: this.renderer, scene: this.scene, camera: this.camera,
-      }, onProgress)
-      this.resize()
-    }).catch(error => {
-      this.loadingPathCasting = undefined
-      throw error
-    })
-    return this.loadingPathCasting
+      }, onProgress, spells)
+    }
+    this.resize()
   }
 
   setPathCastingActive(active: boolean) {
@@ -476,22 +466,18 @@ export class ArenaView {
     }
   }
 
-  get linearExtReady() { return !!this.linearExt }
-
-  loadLinearExt(onProgress: (prepared: number, total: number) => void) {
-    if (!import.meta.env.DEV) return Promise.resolve()
-    this.loadingLinearExt ??= import('./linear-ext-vfx/runtime.js').then(async ({ createLinearExtRuntime }) => {
+  async loadLinearExt(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
+    if (!import.meta.env.DEV) return
+    if (this.linearExt) await this.linearExt.prepare(onProgress, spells)
+    else {
+      const { createLinearExtRuntime } = await import('./linear-ext-vfx/runtime.js')
       await this.player.ready
       this.linearExt = await createLinearExtRuntime({
         renderer: this.renderer, scene: this.scene, camera: this.camera,
         player: this.player.group, rig: this.player.character?.root,
-      }, onProgress)
-      this.resize()
-    }).catch(error => {
-      this.loadingLinearExt = undefined
-      throw error
-    })
-    return this.loadingLinearExt
+      }, onProgress, spells)
+    }
+    this.resize()
   }
 
   setLinearExtActive(active: boolean) {
@@ -502,11 +488,11 @@ export class ArenaView {
 
   isLinearExtBoostActive(id: LinearExtSpellId) { return this.linearExt?.isBoostActive(id) ?? false }
 
-  get cinematicsReady() { return !!this.cinematics }
-
-  loadCinematics(onProgress: CinematicLoadProgress) {
-    if (!import.meta.env.DEV) return Promise.resolve()
-    this.loadingCinematics ??= import('./cinematic-vfx/runtime.js').then(async ({ createCinematicRuntime }) => {
+  async loadCinematics(onProgress: CinematicLoadProgress, spells: readonly AbilityId[]) {
+    if (!import.meta.env.DEV) return
+    if (this.cinematics) await this.cinematics.prepare(this.scene, onProgress, spells)
+    else {
+      const { createCinematicRuntime } = await import('./cinematic-vfx/runtime.js')
       this.cinematics = await createCinematicRuntime({
         renderer: this.renderer, scene: this.scene, camera: this.camera, yard: this.maps.yard.room,
         handsPoint: out => {
@@ -514,13 +500,9 @@ export class ArenaView {
           if (hand) return hand.getWorldPosition(out)
           return this.player.group.getWorldPosition(out).add(new THREE.Vector3(0, 1.12, 0))
         },
-      }, onProgress)
-      this.resize()
-    }).catch(error => {
-      this.loadingCinematics = undefined
-      throw error
-    })
-    return this.loadingCinematics
+      }, onProgress, spells)
+    }
+    this.resize()
   }
 
   zoom(delta: number) {

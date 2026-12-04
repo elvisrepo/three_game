@@ -58,13 +58,13 @@ function makeCharacter(group, rig) {
   }
 }
 
-export async function createLinearExtRuntime(options, onProgress) {
+export async function createLinearExtRuntime(options, onProgress, spells) {
   const hdr = await new HDRLoader().loadAsync(sky)
   hdr.mapping = EquirectangularReflectionMapping
   frame.uEnvMap.value = hdr
   const runtime = new Runtime(options, hdr)
   try {
-    await runtime.prepare(onProgress)
+    await runtime.prepare(onProgress, spells)
     return runtime
   } catch (error) {
     runtime.dispose()
@@ -169,7 +169,7 @@ class Runtime {
     return !!this.boosts.get(linearExtSpells[id].element)?.active
   }
 
-  async prepare(onProgress) {
+  async prepare(onProgress, spells = linearExtSpellIds) {
     // Warm the same passes at a smaller size. ArenaView restores the viewport
     // before the first ready frame so full-size targets are allocated under the loader.
     const size = this.renderer.domElement
@@ -177,9 +177,9 @@ class Runtime {
     this.setSize(Math.max(2, Math.round(size.width * scale)), Math.max(2, Math.round(size.height * scale)), 1)
     const tick = 1 / 60
     const drawn = new Set()
-    onProgress(0, linearExtSpellIds.length)
+    onProgress(0, spells.length)
     await nextTask()
-    for (const [index, id] of linearExtSpellIds.entries()) {
+    for (const [index, id] of spells.entries()) {
       let standing = 'persistent' in linearExtSpells[id]
       const ability = this.cast({ id, origin: { x: 0, z: 2 }, direction: { x: 0, z: -1 }, length: 5 })
       let lastYield = performance.now()
@@ -203,7 +203,7 @@ class Runtime {
         if (!this.manager.active.length && !this.isBoostActive(id)) break
       }
       this.reset()
-      onProgress(index + 1, linearExtSpellIds.length)
+      onProgress(index + 1, spells.length)
       await nextTask()
     }
   }

@@ -28,11 +28,11 @@ function flightCurve(path) {
   return curve
 }
 
-export async function createPathCastingRuntime(options, onProgress) {
+export async function createPathCastingRuntime(options, onProgress, spells) {
   const hdr = await new HDRLoader().loadAsync(sky)
   const runtime = new Runtime(options, hdr)
   try {
-    await runtime.prepare(onProgress)
+    await runtime.prepare(onProgress, spells)
     return runtime
   } catch (error) {
     runtime.dispose()
@@ -154,8 +154,8 @@ class Runtime {
     this.flash.update(dt)
   }
 
-  async prepare(onProgress) {
-    onProgress(0, this.abilities.size)
+  async prepare(onProgress, spells = [...this.abilities.keys()]) {
+    onProgress(0, spells.length)
     await nextTask()
     const { width, height } = this.renderer.domElement
     const scale = Math.min(1, 480 / Math.max(1, width), 300 / Math.max(1, height))
@@ -166,7 +166,8 @@ class Runtime {
     let lastYield = performance.now()
     const tick = 1 / 60
     try {
-      for (const ability of this.abilities.values()) {
+      for (const id of spells) {
+        const ability = this.abilities.get(id)
         ability.spawn(flightCurve(path))
         while (!ability.isFinished) {
           this.advanceClock(tick)
@@ -185,7 +186,7 @@ class Runtime {
           }
         }
         this.reset()
-        onProgress(++prepared, this.abilities.size)
+        onProgress(++prepared, spells.length)
         await nextTask()
       }
     } finally {

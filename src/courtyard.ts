@@ -16,9 +16,12 @@ const water = new THREE.MeshStandardMaterial({ color: 0x244f56, roughness: 0.34,
 const ripple = new THREE.MeshBasicMaterial({ color: 0x82bdaf, transparent: true, opacity: 0.19 })
 const unitBox = new THREE.BoxGeometry(1, 1, 1)
 
-export function buildCourtyard(blockers = obstacles, tileFloor = true) {
+export function buildCourtyard(blockers = obstacles) {
   const room = new THREE.Group()
+  const tiles = new THREE.Group()
   const pieces = new Map<THREE.Material, Map<boolean, THREE.Matrix4[]>>()
+  const tilePieces = new Map<THREE.Material, Map<boolean, THREE.Matrix4[]>>()
+  let batches = pieces
   const pose = new THREE.Object3D()
   const waterLines = new THREE.Group()
 
@@ -28,10 +31,10 @@ export function buildCourtyard(blockers = obstacles, tileFloor = true) {
     pose.rotation.set(0, yaw, 0)
     pose.scale.set(width, height, depth)
     pose.updateMatrix()
-    let byShadow = pieces.get(surface)
+    let byShadow = batches.get(surface)
     if (!byShadow) {
       byShadow = new Map()
-      pieces.set(surface, byShadow)
+      batches.set(surface, byShadow)
     }
     if (!byShadow.has(shadow)) byShadow.set(shadow, [])
     byShadow.get(shadow)!.push(pose.matrix.clone())
@@ -54,7 +57,8 @@ export function buildCourtyard(blockers = obstacles, tileFloor = true) {
   }
   room.add(waterLines)
 
-  for (let row = 0; tileFloor && row < 10; row++) {
+  batches = tilePieces
+  for (let row = 0; row < 10; row++) {
     for (let column = 0; column < 13; column++) {
       const hash = (column * 17 + row * 11 + column * row) % 19
       const x = column * 2 - 12
@@ -70,6 +74,7 @@ export function buildCourtyard(blockers = obstacles, tileFloor = true) {
       }
     }
   }
+  batches = pieces
 
   for (const direction of [-1, 1]) {
     const x = direction * arena.x
@@ -156,18 +161,24 @@ export function buildCourtyard(blockers = obstacles, tileFloor = true) {
     }
   }
 
-  for (const [surface, byShadow] of pieces) {
-    for (const [shadow, matrices] of byShadow) {
-      const batch = new THREE.InstancedMesh(unitBox, surface, matrices.length)
-      matrices.forEach((matrix, index) => batch.setMatrixAt(index, matrix))
-      batch.castShadow = shadow
-      batch.receiveShadow = true
-      room.add(batch)
+  function addBatches(group: THREE.Group, source: typeof pieces) {
+    for (const [surface, byShadow] of source) {
+      for (const [shadow, matrices] of byShadow) {
+        const batch = new THREE.InstancedMesh(unitBox, surface, matrices.length)
+        matrices.forEach((matrix, index) => batch.setMatrixAt(index, matrix))
+        batch.castShadow = shadow
+        batch.receiveShadow = true
+        group.add(batch)
+      }
     }
   }
+  addBatches(room, pieces)
+  addBatches(tiles, tilePieces)
+  room.add(tiles)
 
   return {
     room,
+    tiles,
     update(time: number) {
       ripplePieces.forEach((line, index) => {
         line.scale.x = 0.30 + (index % 3) * 0.12 + 0.075 * Math.sin(time * 1.35 + index)

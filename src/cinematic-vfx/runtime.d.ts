@@ -1,9 +1,11 @@
 import type { Group, OrthographicCamera, Scene, Vector3, WebGLRenderer } from 'three'
 import type { Game } from '../game'
+import type { AbilityId } from '../abilities'
 
 export type CinematicLoadProgress = (loaded: number, total: number, stage: 'models' | 'spells') => void
 
 export interface CinematicRuntime {
+  prepare(scene: Scene, onProgress: CinematicLoadProgress, spells: readonly AbilityId[]): Promise<void>
   update(game: Game, dt: number): void
   render(): boolean
   hidesEnemy(id: string): boolean
@@ -16,4 +18,4 @@ export function createCinematicRuntime(options: {
   renderer: WebGLRenderer
   yard: Group
   handsPoint(out: Vector3): Vector3
-}, onProgress: CinematicLoadProgress): Promise<CinematicRuntime>
+}, onProgress: CinematicLoadProgress, spells: readonly AbilityId[]): Promise<CinematicRuntime>

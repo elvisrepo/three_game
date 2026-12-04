@@ -76,10 +76,9 @@ class EncounterDummies extends Dummies {
   }
 }
 
-export async function createGen2Runtime(bank, width, height, sourceCamera, onSpellsPrepared) {
+export async function createGen2Runtime(bank, width, height, sourceCamera, onSpellsPrepared, ids, normalTerrain) {
   const suite = bank === 'gen2' ? await import('./suite.js') : await import('../gen2-vol2-vfx/suite.js')
   const { frame, settings } = suite
-  const volumeTwo = bank === 'gen2-vol2'
   const gpu = navigator.gpu
   let device
   if (gpu) {
@@ -104,17 +103,12 @@ export async function createGen2Runtime(bank, width, height, sourceCamera, onSpe
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     renderer.setSize(Math.max(1, width), Math.max(1, height), false)
     const runtime = new Runtime(renderer, bank, suite)
-    const [hdr] = await Promise.all([new HDRLoader().loadAsync(sky), suite.preloadModels?.()])
+    runtime.setNormalTerrain(normalTerrain)
+    const hdr = await new HDRLoader().loadAsync(sky)
     hdr.mapping = EquirectangularReflectionMapping
     runtime.scene.environment = hdr
     frame.uEnvMap.value = hdr
-    if (isWebGL || volumeTwo) {
-      if (volumeTwo) {
-        const scale = Math.min(1, 480 / Math.max(1, width), 300 / Math.max(1, height))
-        runtime.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)))
-      }
-      await runtime.prepareFirstCasts(sourceCamera, onSpellsPrepared)
-    }
+    await runtime.prepare(sourceCamera, onSpellsPrepared, ids)
     return runtime
   } catch (error) {
     try {
@@ -157,7 +151,9 @@ class Runtime {
 
     const nativeRenderer = { gl: renderer }
     const environment = { renderer: nativeRenderer, scene: this.scene, registerShadowCaster: material => material }
-    this.yard = buildCourtyard(undefined, false).room
+    const { room, tiles } = buildCourtyard()
+    this.yard = room
+    this.tiles = tiles
     this.runes = new RuneCircle(renderer.getMaxAnisotropy())
     this.reflection = new PlanarReflection(nativeRenderer)
     this.ground = new Ground(environment, this.runes, this.reflection)
@@ -186,6 +182,21 @@ class Runtime {
     this.cast = null
   }
 
+  setNormalTerrain(normal = false) {
+    this.tiles.visible = normal
+    this.ground.mesh.visible = !normal
+  }
+
+  async prepare(sourceCamera, onProgress, ids) {
+    const elements = ids ? ids.map(id => abilities[id].element) : this.manager.elements
+    await this.suite.preloadModels?.(elements)
+    if (this.backend !== 'WebGL 2' && this.bank === 'gen2') return
+    const { width, height } = this.canvas
+    const scale = this.bank === 'gen2-vol2' ? Math.min(1, 480 / Math.max(1, width), 300 / Math.max(1, height)) : 1
+    if (scale < 1) this.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)))
+    await this.prepareFirstCasts(sourceCamera, onProgress, elements)
+  }
+
   setSize(width, height) {
     this.renderer.setSize(width, height, false)
     const ratio = this.renderer.getPixelRatio()
@@ -193,13 +204,12 @@ class Runtime {
     this.post.setSize(width, height, ratio)
   }
 
-  async prepareFirstCasts(sourceCamera, onSpellsPrepared) {
+  async prepareFirstCasts(sourceCamera, onSpellsPrepared, elements) {
     const { frame, rng } = this.suite
     const origin = new Vector3()
     const direction = new Vector3(0, 0, 1)
     const tick = 1 / 60
     const drawn = new Set()
-    const elements = this.manager.elements
     let prepared = 0
     let lastYield = performance.now()
     try {

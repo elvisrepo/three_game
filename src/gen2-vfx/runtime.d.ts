@@ -1,10 +1,13 @@
 import type { Object3D, OrthographicCamera } from 'three'
 import type { Gen2Bank } from '../gen2-spells'
 import type { Game } from '../game'
+import type { AbilityId } from '../abilities'
 
 export type Gen2Runtime = {
   backend: 'WebGPU' | 'WebGL 2'
   canvas: HTMLCanvasElement
+  prepare(camera: OrthographicCamera, onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]): Promise<void>
+  setNormalTerrain(normal: boolean): void
   setSize(width: number, height: number): void
   update(game: Game, delta: number): void
   render(camera: OrthographicCamera, actors: Object3D[]): void
@@ -13,4 +16,4 @@ export type Gen2Runtime = {
 }
 
 export function createGen2Runtime(bank: Gen2Bank, width: number, height: number, camera: OrthographicCamera,
-  onSpellsPrepared: (prepared: number, total: number) => void): Promise<Gen2Runtime>
+  onSpellsPrepared: (prepared: number, total: number) => void, spells: readonly AbilityId[], normalTerrain: boolean): Promise<Gen2Runtime>

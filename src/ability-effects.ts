@@ -94,7 +94,7 @@ export class AbilityEffects {
   private readonly origin = new THREE.Vector3()
   private readonly direction = new THREE.Vector3()
 
-  async prepare(draw: () => void, onProgress: (prepared: number, total: number) => void) {
+  async prepare(draw: () => void, onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[] = combatAbilityIds) {
     const preview = new AbilityBook()
     const world: Parameters<AbilityBook['cast']>[4] = {
       enemies: () => [],
@@ -105,9 +105,9 @@ export class AbilityEffects {
     const origin = { x: 0, z: 2 }
     const target = { x: 0, z: -3 }
     const tick = 1 / 60
-    const total = combatAbilityIds.length
+    const total = spells.length
     onProgress(0, total)
-    for (const [index, id] of combatAbilityIds.entries()) {
+    for (const [index, id] of spells.entries()) {
       await new Promise(resolve => setTimeout(resolve, 0))
       preview.cast(id, origin, Math.PI, target, world)
       const drawn = new Set<THREE.Object3D>()

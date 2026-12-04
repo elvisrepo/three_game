@@ -20,11 +20,12 @@ const MODEL_KEYS = Object.keys(MODEL_URLS);
 
 const cache = new Map();
 
-export async function preloadModels(onProgress) {
+export async function preloadModels(elements, onProgress) {
   const loader = new GLTFLoader();
+  const keys = MODEL_KEYS.filter(key => (!elements || elements.includes(key.split('/')[0])) && !cache.has(key));
   let done = 0;
   await Promise.all(
-    MODEL_KEYS.map(async (key) => {
+    keys.map(async (key) => {
       try {
         const gltf = await loader.loadAsync(MODEL_URLS[key]);
         cache.set(key, gltf);
@@ -32,7 +33,7 @@ export async function preloadModels(onProgress) {
         // Not built yet: the shot uses its procedural fallback.
         cache.set(key, null);
       }
-      onProgress?.(++done / MODEL_KEYS.length);
+      onProgress?.(++done / keys.length);
     })
   );
 }
