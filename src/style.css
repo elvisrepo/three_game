@@ -216,7 +216,6 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
   box-shadow: 0 2px 8px #10171270;
 }
 .landmark::before { content: '◇'; color: #a5debb; }
-.landmark[data-id="trainer"]::before { color: #f0c07a; }
 .landmark:hover, .landmark[aria-current="true"] { border-color: #c4e7c9; background: #263d34; }
 .encounter, .target, .feed, .zoom { z-index: 1; }
 .xp-label { display: flex; justify-content: space-between; font-size: .68rem; color: #bfcbc0; margin: 6px 0 4px; }
@@ -226,14 +225,7 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .xp-track { height: 4px; }
 .xp-track .fill { background: #e0ad67; }
 .ability { min-width: 156px; }
-#trainer {
-  width: min(520px, calc(100% - 32px)); padding: 24px; border: 1px solid #536651;
-  border-radius: 12px; background: var(--panel); color: #efeade;
-}
-#trainer::backdrop { background: #10160fc2; }
-.trainer-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-#trainer-title { font-size: clamp(1.7rem, 5vw, 2.15rem); }
-#trainer-note { color: #b8c5b7; line-height: 1.45; margin: 14px 0 18px; }
+.dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .class-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .class-option {
   display: grid; gap: 7px; text-align: start; padding: 14px;
@@ -265,8 +257,9 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .save-form-row, .slot-actions { display: flex; align-items: center; gap: 8px; }
 .save-form-row input { flex: 1; min-width: 0; }
 #new-character-form > input { width: 100%; }
-.new-character-appearance { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 8px; margin-top: 9px; }
-.new-character-appearance label { grid-column: 1 / -1; margin: 0; }
+.new-character-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 9px; }
+.new-character-options select { display: block; width: 100%; margin-top: 6px; }
+#saves[data-first-character] #new-character-form { margin-top: 18px; }
 .game-dialog input[type="text"], .game-dialog input[type="search"], .game-dialog select {
   font: inherit; font-size: .88rem; color: #ebeadd; background: #131b14; border: 1px solid #536651;
   padding: 8px 10px; border-radius: 5px;

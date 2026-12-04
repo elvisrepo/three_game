@@ -16,7 +16,7 @@ Players kill mobs and bosses to gain XP, level up to unlock skills, equip drops,
 
 ## Gameplay
 
-Floodgate is a single-player dungeon campaign with tactical combat. The main route progresses from class promotion to Ashwing, with room for players to choose their class, gear, and approach to each fight. A room should present a readable threat and give players at least two viable responses. Different approaches can emerge from how terrain, enemy behavior, and class skills interact.
+Floodgate is a single-player dungeon campaign with tactical combat. The main route progresses from the Briarfields to Ashwing, with room for players to choose their class, gear, and approach to each fight. A room should present a readable threat and give players at least two viable responses. Different approaches can emerge from how terrain, enemy behavior, and class skills interact.
 
 The **Cistern** is the second room of Ruined Floodgate, between the Sluice and the Stone Guardian. From the entrance, the stone cover on the left blocks the Cistern Hexer’s line of sight while leaving the melee Cistern Sentinel a route to the player. The open lane to the right gives the player a line to the Hexer while both enemies can engage. In playtests, check whether players notice the two routes, choose which enemy to tackle first, and try the other approach after a failed attempt.
 
@@ -112,7 +112,7 @@ During combat, players should be able to tell what is about to happen, what they
 
 - Every character in the same browser profile and site origin shares one vault. Open it in Floodgate City from the campaign HUD.
 - Deposit and withdraw one item at a time. Unequip gear first, or deposit a spare copy. The receiving character follows existing equip and class rules. If strong gear makes early encounters trivial in playtests, consider minimum equip levels.
-- **Save & Load** lists characters separately from named checkpoints. **New character** starts a fresh Novice. Each character earns its own levels, skills, and dungeon clears.
-- Choose **Storm Dragon** under **Appearance** to use the dragon model and its [Storm Dragon skill kit](storm-dragon.md). The appearance follows the character through promotion, checkpoints, and inventory previews. Its underlying promotion still governs equipment eligibility and progression.
+- **Save & Load** lists characters separately from named checkpoints. **New character** lets you choose Warrior, Mage, or Archer at level 1. Each character earns its own levels, skills, and dungeon clears. At level 15, choose an advanced path from **Specialization** in Floodgate City.
+- Choose **Storm Dragon** under **Appearance** to use the dragon model and its [Storm Dragon skill kit](storm-dragon.md). The appearance follows the character through checkpoints and inventory previews. Its underlying class still governs equipment eligibility and progression.
 - Transfers move gear between the vault and a character’s backpack. Loading a checkpoint restores campaign progress while keeping the current backpack. Claimed rewards stay claimed.
 - Checkpoint exports carry the character’s inventory at export time. The shared vault stays in the browser that owns it. For saves created before characters had IDs, the latest backpack for each class becomes the starting backpack for that class’s checkpoints.

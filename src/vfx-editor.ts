@@ -21,7 +21,7 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
   gen2Camera.position.set(6, 21, 23)
   gen2Camera.lookAt(0, 1.4, 0)
   dialog.innerHTML = `
-    <header class="trainer-header">
+    <header class="dialog-header">
       <h2 id="vfx-editor-title">VFX Editor</h2>
       <button class="reset" type="button" data-close aria-label="Close VFX Editor">✕</button>
     </header>

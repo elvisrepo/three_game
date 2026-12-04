@@ -4,7 +4,7 @@ Floodgate presents a 3D world through a fixed orthographic camera. Evaluate asse
 
 ## Current assets
 
-- **Characters and equipment.** Most characters use generated 3D meshes, joint rigs, and animated GLB files. The primary Novice and Warrior use a supplied Mixamo character. Visible gear attaches to the character's rig and appears in the world and inventory preview.
+- **Characters and equipment.** Most characters use generated 3D meshes, joint rigs, and animated GLB files. The Warrior uses a supplied Mixamo character. Visible gear attaches to the character's rig and appears in the world and inventory preview.
 - **Environments.** Three.js builds rooms from reusable pieces such as stone walls, pillars, grates, and water. The portal, entrances, and reward chest help players navigate and act.
 - **Visual effects.** The campaign has attack arcs, projectiles, hit flashes, ground markers, and boss effects. Spell Lab provides a separate space to evaluate a wider range of effects.
 - **Audio.** The campaign plays original synthesized cues for the Stone Guardian’s sweep and rune windups, Guardian impacts, a successful Dodge, an opened dungeon passage, and claimed loot. The clips are packaged as mono WAV files. Browser playback starts after the first click or keypress.

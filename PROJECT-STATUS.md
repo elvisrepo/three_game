@@ -1,6 +1,6 @@
 # Floodgate project status
 
-Floodgate is a playable single-player, isometric action RPG for desktop browsers. The current game starts in Floodgate City, takes a Novice through the Briarfields to the class trainer, and opens a series of replayable dungeon encounters. A separate Spell Lab runs in the development build for testing new skills and visual effects.
+Floodgate is a playable single-player, isometric action RPG for desktop browsers. Players choose Warrior, Mage, or Archer at character creation, then start in Floodgate City and level up in the Briarfields before entering replayable dungeons. A separate Spell Lab runs in the development build for testing new skills and visual effects.
 
 See [Architecture](ARCHITECTURE.md) for entry points, data contracts, and regression checks.
 
@@ -18,7 +18,7 @@ The campaign has Floodgate City, the Briarfields enemy camps, and four dungeon d
 
 | Destination | Unlock | Encounter |
 | --- | --- | --- |
-| Ruined Floodgate | Level 10 and a class promotion | Sluice and Cistern lead to the Stone Guardian, which uses hammer sweeps and marked rune strikes. |
+| Ruined Floodgate | Level 10 | Sluice and Cistern lead to the Stone Guardian, which uses hammer sweeps and marked rune strikes. |
 | Ashen Pumpworks | Level 12 and a Stone Guardian clear | The Intake leads to the Furnace Warden, with heated lanes and Cinderling adds. |
 | Embervault | Level 15 and a normal Furnace Warden clear | Emberbound enemies guard Ashwing’s roost. The dragon uses a breath cone, a tail sweep, and a telegraphed dive. |
 | Heroic Furnace | Level 15 specialization and a normal Furnace Warden clear | The heroic Warden adds boiler bursts that can overlap the heated floor. |
@@ -27,7 +27,6 @@ Right-click open ground to move or an enemy to close into range and keep basic-a
 
 | Milestone | What the player gets |
 | --- | --- |
-| Novice | Cleave and Rune Burst |
 | Level 10 | Warrior with Sweeping Strike and Shield Rush, Mage with Arcane Bolt and Frost Field, or Archer with Piercing Shot and Hamstring Shot |
 | Level 12 | Seismic Slam, Blink, or Backstep for Warrior, Mage, or Archer respectively |
 | Level 15 | One specialization per class. Warrior chooses Vanguard or Berserker, Mage chooses Frostweaver or Pyromancer, and Archer chooses Marksman or Warden. Each grants its own skill. |
@@ -36,8 +35,8 @@ Right-click open ground to move or an enemy to close into range and keep basic-a
 
 ## Models, animation, and equipment visuals
 
-- **Generated character assets.** A Node script builds stylized Three.js meshes and articulated joint hierarchies, adds keyframed clips, and exports binary glTF files with `GLTFExporter`. The generated assets cover the Novice fallback, playable Mage and Archer, guards, rune casters, the Stone Guardian, and the Furnace Warden. Briar Scouts reuse the guard model with a smaller scale and a material variant. Ashwing has a separate dragon builder with an articulated neck, jaw, wings, legs, and tail.
-- **Imported character asset.** The primary Novice and Warrior model is the supplied Mixamo FBX character. The importer reads the embedded textures, processes them with ImageMagick, retains the skeleton’s animation bindings, and packages the mesh and clips in `mixamo-warrior.glb`. Horizontal root motion is removed so gameplay controls movement. Attack and cleave clips are retimed so the weapon reaches the target on the damage tick. The importer also builds a short off-hand cast from the idle pose.
+- **Generated character assets.** A Node script builds stylized Three.js meshes and articulated joint hierarchies, adds keyframed clips, and exports binary glTF files with `GLTFExporter`. The generated assets cover a Warrior fallback, playable Mage and Archer, guards, rune casters, the Stone Guardian, and the Furnace Warden. Briar Scouts reuse the guard model with a smaller scale and a material variant. Ashwing has a separate dragon builder with an articulated neck, jaw, wings, legs, and tail.
+- **Imported character asset.** The primary Warrior model is the supplied Mixamo FBX character. The importer reads the embedded textures, processes them with ImageMagick, retains the skeleton’s animation bindings, and packages the mesh and clips in `mixamo-warrior.glb`. Horizontal root motion is removed so gameplay controls movement. Attack and cleave clips are retimed so the weapon reaches the target on the damage tick. The importer also builds a short off-hand cast from the idle pose.
 - **Animation in the browser.** `GLTFLoader` loads and caches each asset, and `SkeletonUtils.clone` gives each actor its own animated rig. `AnimationMixer` samples named clips according to the actor’s action and elapsed time. Idle and movement loop, while attacks, casting, hits, and deaths use timed poses. Bosses have dedicated windup and release clips driven by encounter timing. The 3D character preview and the live actor share the equipment attachment code.
 - **Visible equipment.** Item meshes attach to the weapon socket or hand, chest, and hips. This lets the equipped weapon, armor, and trinket move with the actor. The inventory includes a rotatable model, equipped slots, a backpack, and stat comparisons.
 
@@ -86,7 +85,7 @@ Profile the same spell’s first and second casts in Chrome DevTools. If the tra
 - Dungeon bosses roll a random reward from weighted dungeon-specific loot tables. Each unclaimed reward is stored with its clear, so reloading a cleared room preserves the roll. Rewards can be claimed and equipped in weapon, armor, and trinket slots.
 - Equipment changes Strength, Agility, Intelligence, and Armor. Some items add passive effects, including Counter or bonus direct-hit damage against slowed enemies. The Floodgate Sigil grants the active **Tide Ward** shield.
 - **City Vault** shares gear across campaign characters on the same browser origin. In Floodgate City, deposit unequipped items and withdraw them on another character. Save & Load shows each character’s latest progress and the named checkpoints. Loading a checkpoint preserves current item ownership.
-- **IndexedDB** stores the Continue autosave, named manual checkpoints, and settings. The player can load, overwrite, import, and export checkpoints. A level 10 Novice checkpoint can branch into multiple class runs by loading it before each promotion and saving each branch in its own slot. The current snapshot format is version 5 and accepts older supported versions through validation and migration. Saves resume from a room checkpoint.
+- **IndexedDB** stores the Continue autosave, named manual checkpoints, and settings. The player can load, overwrite, import, and export checkpoints. Each new character starts with its own class and progress. Legacy Novice checkpoints load as Warriors with their saved XP and gear. The current snapshot format is version 5 and accepts older supported versions through validation and migration. Saves resume from a room checkpoint.
 - Settings include **×1, ×2, ×5, and ×10 XP**. This setting applies to newly earned XP across saves in the current browser. Campaign saves are local to the browser origin.
 - **Show FPS counter** is off by default. The preference is saved and shared by the campaign and Spell Lab.
 

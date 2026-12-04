@@ -1,4 +1,4 @@
-import { dungeonXp, isSpecialization, masteryLevel, promotionLevel, levelFor, maxXp, noviceXpCap,
+import { dungeonXp, isSpecialization, masteryLevel, firstDungeonLevel, levelFor, maxXp, firstDungeonXp,
   specializationLevel, specializations, type ClassName, type Specialization } from './progression'
 import { inDungeon, regions, type Zone } from './world'
 import { campaignId, canEquipItem, equipmentForInventory, gearSlots, isItemId, itemDefinition, lootClaimKey, rollDungeonLoot,
@@ -49,15 +49,15 @@ function readSettings(settings?: Partial<Settings>): Settings {
 
 export function readSnapshot(value: unknown): Snapshot | null {
   if (!value || typeof value !== 'object') return null
-  const data = value as Omit<Partial<Snapshot>, 'version'> & { version?: unknown }
+  const data = value as Omit<Partial<Snapshot>, 'version' | 'className'> & { version?: unknown; className?: ClassName | 'Novice' }
   if ((data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5)
     || typeof data.zone !== 'string' || data.zone === 'crucible' || !Object.hasOwn(regions, data.zone)) return null
   if (data.characterId !== undefined && !isCampaignId(data.characterId)) return null
   if (data.appearance !== undefined && data.appearance !== 'storm-dragon') return null
   if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage' && data.className !== 'Archer') return null
   if (typeof data.xp !== 'number' || !Number.isInteger(data.xp) || data.xp < 0 || data.xp > maxXp) return null
-  if ((data.className !== 'Novice' && levelFor(data.xp) < promotionLevel)
-    || (data.className === 'Novice' && inDungeon(data.zone))) return null
+  const className = data.className === 'Novice' ? 'Warrior' : data.className
+  if (inDungeon(data.zone) && (data.className === 'Novice' || levelFor(data.xp) < firstDungeonLevel)) return null
   if (!Array.isArray(data.fieldDefeats) || typeof data.roomCleared !== 'boolean'
     || typeof data.dungeonClears !== 'number' || !Number.isSafeInteger(data.dungeonClears) || data.dungeonClears < 0) return null
   const pumpworksClears = data.version === 3 || data.version === 4 || data.version === 5 ? data.pumpworksClears : 0
@@ -87,7 +87,7 @@ export function readSnapshot(value: unknown): Snapshot | null {
     for (const slot of gearSlots) {
       const id = data.equipment[slot]
       if (id === undefined) continue
-      if (!isItemId(id) || itemDefinition(id).slot !== slot || !inventory[id] || !canEquipItem(data.className, id)) return null
+      if (!isItemId(id) || itemDefinition(id).slot !== slot || !inventory[id] || !canEquipItem(className, id)) return null
       equipment[slot] = id
     }
     const clears = new Set<number>()
@@ -112,13 +112,13 @@ export function readSnapshot(value: unknown): Snapshot | null {
     unclaimedLoot.push({ clear: data.dungeonClears, item: rollDungeonLoot('floodgate', seed / 0x100000000), dungeon: 'floodgate' })
   }
   const defeats = new Set(regions.field.enemies.map(enemy => enemy.id))
-  const xp = data.className === 'Novice' ? Math.min(data.xp, noviceXpCap)
+  const xp = data.className === 'Novice' ? Math.min(data.xp, firstDungeonXp)
     : (data.version === 1 || data.version === 2) && data.dungeonClears > 0
-      ? Math.max(data.xp, noviceXpCap + dungeonXp.floodgate) : data.xp
+      ? Math.max(data.xp, firstDungeonXp + dungeonXp.floodgate) : data.xp
   if ((data.zone === 'intake' || data.zone === 'furnace')
     && (data.dungeonClears <= pumpworksClears + heroicClears + dragonClears || levelFor(xp) < masteryLevel)) return null
   return { version: 5, ...(data.characterId ? { characterId: data.characterId } : {}),
-    ...(data.appearance ? { appearance: data.appearance } : {}), zone: data.zone, className: data.className, xp,
+    ...(data.appearance ? { appearance: data.appearance } : {}), zone: data.zone, className, xp,
     fieldDefeats: [...new Set(data.fieldDefeats.filter(id => defeats.has(id)))],
     roomCleared: data.roomCleared && inDungeon(data.zone), dungeonClears: data.dungeonClears, pumpworksClears,
     heroicClears, dragonClears, specialization, inventory, equipment, unclaimedLoot }
@@ -150,14 +150,15 @@ function database(): Promise<IDBDatabase> {
       const store = request.transaction!.objectStore('saves')
       const records = store.getAll()
       records.onsuccess = () => {
-        const groups = new Map<ClassName, { entry: SaveSlot | Extract<RecordData, { kind: 'continue' }>; snapshot: Snapshot }[]>()
+        const groups = new Map<ClassName | 'Novice', { entry: SaveSlot | Extract<RecordData, { kind: 'continue' }>; snapshot: Snapshot }[]>()
         for (const entry of records.result as RecordData[]) {
           if (entry.kind !== 'continue' && entry.kind !== 'manual') continue
           const snapshot = readSnapshot(entry.snapshot)
           if (!snapshot || snapshot.characterId) continue
-          const group = groups.get(snapshot.className) ?? []
+          const originalClass = entry.snapshot.className
+          const group = groups.get(originalClass) ?? []
           group.push({ entry, snapshot })
-          groups.set(snapshot.className, group)
+          groups.set(originalClass, group)
         }
         for (const group of groups.values()) {
           // Legacy saves identify the class. Continue is the latest active save for that class.
@@ -273,7 +274,11 @@ export async function openSaves() {
     },
     async listCharacters() {
       const records = await read(db.transaction('saves').objectStore('saves').getAll()) as RecordData[]
-      return records.filter(entry => entry.kind === 'character')
+      return records.flatMap(entry => {
+        if (entry.kind !== 'character') return []
+        const snapshot = readSnapshot(entry.snapshot)
+        return snapshot ? [{ ...entry, snapshot }] : []
+      })
     },
     async readVault() {
       const vault = await read(db.transaction('saves').objectStore('saves').get('vault')) as Vault | undefined

@@ -1,13 +1,13 @@
 import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
 import { crucibleBlockers, crucibleBounds, crucibleGate } from './crucible'
-import { masteryLevel, promotionLevel, specializationLevel } from './progression'
+import { masteryLevel, firstDungeonLevel, specializationLevel } from './progression'
 
 export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic' | 'embervault'
 export type BossRoom = 'guardian' | 'furnace' | 'heroic' | 'roost'
 export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake' | 'emberhall'
 export type Zone = 'city' | 'field' | 'yard' | 'crucible' | DungeonRoom
 export type DungeonEntry = 'sluice' | 'intake' | 'heroic' | 'emberhall'
-export type LandmarkId = Zone | 'trainer' | 'loot' | 'portal'
+export type LandmarkId = Zone | 'loot' | 'portal'
 export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden' | 'dragon' | 'veyr' | 'demon'
 export const isBossEnemy = (kind: EnemyKind) => kind === 'guardian' || kind === 'warden' || kind === 'dragon' || kind === 'veyr'
 export function inDungeon(zone: Zone): zone is DungeonRoom {
@@ -27,7 +27,7 @@ const returnGate: Landmark = { id: 'city', label: 'Return to City', position: { 
 const northGate = { x: 0, z: -8.15 }
 export const cityPortal: Point = { x: 0.8, z: 1.15 }
 export const dungeonDestinations: { zone: DungeonEntry; name: string; minLevel: number }[] = [
-  { zone: 'sluice', name: 'Ruined Floodgate', minLevel: promotionLevel },
+  { zone: 'sluice', name: 'Ruined Floodgate', minLevel: firstDungeonLevel },
   { zone: 'intake', name: 'Ashen Pumpworks', minLevel: masteryLevel },
   { zone: 'emberhall', name: 'Embervault', minLevel: specializationLevel },
   { zone: 'heroic', name: 'Heroic Furnace', minLevel: specializationLevel },
@@ -97,14 +97,13 @@ export const regions: Record<Zone, Region> = {
     name: 'Floodgate City', subtitle: 'The road north leads to the Briarfields.',
     spawn: { x: 0, z: 6.7 }, navigation: createNavigation(cityObstacles), enemies: [],
     landmarks: [
-      { id: 'trainer', label: 'Class Trainer', position: { x: -7.9, z: 2.0 } },
       { id: 'field', label: 'Briarfields Gate', position: { x: 0, z: -8.2 } },
       { id: 'yard', label: 'Training Yard', position: { x: 8.7, z: 5.6 } },
       { id: 'portal', label: 'Portal', position: cityPortal },
     ],
   },
   field: {
-    name: 'Briarfields', subtitle: 'Clear the three camps to earn your promotion.',
+    name: 'Briarfields', subtitle: 'Clear the three camps to reach level 10.',
     spawn: { x: 0, z: 5.95 }, navigation: createNavigation(fieldObstacles), landmarks: [returnGate],
     enemies: [
       { id: 'scout-a', name: 'Briar Scout', kind: 'scout', position: { x: -2.5, z: 2.4 }, maxHp: 44, xp: 45 },

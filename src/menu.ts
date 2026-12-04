@@ -1,5 +1,5 @@
 import { Game } from './game'
-import { levelFor } from './progression'
+import { kits, levelFor, type ClassName } from './progression'
 import { openSaves, readCastMode, readRate, readSnapshot, xpRates, type SaveSlot, type Snapshot, type VaultMove } from './saves'
 import { regions } from './world'
 
@@ -19,8 +19,12 @@ export async function createMenu(game: Game, resetView: () => void) {
   const list = element('save-list')
   const characters = element('character-list')
   const newCharacter = element<HTMLFormElement>('new-character-form')
+  const createCharacter = element<HTMLButtonElement>('create-character')
   const characterName = element<HTMLInputElement>('character-name')
+  const characterClass = element<HTMLSelectElement>('character-class')
+  const classDetails = element('character-class-details')
   const appearance = element<HTMLSelectElement>('character-appearance')
+  const closeSaves = saves.querySelector<HTMLButtonElement>('button[data-close]')!
   const form = element<HTMLFormElement>('save-form')
   const name = element<HTMLInputElement>('save-name')
   const upload = element<HTMLInputElement>('import-save')
@@ -33,6 +37,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   let lastKey = ''
   let retryAt = 0
   let savePending = false
+  let needsCharacter = game.usesCampaignSaves
 
   try {
     storage = await openSaves()
@@ -40,8 +45,9 @@ export async function createMenu(game: Game, resetView: () => void) {
     game.xpRate = xpRate
     fps.checked = showFps
     casting.value = castMode
-    if (snapshot) game.restore(snapshot)
-    if (game.usesCampaignSaves) {
+    if (snapshot) {
+      game.restore(snapshot)
+      needsCharacter = false
       const { character } = await storage.keep(game.snapshot())
       game.restore(character.snapshot)
     }
@@ -55,14 +61,14 @@ export async function createMenu(game: Game, resetView: () => void) {
   const store = storage
   const unavailable = 'Browser storage is unavailable. Named checkpoints cannot be saved here.'
   async function persistProgress() {
-    if (!store || !game.usesCampaignSaves) return
+    if (!store || !game.usesCampaignSaves || needsCharacter) return
     const snapshot = game.snapshot()
     const { character } = await store.keep(snapshot, [...game.pendingLootClaims])
     if (game.characterId === snapshot.characterId) game.syncBackpack(character.snapshot.inventory, character.claimed)
   }
 
   function keepProgress() {
-    if (!store || !game.usesCampaignSaves || savePending) return
+    if (!store || !game.usesCampaignSaves || needsCharacter || savePending) return
     const key = [game.characterId, game.zone, game.phase, game.className, game.specialization, game.xp, game.defeats, game.dungeonClears, game.gearRevision].join('|')
     if (key === lastKey || performance.now() < retryAt) return
     lastKey = key
@@ -76,12 +82,15 @@ export async function createMenu(game: Game, resetView: () => void) {
   }
 
   async function activate(snapshot: Snapshot, label?: string) {
-    if (!store || !game.usesCampaignSaves || savePending) return
+    if (!game.usesCampaignSaves || savePending) return
     savePending = true
     try {
       await persistProgress()
-      const { character } = await store.keep(snapshot, [], undefined, label)
-      game.restore(character.snapshot)
+      if (store) {
+        const { character } = await store.keep(snapshot, [], undefined, label)
+        game.restore(character.snapshot)
+      } else game.restore(snapshot)
+      needsCharacter = false
       resetView()
       lastKey = ''
       retryAt = 0
@@ -102,6 +111,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   async function refreshSlots() {
     if (!store) return
     const [slots, roster] = await Promise.all([store.list(), store.listCharacters()])
+    element('character-list-title').hidden = needsCharacter && roster.length === 0
     characters.replaceChildren(...roster.map(character => {
       const item = document.createElement('li')
       const info = document.createElement('div')
@@ -151,6 +161,7 @@ export async function createMenu(game: Game, resetView: () => void) {
       const overwrite = document.createElement('button')
       overwrite.className = 'reset'
       overwrite.type = 'button'
+      overwrite.hidden = needsCharacter
       overwrite.textContent = 'Overwrite'
       overwrite.setAttribute('aria-label', 'Overwrite ' + slot.label)
       overwrite.addEventListener('click', () => {
@@ -207,33 +218,59 @@ export async function createMenu(game: Game, resetView: () => void) {
     }
   })
   saves.addEventListener('cancel', event => {
-    if (savePending) event.preventDefault()
+    if (savePending || needsCharacter) event.preventDefault()
     if (!selected) return
     event.preventDefault()
     closeOverwrite(true)
   })
-  saves.addEventListener('close', () => closeOverwrite())
+  saves.addEventListener('close', () => {
+    closeOverwrite()
+    if (needsCharacter && !saves.open) {
+      saves.showModal()
+      characterClass.focus()
+    }
+  })
 
-  element('open-saves').addEventListener('click', () => {
+  function showSaves() {
     if (!game.usesCampaignSaves) return
+    saves.toggleAttribute('data-first-character', needsCharacter)
+    if (needsCharacter) saves.setAttribute('closedby', 'none')
+    else saves.removeAttribute('closedby')
+    element('saves-title').textContent = needsCharacter ? 'Create a Character' : 'Save & Load'
+    closeSaves.hidden = needsCharacter
+    element('character-list-title').hidden = needsCharacter
+    form.hidden = needsCharacter
+    createCharacter.textContent = needsCharacter ? 'Start game' : 'New character'
+    createCharacter.disabled = !store && !needsCharacter
     name.value = 'Lv. ' + game.level + ' ' + (game.specialization ?? game.className)
     saveStatus.textContent = store ? '' : unavailable
     form.querySelector('button')!.disabled = !store
-    newCharacter.querySelector('button')!.disabled = !store
     upload.disabled = !store
     refreshSlots().catch(() => { saveStatus.textContent = 'Could not read the saved checkpoints.' })
     saves.showModal()
-  })
+    if (needsCharacter) characterClass.focus()
+  }
+  element('open-saves').addEventListener('click', showSaves)
+  function updateClassDetails() {
+    const kit = kits[characterClass.value as ClassName]
+    const dragon = appearance.value === 'storm-dragon'
+    classDetails.textContent = kit ? kit.maxHp + ' HP · ' + (dragon ? 'Storm Dragon skill kit' : kit.cleave.name + ' and ' + kit.burst.name) : ''
+    classDetails.hidden = !kit
+  }
+  characterClass.addEventListener('change', updateClassDetails)
+  appearance.addEventListener('change', updateClassDetails)
+  updateClassDetails()
   newCharacter.addEventListener('submit', event => {
     event.preventDefault()
     const label = characterName.value.trim()
-    if (!label) return
-    const character = new Game()
-    if (appearance.value === 'storm-dragon') character.appearance = 'storm-dragon'
-    void activate(character.snapshot(), label).then(() => {
+    const className = characterClass.value as ClassName
+    if (!label || !Object.hasOwn(kits, className) || (!store && !needsCharacter)) return
+    const snapshot = { ...new Game().snapshot(), className,
+      appearance: appearance.value === 'storm-dragon' ? 'storm-dragon' as const : undefined }
+    void activate(snapshot, label).then(() => {
       if (!saves.open) {
-        characterName.value = ''
-        appearance.value = 'adventurer'
+        newCharacter.reset()
+        updateClassDetails()
       }
     })
   })
@@ -241,9 +278,8 @@ export async function createMenu(game: Game, resetView: () => void) {
     settingsStatus.textContent = store ? '' : 'Settings will apply until this page is closed.'
     settings.showModal()
   })
-  for (const dialog of [saves, settings]) {
-    dialog.querySelector('button[data-close]')!.addEventListener('click', () => dialog.close())
-  }
+  closeSaves.addEventListener('click', () => { if (!needsCharacter && !savePending) saves.close() })
+  settings.querySelector('button[data-close]')!.addEventListener('click', () => settings.close())
   rate.addEventListener('change', () => {
     game.xpRate = readRate(Number(rate.value))
     settingsStatus.textContent = 'New XP is earned at ×' + game.xpRate + '.'
@@ -259,7 +295,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   })
   form.addEventListener('submit', async event => {
     event.preventDefault()
-    if (!store || !game.usesCampaignSaves || savePending) return
+    if (!store || !game.usesCampaignSaves || needsCharacter || savePending) return
     closeOverwrite()
     const label = name.value.trim() || 'Lv. ' + game.level + ' ' + (game.specialization ?? game.className)
     savePending = true
@@ -291,18 +327,16 @@ export async function createMenu(game: Game, resetView: () => void) {
       upload.value = ''
     }
   })
+  if (needsCharacter) showSaves()
   return {
-    get paused() { return savePending || saves.open || settings.open },
+    get paused() { return needsCharacter || savePending || saves.open || settings.open },
     get showFps() { return fps.checked },
     get castMode() { return readCastMode(casting.value) },
     keepProgress,
     async readLabCharacters() {
       if (!store || !game.spellLab) return []
       const roster = await store.listCharacters()
-      return roster.flatMap(character => {
-        const snapshot = readSnapshot(character.snapshot)
-        return snapshot ? [{ id: character.id, label: character.label, snapshot }] : []
-      })
+      return roster.map(({ id, label, snapshot }) => ({ id, label, snapshot }))
     },
     async readVault() {
       if (!store || !game.usesCampaignSaves || game.zone !== 'city') throw new Error('The vault is unavailable.')

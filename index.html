@@ -59,6 +59,7 @@
         <button id="open-vfx-editor" class="reset" type="button" aria-haspopup="dialog" hidden>VFX Editor</button>
         <button id="open-inventory" class="reset" type="button">Inventory</button>
         <button id="open-vault" class="reset" type="button" hidden>City Vault</button>
+        <button id="open-specialization" class="reset" type="button" aria-haspopup="dialog" hidden>Specialization</button>
         <button id="open-saves" class="reset" type="button">Save &amp; Load</button>
         <button id="open-settings" class="reset" type="button">Settings</button>
         <button id="toggle-fullscreen" class="reset" type="button" hidden>Fullscreen</button>
@@ -93,7 +94,7 @@
         <div class="character">
           <span class="crest" aria-hidden="true">◇</span>
           <div class="character-info">
-            <div class="character-label"><strong id="class-label">Novice</strong><span id="health-value">100 / 100</span></div>
+            <div class="character-label"><strong id="class-label">Warrior</strong><span id="health-value">100 / 100</span></div>
             <div class="track" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="health" class="fill"></div></div>
             <div id="mana-panel">
               <div class="mana-label"><span>Mana</span><span id="mana-value">100 / 100</span></div>
@@ -137,7 +138,7 @@
     </main>
   </div>
   <dialog id="veyr-guide" class="game-dialog" aria-labelledby="veyr-guide-title">
-    <div class="trainer-header">
+    <div class="dialog-header">
       <h2 id="veyr-guide-title">Veyr’s attacks</h2>
       <button class="reset" type="button" data-close aria-label="Close Veyr’s attack guide">✕</button>
     </div>
@@ -154,7 +155,7 @@
     <p class="dialog-note">Armor reduces each hit. A well-timed Dodge can avoid damage.</p>
   </dialog>
   <dialog id="test-loadout" class="game-dialog" aria-labelledby="test-loadout-title">
-    <div class="trainer-header">
+    <div class="dialog-header">
       <h2 id="test-loadout-title">Test Loadout</h2>
       <button class="reset" type="button" data-close aria-label="Close test loadout">✕</button>
     </div>
@@ -184,7 +185,7 @@
     </form>
   </dialog>
   <dialog id="lab-cooldowns" class="game-dialog" aria-labelledby="lab-cooldowns-title">
-    <div class="trainer-header">
+    <div class="dialog-header">
       <h2 id="lab-cooldowns-title">Spell cooldowns</h2>
       <button class="reset" type="button" data-close aria-label="Close cooldowns">✕</button>
     </div>
@@ -198,27 +199,16 @@
       </div>
     </form>
   </dialog>
-  <dialog id="trainer" aria-labelledby="trainer-title">
-    <div class="trainer-header">
-      <h2 id="trainer-title">Class Trainer</h2>
-      <button id="close-trainer" class="reset" type="button" aria-label="Close class trainer">✕</button>
+  <dialog id="specialization-dialog" class="game-dialog" aria-labelledby="specialization-title">
+    <div class="dialog-header">
+      <h2 id="specialization-title">Choose a Specialization</h2>
+      <button id="close-specialization" class="reset" type="button" aria-label="Close specialization">✕</button>
     </div>
-    <p id="trainer-note"></p>
-    <div id="class-options" class="class-options" hidden>
-      <button id="choose-warrior" class="class-option warrior" type="button">
-        <strong>Warrior</strong><span>135 HP · Melee</span><small>Sweeping Strike and Shield Rush</small>
-      </button>
-      <button id="choose-mage" class="class-option mage" type="button">
-        <strong>Mage</strong><span>90 HP · Ranged</span><small>Arcane Bolt and Frost Field</small>
-      </button>
-      <button id="choose-archer" class="class-option archer" type="button">
-        <strong>Archer</strong><span>106 HP · Bow</span><small>Piercing Shot and Hamstring Shot</small>
-      </button>
-    </div>
-    <div id="specialization-options" class="class-options" hidden></div>
+    <p class="dialog-note">Unlock an advanced skill. Save a checkpoint first if you want to try both paths.</p>
+    <div id="specialization-options" class="class-options"></div>
   </dialog>
   <dialog id="portal-menu" class="game-dialog portal-dialog" aria-labelledby="portal-title">
-    <div class="trainer-header">
+    <div class="dialog-header">
       <h2 id="portal-title">Dungeon Portal</h2>
       <button class="reset" type="button" data-close aria-label="Close dungeon portal">✕</button>
     </div>
@@ -226,7 +216,7 @@
     <ul id="portal-destinations" class="portal-destinations"></ul>
   </dialog>
   <dialog id="inventory" class="game-dialog inventory-dialog" aria-labelledby="inventory-title">
-    <div class="trainer-header">
+    <div class="dialog-header">
       <h2 id="inventory-title">Inventory</h2>
       <button id="close-inventory" class="reset" type="button" aria-label="Close inventory">✕</button>
     </div>
@@ -251,7 +241,7 @@
     <p id="inventory-status" class="dialog-note" role="status"></p>
   </dialog>
   <dialog id="vault" class="game-dialog inventory-dialog" aria-labelledby="vault-title">
-    <div class="trainer-header">
+    <div class="dialog-header">
       <h2 id="vault-title">City Vault</h2>
       <button id="close-vault" class="reset" type="button" aria-label="Close City Vault">✕</button>
     </div>
@@ -269,23 +259,33 @@
     <p id="vault-status" class="dialog-note" role="status" tabindex="-1"></p>
   </dialog>
   <dialog id="saves" class="game-dialog" aria-labelledby="saves-title">
-    <div class="trainer-header">
+    <div class="dialog-header">
       <h2 id="saves-title">Save &amp; Load</h2>
       <button class="reset" type="button" data-close aria-label="Close saves">✕</button>
     </div>
-    <h3>Characters</h3>
+    <h3 id="character-list-title">Characters</h3>
     <ul id="character-list" class="save-list"></ul>
     <form id="new-character-form">
       <label for="character-name">Character name</label>
       <input id="character-name" type="text" maxlength="64" required>
-      <div class="new-character-appearance">
-        <label for="character-appearance">Appearance</label>
-        <select id="character-appearance">
-          <option value="adventurer">Adventurer</option>
-          <option value="storm-dragon">Storm Dragon</option>
-        </select>
-        <button class="reset" type="submit">New character</button>
+      <div class="new-character-options">
+        <label>Class
+          <select id="character-class" aria-describedby="character-class-details" required>
+            <option value="" disabled selected>Choose a class</option>
+            <option value="Warrior">Warrior</option>
+            <option value="Mage">Mage</option>
+            <option value="Archer">Archer</option>
+          </select>
+        </label>
+        <label>Appearance
+          <select id="character-appearance">
+            <option value="adventurer">Adventurer</option>
+            <option value="storm-dragon">Storm Dragon</option>
+          </select>
+        </label>
       </div>
+      <p id="character-class-details" class="dialog-note" aria-live="polite"></p>
+      <button id="create-character" class="reset" type="submit">New character</button>
     </form>
     <h3>Checkpoints</h3>
     <p class="dialog-note">A checkpoint restores campaign progress. Your backpack keeps its latest gear.</p>
@@ -305,7 +305,7 @@
     <p id="save-status" class="dialog-note" role="status"></p>
   </dialog>
   <dialog id="settings" class="game-dialog" aria-labelledby="settings-title">
-    <div class="trainer-header">
+    <div class="dialog-header">
       <h2 id="settings-title">Settings</h2>
       <button class="reset" type="button" data-close aria-label="Close settings">✕</button>
     </div>

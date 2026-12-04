@@ -1,6 +1,6 @@
 # Storm Dragon
 
-The first Storm Dragon kit introduces the Star Fragments passive from the start and four active class skills. The current Storm Dragon appearance selects this kit in the campaign and Sunken Crucible. The character's underlying promotion still governs campaign progression and equipment eligibility.
+The first Storm Dragon kit introduces the Star Fragments passive from the start and four active class skills. The current Storm Dragon appearance selects this kit in the campaign and Sunken Crucible. The character's underlying class still governs campaign progression and equipment eligibility.
 
 | Slot | Job | Skill |
 | --- | --- | --- |

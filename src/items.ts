@@ -58,7 +58,6 @@ export const passiveText = {
 
 export const ward = { name: 'Tide Ward', capacity: 32, duration: 5, cooldown: 18 } as const
 export const baseStats: Record<ClassName, Stats> = {
-  Novice: { Strength: 4, Agility: 4, Intelligence: 4, Armor: 0 },
   Warrior: { Strength: 9, Agility: 5, Intelligence: 3, Armor: 0 },
   Mage: { Strength: 3, Agility: 4, Intelligence: 9, Armor: 0 },
   Archer: { Strength: 6, Agility: 9, Intelligence: 3, Armor: 0 },

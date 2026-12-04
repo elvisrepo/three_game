@@ -26,7 +26,8 @@ const world = html('world')
 const loadingProgress = html('spell-loading-progress') as HTMLProgressElement
 const loadingStatus = html('spell-loading-status')
 const loadingRetry = html('spell-loading-retry') as HTMLAnchorElement
-const trainer = html('trainer') as HTMLDialogElement
+const specializationDialog = html('specialization-dialog') as HTMLDialogElement
+const openSpecialization = button('open-specialization')
 const hud = {
   encounter: html('encounter'), kills: html('kills'), notice: html('notice'),
   title: html('zone-title'), subtitle: html('zone-subtitle'), resetLabel: html('reset-label'),
@@ -43,7 +44,7 @@ const hud = {
   specialization: button('specialization-skill'), specializationName: html('specialization-name'), specializationState: html('specialization-state'),
   specializationOptions: html('specialization-options'),
   leftClickAction: html('left-click-action'),
-  landmarks: html('landmarks'), trainerNote: html('trainer-note'), classOptions: html('class-options'),
+  landmarks: html('landmarks'),
 }
 const labAvailable = import.meta.env.DEV
 const labQuery = new URLSearchParams(location.search)
@@ -322,7 +323,7 @@ function updateLandmarks() {
       node.className = 'landmark'
       node.dataset.id = site.id
       node.textContent = site.label
-      if (site.id === 'portal' || site.id === 'trainer') node.setAttribute('aria-haspopup', 'dialog')
+      if (site.id === 'portal') node.setAttribute('aria-haspopup', 'dialog')
       node.addEventListener('click', () => {
         aiming = null
         game.approach(site.id)
@@ -333,7 +334,7 @@ function updateLandmarks() {
   }
   sites.forEach((site, index) => {
     const node = landmarkButtons[index]
-    const labelHeight = site.id === 'portal' ? 3.42 : site.id === 'trainer' ? 1.6 : site.id === 'loot' ? 0.86 : 0.55
+    const labelHeight = site.id === 'portal' ? 3.42 : site.id === 'loot' ? 0.86 : 0.55
     const { left, top } = view.project(site.position, labelHeight)
     node.style.left = Math.max(9, Math.min(91, left)) + '%'
     node.style.top = Math.max(7, Math.min(86, top)) + '%'
@@ -341,8 +342,7 @@ function updateLandmarks() {
     const locked = game.landmarkLock(site.id)
     node.setAttribute('aria-disabled', String(!!locked))
     node.title = locked ?? ''
-    setText(node, site.id === 'trainer' && (game.canPromote || game.canSpecialize) ? (game.canSpecialize ? 'Class Trainer · Specialization' : 'Class Trainer · Promotion Ready')
-      : locked ? site.label + ' · Locked' : site.label)
+    setText(node, locked ? site.label + ' · Locked' : site.label)
   })
 }
 
@@ -371,11 +371,11 @@ function updateHud(testLoadout = false) {
   setText(hud.character, game.hasStormKit ? 'Storm Dragon' : game.appearance === 'storm-dragon' ? 'Storm Dragon · ' + classLabel : classLabel)
   setText(hud.level, 'Lv. ' + game.level)
   const xp = xpProgress(game.xp)
-  const xpLabel = game.canPromote ? 'Promotion ready' : xp.needed ? xp.current + ' / ' + xp.needed + ' XP' : 'Level cap'
+  const xpLabel = xp.needed ? xp.current + ' / ' + xp.needed + ' XP' : 'Level cap'
   setText(hud.xpValue, game.xpRate === 1 ? xpLabel : xpLabel + ' · ×' + game.xpRate)
-  hud.xpProgress.style.width = (xp.needed && !game.canPromote ? xp.current / xp.needed * 100 : 100) + '%'
-  hud.xpProgress.parentElement!.setAttribute('aria-valuemax', String(game.canPromote ? 100 : xp.needed || 100))
-  hud.xpProgress.parentElement!.setAttribute('aria-valuenow', String(xp.needed && !game.canPromote ? xp.current : 100))
+  hud.xpProgress.style.width = (xp.needed ? xp.current / xp.needed * 100 : 100) + '%'
+  hud.xpProgress.parentElement!.setAttribute('aria-valuemax', String(xp.needed || 100))
+  hud.xpProgress.parentElement!.setAttribute('aria-valuenow', String(xp.needed ? xp.current : 100))
   setText(hud.healthValue, player.hp + ' / ' + player.maxHp)
   hud.health.style.width = (player.hp / player.maxHp * 100) + '%'
   hud.health.parentElement!.setAttribute('aria-valuemax', String(player.maxHp))
@@ -465,21 +465,14 @@ function updateHud(testLoadout = false) {
     setText(hud.retry, game.spellLab ? 'Reset encounter' : inDungeon(game.zone) || crucible ? 'Retry room' : 'Respawn in City')
     if (justEnded) hud.retry.focus()
   }
-  if (game.trainerOpen) {
-    const note = game.canPromote ? 'Choose your class. You’ll learn both abilities immediately.'
-      : game.className === 'Novice' ? 'Reach level 10 in the Briarfields, then return for promotion.'
-        : game.canSpecialize ? 'Choose a specialization for this character. You can try another path from a separate save.'
-          : game.specialization ? 'The Heroic Furnace requires a normal Furnace clear.'
-            : 'Reach level 15 to choose a specialization.'
-    setText(hud.trainerNote, note)
-    hud.classOptions.hidden = !game.canPromote
-    hud.specializationOptions.hidden = !game.canSpecialize
+  openSpecialization.hidden = !game.usesCampaignSaves || game.zone !== 'city' || !game.canSpecialize
+  if (game.specializationOpen) {
     for (const option of Array.from(hud.specializationOptions.children)) {
       const control = option as HTMLButtonElement
       control.hidden = control.dataset.className !== game.className
     }
-    if (!trainer.open) trainer.showModal()
-  } else if (trainer.open) trainer.close()
+    if (!specializationDialog.open) specializationDialog.showModal()
+  } else if (specializationDialog.open) specializationDialog.close()
 }
 
 async function start() {
@@ -626,7 +619,7 @@ async function start() {
     const lostPosition = event instanceof PointerEvent && event.pointerType === 'mouse'
       && event.type === 'contextmenu' && event.button === -1 && event.clientX <= 1 && event.clientY <= 1
     const click = lostPosition ? pointer : event
-    if (!click || (!lostPosition && event.button !== 2) || spellLoadingVisible() || trainer.open || game.portalOpen
+    if (!click || (!lostPosition && event.button !== 2) || spellLoadingVisible() || specializationDialog.open || game.portalOpen
       || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open || vfxEditor?.dialog.open) return
     if (click.target instanceof Element && click.target.closest('button, a, dialog, input, select, textarea')) return
     const { clientX, clientY } = click
@@ -680,13 +673,11 @@ async function start() {
     control.addEventListener('click', () => game.specialize(choice as Specialization))
     hud.specializationOptions.append(control)
   }
-  button('close-trainer').addEventListener('click', () => game.closeTrainer())
-  button('choose-warrior').addEventListener('click', () => game.promote('Warrior'))
-  button('choose-mage').addEventListener('click', () => game.promote('Mage'))
-  button('choose-archer').addEventListener('click', () => game.promote('Archer'))
-  trainer.addEventListener('close', () => game.closeTrainer())
+  openSpecialization.addEventListener('click', () => game.openSpecialization())
+  button('close-specialization').addEventListener('click', () => specializationDialog.close())
+  specializationDialog.addEventListener('close', () => game.closeSpecialization())
   window.addEventListener('keydown', event => {
-    if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || trainer.open
+    if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || specializationDialog.open
       || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open || vfxEditor?.dialog.open) return
     if (event.key === ' ') {
       event.preventDefault()
@@ -748,7 +739,7 @@ async function start() {
   window.addEventListener('keyup', event => {
     if (pathDrawing?.mode !== 'key' || (event.code || event.key) !== pathDrawing.key) return
     event.preventDefault()
-    if (spellLoadingVisible() || trainer.open || game.portalOpen || menu.paused || inventory.paused || vault.paused || cooldownDialog?.open) {
+    if (spellLoadingVisible() || specializationDialog.open || game.portalOpen || menu.paused || inventory.paused || vault.paused || cooldownDialog?.open) {
       cancelPathDrawing()
     } else finishPathDrawing()
   })

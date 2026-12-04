@@ -1,10 +1,9 @@
-export type ClassName = 'Novice' | 'Warrior' | 'Mage' | 'Archer'
-export type Promotion = Exclude<ClassName, 'Novice'>
-export const promotionLevel = 10
+export type ClassName = 'Warrior' | 'Mage' | 'Archer'
+export const firstDungeonLevel = 10
 export const masteryLevel = 12
 export const specializationLevel = 15
 const thresholds = [0, 30, 72, 118, 170, 228, 289, 354, 424, 500, 630, 780, 975, 1200, 1475]
-export const noviceXpCap = thresholds[promotionLevel - 1]
+export const firstDungeonXp = thresholds[firstDungeonLevel - 1]
 export const maxXp = thresholds[thresholds.length - 1]
 export const dungeonXp = { floodgate: 280, pumpworks: 430, heroic: 0, embervault: 0 } as const
 export const mastery = {
@@ -41,11 +40,6 @@ type Ability = {
 }
 type Kit = { maxHp: number; attackRange: number; attackDamage: number; cleave: Ability; burst: Ability }
 export const kits: Record<ClassName, Kit> = {
-  Novice: {
-    maxHp: 100, attackRange: 1.65, attackDamage: 17,
-    cleave: { name: 'Cleave', description: 'Strike nearby enemies.', cooldown: 3.5, radius: 2.6, damage: 35 },
-    burst: { name: 'Rune Burst', description: 'Blast a marked area.', cooldown: 6, radius: 2.5, range: 9, damage: 46 },
-  },
   Warrior: {
     maxHp: 135, attackRange: 1.8, attackDamage: 22,
     cleave: { name: 'Sweeping Strike', description: 'Cleave enemies in a wide arc around you.', cooldown: 3.5, radius: 3.05, damage: 48 },

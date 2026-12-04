@@ -1,7 +1,7 @@
 import type { DrawnSpellId } from './path-casting'
 import { distance, type Point } from './navigation'
-import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, noviceXpCap, promotionLevel,
-  specializationLevel, specializations, type ClassName, type Promotion, type Specialization } from './progression'
+import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, firstDungeonXp, firstDungeonLevel,
+  specializationLevel, specializations, type ClassName, type Specialization } from './progression'
 import { bossDungeons, cityPortal, dungeonDestinations, inDungeon, isBossEnemy, isBossRoom, regions, sealedCrucible,
   type DungeonEntry, type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
@@ -90,13 +90,13 @@ function face(actor: Actor, point: Point) {
 
 export class Game {
   zone: Zone = 'city'
-  className: ClassName = 'Novice'
+  className: ClassName = 'Warrior'
   appearance: Snapshot['appearance']
   xp = 0
   xpRate: XpRate = 1
   mana: number = manaRules.maximum
   dodgeCooldown = 0
-  player: Actor = { position: { ...regions.city.spawn }, hp: 100, maxHp: 100, facing: Math.PI, flash: 0, swing: 0, moving: false }
+  player: Actor = { position: { ...regions.city.spawn }, hp: this.kit.maxHp, maxHp: this.kit.maxHp, facing: Math.PI, flash: 0, swing: 0, moving: false }
   enemies: Enemy[] = []
   target: Enemy | null = null
   private attackMoveDestination: Point | null = null
@@ -115,7 +115,7 @@ export class Game {
   notice = 'Follow the Briarfields Gate to start earning XP.'
   phase: 'fighting' | 'defeated' | 'cleared' = 'fighting'
   pendingLandmark: Exclude<LandmarkId, 'portal'> | null = null
-  trainerOpen = false
+  specializationOpen = false
   portalOpen = false
   dungeonClears = 0
   pumpworksClears = 0
@@ -162,29 +162,28 @@ export class Game {
   get stormPower() { return stormPower(this.starFragments) }
   private get stormAnchored() { return this.playerAction?.kind === 'storm-beam' || this.playerAction?.kind === 'storm-flight' }
   get level() { return levelFor(this.xp) }
-  get canPromote() { return this.className === 'Novice' && this.level >= promotionLevel }
-  get canSpecialize() { return this.className !== 'Novice' && this.level >= specializationLevel && !this.specialization }
+  get canSpecialize() { return this.level >= specializationLevel && !this.specialization }
   get specializationSkill() { return this.specialization && specializations[this.specialization] }
   get canUseSpecialization() {
     return !this.hasStormKit && !!this.specialization && this.zone !== 'city' && this.phase === 'fighting'
       && this.specializationCooldown === 0 && !this.dodging && this.mana >= manaRules.cost.specialization
   }
-  get masterySkill() { return this.className === 'Novice' || this.level < masteryLevel ? null : mastery[this.className] }
+  get masterySkill() { return this.level < masteryLevel ? null : mastery[this.className] }
   get canUseMastery() {
     return !this.hasStormKit && !!this.masterySkill && this.zone !== 'city' && this.phase === 'fighting'
       && this.masteryCooldown === 0 && !this.dodging && this.mana >= manaRules.cost.mastery
   }
   get dodging() { return this.playerAction?.kind === 'dodge' }
   get canDodge() {
-    return this.player.hp > 0 && !this.trainerOpen && !this.portalOpen && !this.dodging
+    return this.player.hp > 0 && !this.specializationOpen && !this.portalOpen && !this.dodging
       && this.playerAction?.kind !== 'storm-flight' && this.dodgeCooldown === 0
   }
   get gearBonuses() { return gearStats(this.equipment) }
 
-  constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void, crucibleClass?: Promotion) {
+  constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void, crucibleClass?: ClassName) {
     if (crucibleClass) {
       this.className = crucibleClass
-      this.xp = noviceXpCap
+      this.xp = firstDungeonXp
       this.player.maxHp = this.kit.maxHp
       this.enter('crucible')
       return
@@ -378,9 +377,9 @@ export class Game {
   }
 
   specialize(choice: Specialization) {
-    if (!this.trainerOpen || !this.canSpecialize || specializations[choice].className !== this.className) return
+    if (!this.specializationOpen || !this.canSpecialize || specializations[choice].className !== this.className) return
     this.specialization = choice
-    this.closeTrainer()
+    this.closeSpecialization()
     this.notice = 'Learned ' + specializations[choice].skill + '.'
       + (this.pumpworksClears ? ' The Heroic Furnace is open.' : '')
   }
@@ -504,7 +503,7 @@ export class Game {
   }
 
   approach(id: LandmarkId) {
-    if (!this.player.hp || this.trainerOpen || this.portalOpen || this.dodging) return
+    if (!this.player.hp || this.specializationOpen || this.portalOpen || this.dodging) return
     const landmark = this.landmarks.find(item => item.id === id)
     if (!landmark) return
     if (id === 'portal') {
@@ -529,7 +528,6 @@ export class Game {
     const destination = dungeonDestinations.find(entry => entry.zone === zone)
     if (!destination) return 'This destination is unavailable.'
     if (this.level < destination.minLevel) return 'Reach level ' + destination.minLevel + '.'
-    if (this.className === 'Novice') return 'Choose a class at the trainer.'
     if (zone === 'intake' && this.dungeonClears <= this.pumpworksClears + this.heroicClears + this.dragonClears) {
       return 'Defeat the Stone Guardian.'
     }
@@ -541,7 +539,7 @@ export class Game {
   }
 
   openPortal() {
-    if (this.zone !== 'city' || !this.player.hp || this.trainerOpen || this.portalOpen || this.dodging) return
+    if (this.zone !== 'city' || !this.player.hp || this.specializationOpen || this.portalOpen || this.dodging) return
     this.path = []
     this.destination = null
     this.pendingLandmark = null
@@ -557,17 +555,16 @@ export class Game {
     return true
   }
 
-  promote(className: Promotion) {
-    if (!this.trainerOpen || !this.canPromote || this.zone !== 'city') return
-    this.className = className
-    if (this.equipment.weapon && !canEquipItem(className, this.equipment.weapon)) this.unequip('weapon')
-    this.player.maxHp = this.kit.maxHp
-    this.player.hp = this.kit.maxHp
-    this.closeTrainer()
-    this.notice = 'Promoted to ' + className + '. Use the Portal to enter Ruined Floodgate.'
+  openSpecialization() {
+    if (!this.usesCampaignSaves || this.zone !== 'city' || !this.canSpecialize || !this.player.hp
+      || this.portalOpen || this.dodging) return
+    this.path = []
+    this.destination = null
+    this.pendingLandmark = null
+    this.specializationOpen = true
   }
 
-  closeTrainer() { this.trainerOpen = false }
+  closeSpecialization() { this.specializationOpen = false }
 
   returnToSpawn() {
     if (this.zone === 'crucible') {
@@ -609,7 +606,7 @@ export class Game {
     this.specializationCooldown = this.riposteTime = this.riposteHealth = 0
     this.counterReady = false
     this.pendingLandmark = null
-    this.trainerOpen = false
+    this.specializationOpen = false
     this.portalOpen = false
     this.target = null
     this.attackMoveDestination = null
@@ -625,9 +622,8 @@ export class Game {
     this.cooldowns = { attack: 0, cleave: 0, burst: 0 }
     this.trinketCooldown = this.wardRemaining = this.wardHealth = 0
     this.notice = zone === 'city'
-      ? this.canPromote ? 'Visit the Class Trainer to choose your class.' : this.className === 'Novice'
-        ? 'Follow the Briarfields Gate to earn XP.' : this.canSpecialize
-          ? 'Visit the Class Trainer to choose your specialization.' : 'Click the Portal to choose a dungeon.'
+      ? this.level < firstDungeonLevel ? 'Follow the Briarfields Gate to earn XP.' : this.canSpecialize
+        ? 'Open Specialization to choose an advanced skill.' : 'Click the Portal to choose a dungeon.'
       : zone === 'field' ? this.phase === 'cleared' ? 'The Briarfields are clear.' : 'Clear the camps to reach level 10.'
         : roomCleared ? (isBossRoom(zone) ? this.lootAtChest
           ? 'Dungeon cleared. Collect the chest.' : 'Dungeon cleared. Return to Floodgate City.'
@@ -636,7 +632,7 @@ export class Game {
   }
 
   move(point: Point) {
-    if (!this.player.hp || this.trainerOpen || this.portalOpen || this.dodging || this.stormAnchored) return false
+    if (!this.player.hp || this.specializationOpen || this.portalOpen || this.dodging || this.stormAnchored) return false
     this.stopChannel()
     this.cancelBasicWindup()
     this.pendingLandmark = null
@@ -674,7 +670,7 @@ export class Game {
   }
 
   turnToward(point: Point) {
-    if (!this.player.hp || this.trainerOpen || this.portalOpen || distance(this.player.position, point) < 0.08) return
+    if (!this.player.hp || this.specializationOpen || this.portalOpen || distance(this.player.position, point) < 0.08) return
     this.stopChannel()
     this.cancelBasicWindup()
     this.stopPlayerMovement()
@@ -691,7 +687,7 @@ export class Game {
   }
 
   select(enemy: Enemy) {
-    if (!this.player.hp || !enemy.hp || this.dodging || this.stormAnchored || this.trainerOpen || this.portalOpen) return
+    if (!this.player.hp || !enemy.hp || this.dodging || this.stormAnchored || this.specializationOpen || this.portalOpen) return
     this.attackMoveDestination = null
     this.targetEnemy(enemy)
   }
@@ -954,9 +950,8 @@ export class Game {
           this.destination = null
           this.areaHit(action.center, 'burst', from)
         }
-      } else if (action.kind === 'burst' || action.kind === 'cleave') {
-        const center = action.kind === 'burst' ? action.center : this.player.position
-        this.areaHit(center, action.kind)
+      } else if (action.kind === 'cleave') {
+        this.areaHit(this.player.position, 'cleave')
       }
     }
     if (action.elapsed >= duration) this.playerAction = null
@@ -1079,15 +1074,14 @@ export class Game {
 
   private areaHit(center: Point, skill: 'cleave' | 'burst', from?: Point) {
     const { radius, damage, name } = this.kit[skill]
-    const rush = skill === 'burst' && this.className === 'Warrior'
-    const bonus = this.damageBonus(skill === 'burst' && !rush)
-    this.effect(center, radius, rush ? 'rush' : skill, from)
+    const bonus = this.damageBonus(false)
+    this.effect(center, radius, skill === 'burst' ? 'rush' : skill, from)
     let hits = 0
     const level = this.level
     const gateWasClosed = this.crucibleGateClosed
     for (const enemy of this.enemies) {
       if (!enemy.hp || distance(enemy.position, center) > radius) continue
-      if ((skill === 'cleave' || rush) && !this.region.navigation.clearLine(center, enemy.position)) continue
+      if (!this.region.navigation.clearLine(center, enemy.position)) continue
       this.hurtEnemy(enemy, damage + bonus)
       hits++
     }
@@ -1128,7 +1122,7 @@ export class Game {
     if (this.zone === 'field' && !this.defeatedField.has(enemy.id)) {
       const level = this.level
       this.defeatedField.add(enemy.id)
-      const earned = this.awardXp(enemy.xp, noviceXpCap)
+      const earned = this.awardXp(enemy.xp, firstDungeonXp)
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 14)
       this.notice = this.level > level ? 'Level ' + this.level + ' reached.'
         : (earned ? '+' + earned + ' XP · ' : '') + enemy.name + ' defeated.'
@@ -1139,9 +1133,9 @@ export class Game {
         this.crucibleSeal = null
         this.notice = 'Veyr falls. The Sunken Crucible is clear.'
       } else if (this.zone === 'field') {
-        const earned = this.awardXp(fieldClearXp, noviceXpCap)
+        const earned = this.awardXp(fieldClearXp, firstDungeonXp)
         this.notice = 'Briarfields cleared' + (earned ? ' · +' + earned + ' XP.' : '.')
-          + (this.canPromote ? ' Return to the city for promotion.' : '')
+          + (this.level === firstDungeonLevel ? ' Return to the city and use the Dungeon Portal.' : '')
       } else if (isBossRoom(this.zone)) {
         const dungeon = bossDungeons[this.zone]
         const priorLevel = this.level
@@ -1154,7 +1148,7 @@ export class Game {
         this.gearRevision++
         const learned = this.masterySkill
         this.notice = 'Dungeon cleared' + (earned ? ' · +' + earned + ' XP.' : '.')
-          + (priorLevel < specializationLevel && this.canSpecialize ? ' Visit the trainer to specialize.'
+          + (priorLevel < specializationLevel && this.canSpecialize ? ' Choose a specialization in the city.'
             : priorLevel < masteryLevel && learned ? ' Learned ' + learned.name + '.' : ' Collect the chest.')
       } else if (inDungeon(this.zone)) {
         this.notice = 'Passage opened. Continue through the north gate.'
@@ -1318,13 +1312,7 @@ export class Game {
     const pending = this.pendingLandmark
     const landmark = pending ? this.landmarks.find(item => item.id === pending) : undefined
     if (pending && landmark && distance(player.position, landmark.position) <= 0.6) {
-      if (pending === 'trainer') {
-        this.pendingLandmark = null
-        this.path = []
-        this.trainerOpen = true
-        this.destination = null
-        face(player, landmark.position)
-      } else if (pending === 'loot') {
+      if (pending === 'loot') {
         const reward = this.lootAtChest
         if (reward) this.claimLoot(reward.clear)
         this.pendingLandmark = null

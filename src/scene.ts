@@ -178,12 +178,12 @@ export class ArenaView {
   private displayPixelRatio = 0
   private ray = new THREE.Raycaster()
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
-  private novice = fighter('player')
+  private warrior = fighter('player')
   private mage = fighter('mage')
   private archer = fighter('archer')
   private stormView?: StormDragonView
   private stormDragon?: ReturnType<typeof fighter>
-  private player = this.novice
+  private player = this.warrior
   private enemyModels = new Map<string, ReturnType<typeof fighter>>()
   private enemies: ReturnType<typeof fighter>[] = []
   private priorEnemies: Game['enemies'] | null = null
@@ -212,7 +212,6 @@ export class ArenaView {
     sluice: buildDungeon('sluice'), cistern: buildDungeon('cistern'), guardian: buildDungeon('guardian'),
     intake: buildDungeon('intake'), furnace: buildDungeon('furnace'), heroic: buildDungeon('heroic'),
     emberhall: buildDungeon('emberhall'), roost: buildDungeon('roost'), crucible: { room: new THREE.Group(), update(_time: number) {} } }
-  private trainer = fighter('guard')
   private portal = buildPortal()
   private mageEffects = new MageEffects()
   private abilityEffects = new AbilityEffects()
@@ -275,16 +274,14 @@ export class ArenaView {
     for (const [zone, region] of Object.entries(regions)) {
       for (const landmark of region.landmarks) {
         if (landmark.id === 'loot' || landmark.id === 'portal') continue
-        const site = marker(landmark.id === 'trainer' ? 0xffd289 : 0x9adbc0)
+        const site = marker(0x9adbc0)
         site.fill.material.opacity = 0.10
         site.rim.material.opacity = 0.74
-        placeMarker(site, landmark.position, landmark.id === 'trainer' ? 0.75 : 0.98, 0.018)
+        placeMarker(site, landmark.position, 0.98, 0.018)
         this.maps[zone as Zone].room.add(site.group)
       }
     }
-    this.trainer.group.position.set(-7.9, 0, 1.05)
-    this.trainer.group.rotation.y = 0.30
-    this.maps.city.room.add(this.trainer.group, this.portal.group)
+    this.maps.city.room.add(this.portal.group)
     const markerCount = Math.max(regions.field.enemies.length, game.enemies.length)
     this.strikes = Array.from({ length: markerCount }, () => marker(0xff7548))
     this.charges = Array.from({ length: markerCount }, () => runeCharge())
@@ -321,7 +318,7 @@ export class ArenaView {
       this.resetTracking()
     }
     const player = game.appearance === 'storm-dragon' ? (this.stormDragon ??= fighter('storm-dragon'))
-      : game.className === 'Mage' ? this.mage : game.className === 'Archer' ? this.archer : this.novice
+      : game.className === 'Mage' ? this.mage : game.className === 'Archer' ? this.archer : this.warrior
     if (this.player !== player) {
       this.scene.remove(this.player.group)
       this.player = player
@@ -643,8 +640,6 @@ export class ArenaView {
     this.renderArchery(game, time)
     this.mageEffects.update(game, time)
     this.abilityEffects.update(game.abilityBook.casts, time)
-    const trainer = this.trainer.character
-    if (game.zone === 'city' && trainer) trainer.pose(trainer.loop('Idle', time), false)
     const actors = [game.player, ...game.enemies]
     const models = [this.player, ...this.enemies]
     models.forEach((model, index) => {
