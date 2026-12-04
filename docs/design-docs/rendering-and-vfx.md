@@ -15,6 +15,16 @@ The separate renderer brings additional GPU resources and render passes while Ge
 
 Test Loadout uses the standard courtyard floor in the Gen 2 canvases. The Gen 2 bank showcases use the marble and its rune surface. Both views use the same spell runtimes.
 
+## Viewport and render resolution
+
+The layout fills the browser viewport in windowed play and the display in optional fullscreen. Fullscreen applies to the document so the HUD and modal dialogs share the same display mode. The [player-facing layout](../product-specs/campaign-mechanics.md#display-layout-and-fullscreen) describes the HUD and camera behavior.
+
+The main world renderer and both Gen 2 banks share a **3,686,400-pixel drawing-buffer budget**. The 2560 × 1440 figure defines the pixel count. The buffer keeps the arena’s aspect ratio, including on ultrawide displays. Each renderer starts from the device pixel ratio, applies its own ceiling of 1.65 for the main renderer or 1.5 for Gen 2, and scales further as needed to stay within budget. This bounds the work associated with drawing a larger world view on a high-DPI display. The HUD uses the browser’s normal text and layout rendering.
+
+The orthographic camera uses the arena’s CSS dimensions to set its projection. Cursor picking uses the input canvas’s CSS bounds. The drawing buffer can change with window size or display scaling while movement and casting continue to use that same screen-space mapping. [ArenaView](../../src/scene.ts) · [Pixel budget](../../src/render-resolution.ts)
+
+Use [B14](../../ARCHITECTURE.md#browser-verification) to check fullscreen, HUD fit, cursor alignment, and canvas sizing. Recorded browser coverage and its limits are in the [viewport handoff](../exec-plans/completed/viewport-and-fullscreen.md).
+
 ## Implementation boundaries
 
 | Boundary | Owners |

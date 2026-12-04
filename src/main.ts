@@ -428,6 +428,23 @@ function updateHud(testLoadout = false) {
 
 async function start() {
   if (game.spellLab) showSpellLoading(labBank)
+  const fullscreen = html('toggle-fullscreen') as HTMLButtonElement
+  const fullscreenStatus = html('fullscreen-status')
+  const root = document.documentElement
+  fullscreen.hidden = !document.fullscreenEnabled
+  document.addEventListener('fullscreenchange', () => {
+    fullscreen.textContent = document.fullscreenElement === root ? 'Exit fullscreen' : 'Fullscreen'
+  })
+  fullscreen.addEventListener('click', async () => {
+    fullscreenStatus.hidden = true
+    try {
+      if (document.fullscreenElement === root) await document.exitFullscreen()
+      else await root.requestFullscreen()
+    } catch {
+      fullscreenStatus.textContent = 'The browser couldn’t switch fullscreen mode.'
+      fullscreenStatus.hidden = false
+    }
+  })
   const menu = await createMenu(game, () => {
     aiming = null
     campaignAudio?.stop()

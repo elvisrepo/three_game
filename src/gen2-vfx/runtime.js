@@ -8,6 +8,7 @@ import { GPUFeatureName } from 'three/src/renderers/webgpu/utils/WebGPUConstants
 import { abilities } from '../abilities'
 import { buildCourtyard } from '../courtyard'
 import { gen2BankFor } from '../gen2-spells'
+import { worldPixelRatio } from '../render-resolution'
 import { LAYER } from './core/Layers.js'
 import { Dummies } from './world/Dummies.js'
 import { PlanarReflection } from './world/PlanarReflection.js'
@@ -100,8 +101,8 @@ export async function createGen2Runtime(bank, width, height, sourceCamera, onSpe
     renderer.toneMapping = ACESFilmicToneMapping
     renderer.toneMappingExposure = settings.post.exposure
     renderer.shadowMap.enabled = true
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
-    renderer.setSize(Math.max(1, width), Math.max(1, height), false)
+    const w = Math.max(1, width), h = Math.max(1, height)
+    renderer.setDrawingBufferSize(w, h, worldPixelRatio(w, h, 1.5))
     const runtime = new Runtime(renderer, bank, suite)
     runtime.setNormalTerrain(normalTerrain)
     const hdr = await new HDRLoader().loadAsync(sky)
@@ -198,8 +199,8 @@ class Runtime {
   }
 
   setSize(width, height) {
-    this.renderer.setSize(width, height, false)
-    const ratio = this.renderer.getPixelRatio()
+    const ratio = worldPixelRatio(width, height, 1.5)
+    this.renderer.setDrawingBufferSize(width, height, ratio)
     this.reflection.setSize(width, height, ratio)
     this.post.setSize(width, height, ratio)
   }

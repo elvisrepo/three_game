@@ -21,6 +21,7 @@ import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
 import { sweepHalfAngle } from './guardian'
 import { crucibleBridge, crucibleChamber, crucibleTiming } from './crucible'
 import { CrucibleEffects } from './crucible-effects'
+import { worldPixelRatio } from './render-resolution'
 import { type Point } from './navigation'
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
@@ -173,6 +174,7 @@ export class ArenaView {
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-16, 16, 12, -12, 0.1, 110)
   private renderer: THREE.WebGLRenderer
+  private displayPixelRatio = 0
   private ray = new THREE.Raycaster()
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   private novice = fighter('player')
@@ -254,7 +256,6 @@ export class ArenaView {
     this.scene.add(this.mageEffects.group, this.abilityEffects.group, this.facing)
     this.scene.background = new THREE.Color(0x182025)
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
-    this.renderer.setPixelRatio(Math.min(1.65, devicePixelRatio))
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap
     this.canvas = this.renderer.domElement
@@ -355,10 +356,12 @@ export class ArenaView {
     const vertical = Math.max(11, 15.8 / aspect)
     Object.assign(this.camera, { left: -vertical * aspect, right: vertical * aspect, top: vertical, bottom: -vertical })
     this.camera.updateProjectionMatrix()
-    this.renderer.setSize(width, height)
-    this.pathCasting?.setSize(width, height, this.renderer.getPixelRatio())
-    this.cinematics?.setSize(width, height, this.renderer.getPixelRatio())
-    this.linearExt?.setSize(width, height, this.renderer.getPixelRatio())
+    const ratio = worldPixelRatio(width, height, 1.65)
+    this.displayPixelRatio = window.devicePixelRatio
+    this.renderer.setDrawingBufferSize(width, height, ratio)
+    this.pathCasting?.setSize(width, height, ratio)
+    this.cinematics?.setSize(width, height, ratio)
+    this.linearExt?.setSize(width, height, ratio)
     if (this.gen2Active) this.gen2.get(this.gen2Active)?.setSize(width, height)
   }
 
@@ -594,6 +597,7 @@ export class ArenaView {
   }
 
   render(game: Game, aim: AimIndicator | null, time: number, simulationDelta = 0) {
+    if (this.displayPixelRatio !== window.devicePixelRatio) this.resize()
     this.syncWorld(game)
     const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
     const elapsed = THREE.MathUtils.clamp(time - (this.priorViewTime ?? time), 0, 0.1)

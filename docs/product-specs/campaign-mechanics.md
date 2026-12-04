@@ -70,6 +70,18 @@ Three.js renders a 3D world with animated 3D character models loaded from GLB fi
 
 Keep the fixed angle as the baseline for dungeon design. Test whether players can see their character, the relevant exit, and nearby attack telegraphs at default zoom and on smaller desktop windows. Check pillar occlusion in the Cistern before deciding whether the camera needs additional controls.
 
+## Display layout and fullscreen
+
+| Decision | Player experience |
+| --- | --- |
+| Windowed play is the default | The game uses the browser’s available width and height. The arena takes the space between the heading and the combat HUD. Resizing the window reflows the controls and resizes the arena. |
+| Fullscreen is optional | Select **Fullscreen** in the top bar to use the whole display. Settings, Inventory, and other dialogs stay accessible. Select **Exit fullscreen** or use the browser’s fullscreen exit control to return to windowed play. |
+| The HUD adapts to the screen | On wide screens the campaign skill bar sits near the bottom center, with health, mana, and level on the left. On narrow screens the character status and skills stack, and top-bar actions wrap. Very short windows can scroll so the arena retains a usable height. |
+| The camera adapts without stretching the scene | The same fixed-angle camera and zoom controls apply in both display modes. A wider arena can show more to the sides. Check that the character, nearby threats, and attack telegraphs stay readable on smaller windows. |
+| 3D resolution scales independently of the HUD | The world renderer has a budget of 2560 × 1440 pixels, about 3.7 million pixels. A wide or high-DPI display can use a larger arena while the browser keeps HUD text and controls at its normal display resolution. Quick Cast and click-to-move continue to use the on-screen cursor position. |
+
+See the [rendering decisions](../design-docs/rendering-and-vfx.md#viewport-and-render-resolution) for the resolution policy and the [completed display checks](../exec-plans/completed/viewport-and-fullscreen.md) for tested window sizes and fullscreen behavior.
+
 ## UX
 
 During combat, players should be able to tell what is about to happen, what they can do, and whether their action worked. Use these checks when reviewing Ruined Floodgate and later dungeons.

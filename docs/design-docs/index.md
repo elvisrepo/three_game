@@ -7,6 +7,6 @@ Use the [C4 system design](c4-sys-design/README.md) to trace the system boundary
 | Decision | Scope |
 | --- | --- |
 | [Durable character gear](../adr/0001-durable-character-inventory.md) | Gear ownership and checkpoint rollback with a shared vault. |
-| [Rendering and VFX](rendering-and-vfx.md) | How the campaign and Spell Lab share gameplay, where the Gen 2 renderer fits, and why its WebGL 2 fallback matters. |
+| [Rendering and VFX](rendering-and-vfx.md) | Renderer choices for the campaign and Spell Lab, WebGL 2 fallback, and the viewport and render-resolution policy. |
 
 Record the human owner’s decision and rationale when a structural choice changes. Link the affected architecture contract and verification checks.

@@ -27,3 +27,4 @@ Keep each plan with its baseline, next action, agreed acceptance criteria, and e
 | Completed | [Reduce the Gen 2 first-cast hitch](completed/gen2-first-cast-hitch.md) |
 | Completed | [City Vault](completed/city-vault.md) |
 | Completed | [Sunken Crucible prototype](completed/sunken-crucible-prototype.md) |
+| Completed | [Viewport and fullscreen](completed/viewport-and-fullscreen.md) |
