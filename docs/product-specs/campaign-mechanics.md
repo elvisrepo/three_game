@@ -1,6 +1,6 @@
 # Campaign objective and mechanics
 
-Floodgate is a single-player isometric action RPG for desktop web browsers. The current objective is to clear the three Briarfields camps, defeat the Stone Guardian in its outdoor clearing, and claim the reward. Floodgate City is the hub. The City Portal leads to Sunken Crucible after the Guardian falls. [First playable chapter](first-playable-chapter.md)
+Floodgate is a single-player isometric action RPG for desktop web browsers. Clear the three Briarfields camps and defeat the Stone Guardian in its outdoor clearing. Then return to Floodgate City and use the City Portal to enter Sunken Crucible, defeat Veyr, and claim his reward. [First playable chapter](first-playable-chapter.md) · [Sunken Crucible](sunken-crucible.md)
 
 Players kill enemies to gain XP, level up to unlock skills, and equip drops. One pass at ×1 XP reaches level 10 before the Guardian fight and level 12 after it. Guardian loot gives players a reason to replay and try other classes.
 
