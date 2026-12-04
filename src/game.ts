@@ -1,8 +1,8 @@
 import type { DrawnSpellId } from './path-casting'
 import { distance, type Point } from './navigation'
-import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, firstDungeonXp,
+import { dungeonXp, hasGuardianClear, kits, levelFor, mastery, masteryLevel, maxXp, firstDungeonXp,
   specializationLevel, specializations, type ClassName, type Specialization } from './progression'
-import { bossDungeons, fieldCamps, fieldGuardian, inDungeon, isBossEnemy, isBossRoom, regions, sealedCrucible,
+import { bossDungeons, cityPortal, crucibleClearSpawn, fieldCamps, fieldGuardian, inDungeon, isBossEnemy, isBossRoom, regions, sealedCrucible,
   type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
 import { dragonStrike, dragonTiming, flightPosition } from './dragon'
@@ -114,13 +114,14 @@ export class Game {
   playerAction: PlayerAction | null = null
   notice = 'Follow the Briarfields Gate to start earning XP.'
   phase: 'fighting' | 'defeated' | 'cleared' = 'fighting'
-  pendingLandmark: Exclude<LandmarkId, 'portal'> | null = null
+  pendingLandmark: Exclude<LandmarkId, 'portal' | 'return-portal'> | null = null
   specializationOpen = false
   portalOpen = false
   dungeonClears = 0
   pumpworksClears = 0
   heroicClears = 0
   dragonClears = 0
+  crucibleClears = 0
   specialization: Specialization | null = null
   specializationCooldown = 0
   riposteHealth = 0
@@ -153,11 +154,20 @@ export class Game {
   get region() { return this.crucibleGateClosed ? sealedCrucible : regions[this.zone] }
   get lootAtChest() {
     if (this.zone === 'field') return this.unclaimedLoot[0]
+    if (this.zone === 'crucible' && this.phase === 'cleared') return this.unclaimedLoot.find(reward => reward.dungeon === 'crucible')
     if (!isBossRoom(this.zone) || this.phase !== 'cleared') return undefined
     const dungeon = bossDungeons[this.zone]
     return this.unclaimedLoot.find(reward => reward.clear === this.dungeonClears && reward.dungeon === dungeon)
   }
-  get landmarks() { return this.spellLab ? [] : this.region.landmarks.filter(site => site.id !== 'loot' || !!this.lootAtChest) }
+  get landmarks() {
+    if (this.spellLab) return []
+    return this.region.landmarks.filter(site => {
+      if (site.id === 'loot') return !!this.lootAtChest
+      if (site.id === 'return-portal') return this.phase === 'cleared'
+      if (site.id === 'city' && this.zone === 'crucible') return this.phase !== 'cleared'
+      return true
+    })
+  }
   private get fieldClearedBefore() { return this.defeatedField.size === regions.field.enemies.length }
   get fieldObjective() {
     if (this.phase === 'cleared') return this.lootAtChest
@@ -191,7 +201,7 @@ export class Game {
   }
   get gearBonuses() { return gearStats(this.equipment) }
 
-  constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void, crucibleClass?: ClassName) {
+  constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void, private readonly crucibleClass?: ClassName) {
     if (crucibleClass) {
       this.className = crucibleClass
       this.xp = firstDungeonXp
@@ -216,7 +226,7 @@ export class Game {
     this.enter('yard')
   }
 
-  get usesCampaignSaves() { return !this.spellLab && this.zone !== 'crucible' }
+  get usesCampaignSaves() { return !this.spellLab && !this.crucibleClass }
 
   canUseAbility(id: AbilityId) {
     return !this.dodging && !this.stormAnchored && this.zone !== 'city' && (this.phase === 'fighting' || this.spellLab && this.phase === 'cleared')
@@ -311,11 +321,11 @@ export class Game {
   }
 
   snapshot(): Snapshot {
-    const zone = this.phase === 'defeated' && !inDungeon(this.zone) ? 'city' : this.zone
+    const zone = this.phase === 'defeated' && this.zone !== 'crucible' && !inDungeon(this.zone) ? 'city' : this.zone
     return { version: 5, characterId: this.characterId, ...(this.appearance ? { appearance: this.appearance } : {}),
       zone, className: this.className, xp: this.xp, fieldDefeats: [...this.defeatedField],
-      roomCleared: inDungeon(zone) && this.phase === 'cleared', dungeonClears: this.dungeonClears,
-      pumpworksClears: this.pumpworksClears, heroicClears: this.heroicClears, dragonClears: this.dragonClears, specialization: this.specialization,
+      roomCleared: (zone === 'crucible' || inDungeon(zone)) && this.phase === 'cleared', dungeonClears: this.dungeonClears,
+      pumpworksClears: this.pumpworksClears, heroicClears: this.heroicClears, dragonClears: this.dragonClears, crucibleClears: this.crucibleClears, specialization: this.specialization,
       inventory: { ...this.inventory }, equipment: { ...this.equipment },
       unclaimedLoot: this.unclaimedLoot.map(reward => ({ ...reward })) }
   }
@@ -332,15 +342,17 @@ export class Game {
     this.pumpworksClears = snapshot.pumpworksClears
     this.heroicClears = snapshot.heroicClears
     this.dragonClears = snapshot.dragonClears
+    this.crucibleClears = snapshot.crucibleClears
     this.specialization = snapshot.specialization
     this.inventory = { ...snapshot.inventory }
     this.equipment = { ...snapshot.equipment }
     this.unclaimedLoot = snapshot.unclaimedLoot.map(reward => ({ ...reward }))
     this.gearRevision++
     this.player.maxHp = this.kit.maxHp
-    const zone = snapshot.zone === 'field' ? 'field' : 'city'
-    this.enter(zone)
-    this.player.position = { ...this.region.spawn }
+    const zone = snapshot.zone === 'field' ? 'field'
+      : snapshot.zone === 'crucible' && hasGuardianClear(snapshot) ? 'crucible' : 'city'
+    this.enter(zone, zone === 'crucible' && snapshot.roomCleared)
+    this.player.position = { ...(zone === 'crucible' && snapshot.roomCleared ? crucibleClearSpawn : this.region.spawn) }
   }
 
   claimLoot(clear: number) {
@@ -529,6 +541,11 @@ export class Game {
       this.openPortal()
       return
     }
+    if (id === 'return-portal') {
+      this.enter('city')
+      this.effect(this.player.position, 1.45, 'blink')
+      return
+    }
     const locked = this.landmarkLock(id)
     if (locked) {
       this.notice = locked
@@ -552,6 +569,23 @@ export class Game {
   }
 
   closePortal() { this.portalOpen = false }
+
+  get crucibleUnlocked() { return hasGuardianClear(this) }
+
+  enterCrucible() {
+    if (!this.portalOpen || this.zone !== 'city' || !this.player.hp || !this.usesCampaignSaves || !this.crucibleUnlocked) return false
+    this.enter('crucible')
+    this.effect(this.player.position, 1.45, 'blink')
+    return true
+  }
+
+  get crucibleObjective() {
+    if (this.phase === 'cleared') return this.lootAtChest
+      ? 'Veyr defeated. Collect his loot and use the portal to return to Floodgate City.'
+      : 'Veyr defeated. Use the portal to return to Floodgate City.'
+    if (this.crucibleGateClosed) return this.region.subtitle
+    return this.crucibleArenaEntered ? 'Defeat Veyr, the Crucible Mage.' : 'Cross the lava bridge to reach Veyr.'
+  }
 
   openSpecialization() {
     if (!this.usesCampaignSaves || this.zone !== 'city' || !this.canSpecialize || !this.player.hp
@@ -586,7 +620,7 @@ export class Game {
     this.zone = zone
     const spawn = zone === 'city' && arriving
       ? previous === 'field' ? { x: 0, z: -6.5 }
-        : { x: 7.3, z: 5.6 }
+        : previous === 'crucible' ? { x: cityPortal.x + 2.15, z: cityPortal.z } : { x: 7.3, z: 5.6 }
       : this.region.spawn
     Object.assign(this.player, { position: { ...spawn }, hp: this.player.maxHp, facing: Math.PI, flash: 0, swing: 0, moving: false })
     this.mana = manaRules.maximum
@@ -623,6 +657,7 @@ export class Game {
     this.notice = zone === 'city'
       ? this.canSpecialize ? 'Open Specialization to choose an advanced skill.' : 'Follow the Briarfields Gate north.'
       : zone === 'field' ? this.phase === 'cleared' ? 'The Briarfields are clear.' : 'Follow the trail between the campfires.'
+        : zone === 'crucible' && roomCleared ? 'Veyr falls. The Sunken Crucible is clear.'
         : roomCleared ? (isBossRoom(zone) ? this.lootAtChest
           ? 'Dungeon cleared. Collect the chest.' : 'Dungeon cleared. Return to Floodgate City.'
           : 'Passage opened. Continue through the north gate.')
@@ -1094,6 +1129,7 @@ export class Game {
   }
 
   private hurtEnemy(enemy: Enemy, damage: number, direct = true) {
+    if (!enemy.hp) return
     enemy.active = true
     enemy.flash = 0.17
     const extra = direct && this.passive === 'Chill damage' && enemy.slowed > 0 ? 7 : 0
@@ -1130,7 +1166,9 @@ export class Game {
       this.phase = 'cleared'
       if (this.zone === 'crucible') {
         this.crucibleSeal = null
-        this.notice = 'Veyr falls. The Sunken Crucible is clear.'
+        if (this.usesCampaignSaves) this.awardBossReward('crucible', 'Veyr defeated')
+        else this.notice = 'Veyr falls. The Sunken Crucible is clear.'
+        this.playCue?.('passage-open')
       } else if (this.zone === 'field') {
         if (enemy.kind === 'guardian') {
           this.awardBossReward('floodgate', 'Stone Guardian defeated')
@@ -1159,6 +1197,7 @@ export class Game {
     if (dungeon === 'pumpworks') this.pumpworksClears++
     if (dungeon === 'heroic') this.heroicClears++
     if (dungeon === 'embervault') this.dragonClears++
+    if (dungeon === 'crucible') this.crucibleClears++
     this.unclaimedLoot.push({ id: campaignId(), clear: this.dungeonClears, item: rollDungeonLoot(dungeon, Math.random(), this.className), dungeon })
     this.gearRevision++
     const learned = this.masterySkill
@@ -1296,7 +1335,7 @@ export class Game {
       }
     }
     walk(player, this.path, 6.1 * dt)
-    if (this.zone === 'crucible' && !this.crucibleArenaEntered && !this.crucibleGateClosed
+    if (this.zone === 'crucible' && this.phase === 'fighting' && !this.crucibleArenaEntered && !this.crucibleGateClosed
       && player.position.z < crucibleBridge.far) {
       this.crucibleArenaEntered = true
       player.hp = player.maxHp

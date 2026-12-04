@@ -8,5 +8,5 @@ These specs describe the intended player experience. Use the [project status](..
 | [Campaign objective and mechanics](campaign-mechanics.md) | Campaign victory, progression, outdoor encounters, and the shared City Vault. |
 | [Floodgate preproduction](pre-production.md) | Design pillars, Briarfields pacing, feature priorities, and the proposed Pyromancer playtest. |
 | [Game assets](game-assets.md) | Current 3D assets and the proposed art and sound pass for Ruined Floodgate. |
-| [Sunken Crucible](sunken-crucible.md) | Retired prototype design for Veyr’s arena and approach. |
+| [Sunken Crucible](sunken-crucible.md) | The first campaign dungeon, with Veyr as its boss. |
 | [Storm Dragon](storm-dragon.md) | Star Fragments, the first four class skills, and how they scale during a Briarfields visit. |

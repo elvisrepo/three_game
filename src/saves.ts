@@ -1,4 +1,4 @@
-import { dungeonXp, isSpecialization, masteryLevel, firstDungeonLevel, levelFor, maxXp, firstDungeonXp,
+import { dungeonXp, hasGuardianClear, isSpecialization, masteryLevel, firstDungeonLevel, levelFor, maxXp, firstDungeonXp,
   specializationLevel, specializations, type ClassName, type Specialization } from './progression'
 import { inDungeon, regions, type Zone } from './world'
 import { campaignId, canEquipItem, equipmentForInventory, gearSlots, isItemId, itemDefinition, lootClaimKey, rollDungeonLoot,
@@ -19,6 +19,7 @@ export type Snapshot = {
   pumpworksClears: number
   heroicClears: number
   dragonClears: number
+  crucibleClears: number
   specialization: Specialization | null
   inventory: Inventory
   equipment: Equipment
@@ -51,7 +52,7 @@ export function readSnapshot(value: unknown): Snapshot | null {
   if (!value || typeof value !== 'object') return null
   const data = value as Omit<Partial<Snapshot>, 'version' | 'className'> & { version?: unknown; className?: ClassName | 'Novice' }
   if ((data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4 && data.version !== 5)
-    || typeof data.zone !== 'string' || data.zone === 'crucible' || !Object.hasOwn(regions, data.zone)) return null
+    || typeof data.zone !== 'string' || !Object.hasOwn(regions, data.zone)) return null
   if (data.characterId !== undefined && !isCampaignId(data.characterId)) return null
   if (data.appearance !== undefined && data.appearance !== 'storm-dragon') return null
   if (data.className !== 'Novice' && data.className !== 'Warrior' && data.className !== 'Mage' && data.className !== 'Archer') return null
@@ -65,10 +66,12 @@ export function readSnapshot(value: unknown): Snapshot | null {
     || pumpworksClears < 0 || pumpworksClears > data.dungeonClears) return null
   const heroicClears = data.version === 4 || data.version === 5 ? data.heroicClears : 0
   const dragonClears = data.version === 5 ? data.dragonClears : 0
+  const crucibleClears = data.version === 5 && data.crucibleClears !== undefined ? data.crucibleClears : 0
   const specialization = data.version === 4 || data.version === 5 ? data.specialization : null
   if (typeof heroicClears !== 'number' || !Number.isSafeInteger(heroicClears)
     || heroicClears < 0 || typeof dragonClears !== 'number' || !Number.isSafeInteger(dragonClears) || dragonClears < 0
-    || heroicClears + pumpworksClears + dragonClears > data.dungeonClears) return null
+    || !Number.isSafeInteger(crucibleClears) || crucibleClears < 0
+    || heroicClears + pumpworksClears + dragonClears + crucibleClears > data.dungeonClears) return null
   if (specialization !== null && (!isSpecialization(specialization)
     || specializations[specialization].className !== data.className || levelFor(data.xp) < specializationLevel)) return null
   if (data.zone === 'heroic' && (!specialization || !pumpworksClears)) return null
@@ -102,7 +105,7 @@ export function readSnapshot(value: unknown): Snapshot | null {
       const dungeon = data.version === 2 ? 'floodgate' : reward.dungeon
       if (dungeon !== 'floodgate' && dungeon !== 'pumpworks'
         && !(dungeon === 'heroic' && (data.version === 4 || data.version === 5))
-        && !(dungeon === 'embervault' && data.version === 5)) return null
+        && !((dungeon === 'embervault' || dungeon === 'crucible') && data.version === 5)) return null
       clears.add(reward.clear)
       unclaimedLoot.push({ clear: reward.clear, item: reward.item, dungeon, ...(reward.id ? { id: reward.id } : {}) })
     }
@@ -117,11 +120,21 @@ export function readSnapshot(value: unknown): Snapshot | null {
       ? Math.max(data.xp, firstDungeonXp + dungeonXp.floodgate) : data.xp
   if ((data.zone === 'intake' || data.zone === 'furnace')
     && (data.dungeonClears <= pumpworksClears + heroicClears + dragonClears || levelFor(xp) < masteryLevel)) return null
+  const progress = { dungeonClears: data.dungeonClears, pumpworksClears, heroicClears, dragonClears, crucibleClears }
+  const zone = data.zone === 'field' ? 'field'
+    : data.zone === 'crucible' && hasGuardianClear(progress) ? 'crucible' : 'city'
+  if (zone === 'crucible' && data.roomCleared && data.crucibleClears === undefined
+    && progress.dungeonClears < Number.MAX_SAFE_INTEGER) {
+    // A checkpoint recorded before Veyr dropped gear can still claim one reward.
+    const clear = ++progress.dungeonClears
+    const seed = Math.imul(clear, 0x9e3779b9) >>> 0
+    unclaimedLoot.push({ clear, item: rollDungeonLoot('crucible', seed / 0x100000000, className), dungeon: 'crucible' })
+    progress.crucibleClears = 1
+  }
   return { version: 5, ...(data.characterId ? { characterId: data.characterId } : {}),
-    ...(data.appearance ? { appearance: data.appearance } : {}), zone: data.zone === 'field' ? 'field' : 'city', className, xp,
+    ...(data.appearance ? { appearance: data.appearance } : {}), zone, className, xp,
     fieldDefeats: [...new Set(data.fieldDefeats.filter(id => defeats.has(id)))],
-    roomCleared: false, dungeonClears: data.dungeonClears, pumpworksClears,
-    heroicClears, dragonClears, specialization, inventory, equipment, unclaimedLoot }
+    roomCleared: zone === 'crucible' && data.roomCleared, ...progress, specialization, inventory, equipment, unclaimedLoot }
 }
 
 function isCampaignId(value: unknown): value is string {

@@ -2,10 +2,15 @@ export type ClassName = 'Warrior' | 'Mage' | 'Archer'
 export const firstDungeonLevel = 10
 export const masteryLevel = 12
 export const specializationLevel = 15
+export function hasGuardianClear(progress: {
+  dungeonClears: number; pumpworksClears: number; heroicClears: number; dragonClears: number; crucibleClears: number
+}) {
+  return progress.dungeonClears > progress.pumpworksClears + progress.heroicClears + progress.dragonClears + progress.crucibleClears
+}
 const thresholds = [0, 30, 72, 118, 170, 228, 289, 354, 424, 500, 630, 780, 975, 1200, 1475]
 export const firstDungeonXp = thresholds[firstDungeonLevel - 1]
 export const maxXp = thresholds[thresholds.length - 1]
-export const dungeonXp = { floodgate: 280, pumpworks: 430, heroic: 0, embervault: 0 } as const
+export const dungeonXp = { floodgate: 280, pumpworks: 430, heroic: 0, embervault: 0, crucible: 0 } as const
 export const mastery = {
   Warrior: { name: 'Seismic Slam', description: 'Damage nearby enemies and stagger regular foes for 1.5 seconds.', radius: 3.5, damage: 58, cooldown: 8 },
   Mage: { name: 'Blink', description: 'Teleport instantly toward your cursor, up to 6.2 units. With the cursor outside the game view, Blink straight ahead.', radius: 0.65, range: 6.2, cooldown: 7 },

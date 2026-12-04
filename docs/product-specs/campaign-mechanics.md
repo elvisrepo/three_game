@@ -1,12 +1,12 @@
 # Campaign objective and mechanics
 
-Floodgate is a single-player isometric action RPG for desktop web browsers. The current objective is to clear the three Briarfields camps, defeat the Stone Guardian in its outdoor clearing, and claim the reward. Floodgate City is the hub and the City Portal is reserved for future destinations. [First playable chapter](first-playable-chapter.md)
+Floodgate is a single-player isometric action RPG for desktop web browsers. The current objective is to clear the three Briarfields camps, defeat the Stone Guardian in its outdoor clearing, and claim the reward. Floodgate City is the hub. The City Portal leads to Sunken Crucible after the Guardian falls. [First playable chapter](first-playable-chapter.md)
 
 Players kill enemies to gain XP, level up to unlock skills, and equip drops. One pass at ×1 XP reaches level 10 before the Guardian fight and level 12 after it. Guardian loot gives players a reason to replay and try other classes.
 
 | Mechanic | Campaign design |
 | --- | --- |
-| Space | Floodgate City is the hub. The Briarfields is the campaign combat zone. The camps and outdoor clearing use terrain, enemies, and hazards to make the player choose a route and position. |
+| Space | Floodgate City is the hub. The Briarfields is the outdoor starting zone. The camps and outdoor clearing use terrain, enemies, and hazards to make the player choose a route and position. |
 | Movement | Click a destination to walk there along a path around obstacles. Use Dodge to get clear of an attack quickly. Mage’s Blink and Archer’s Backstep provide additional movement options once unlocked. |
 | Combat resources | Health determines survival, armor reduces incoming damage, and shields absorb it. Mana pays for class skills, and individual cooldowns determine when those skills are ready again. |
 | Actions | Select an enemy for auto-attacks, cast a class skill, place an aimed ability, use an equipped trinket, or interact with a landmark. Each skill has its own targeting and timing rules. |

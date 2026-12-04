@@ -50,6 +50,7 @@ export function equipmentForInventory(equipment: Equipment, inventory: Inventory
 }
 export const dungeonNames: Record<DungeonId, string> = {
   floodgate: 'Ruined Floodgate', pumpworks: 'Ashen Pumpworks', heroic: 'Heroic Furnace', embervault: 'Embervault',
+  crucible: 'Sunken Crucible',
 }
 export const passiveText = {
   Counter: 'Return 8 damage to an attacker when shielding a hit.',
@@ -89,8 +90,9 @@ const dragonLoot: typeof guardianLoot = [
 ]
 
 export function rollDungeonLoot(dungeon: DungeonId, sample = Math.random(), className?: ClassName) {
-  const tables = { floodgate: guardianLoot, pumpworks: pumpworksLoot, heroic: heroicLoot, embervault: dragonLoot }
-  const bows: Partial<Record<DungeonId, ItemId>> = { floodgate: 'sluice-longbow', pumpworks: 'emberwood-bow', embervault: 'talon-longbow' }
+  const tables = { floodgate: guardianLoot, pumpworks: pumpworksLoot, heroic: heroicLoot, embervault: dragonLoot, crucible: pumpworksLoot }
+  const bows: Partial<Record<DungeonId, ItemId>> = { floodgate: 'sluice-longbow', pumpworks: 'emberwood-bow',
+    embervault: 'talon-longbow', crucible: 'emberwood-bow' }
   const bow = bows[dungeon]
   const source = tables[dungeon]
   const table = className === 'Archer' && bow

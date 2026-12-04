@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Game, playerMoves, type Effect, type MageEffectKind } from './game'
 import { loadCharacter, type Character } from './characters'
 import { buildCourtyard } from './courtyard'
-import { buildCity, buildField } from './regions-view'
+import { buildCity, buildCrucible, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
 import { pathSampleLimit } from './path-casting'
@@ -14,12 +14,13 @@ import type { Gen2Runtime } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
-import { regions, type EnemyKind, type Zone } from './world'
+import { crucibleReturnPortal, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
 import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
 import { sweepHalfAngle } from './guardian'
-import { crucibleTiming } from './crucible'
+import { crucibleBridge, crucibleChamber, crucibleTiming } from './crucible'
+import { CrucibleEffects } from './crucible-effects'
 import { StormDragonView, stormFlightLift } from './storm-dragon-view'
 import { worldPixelRatio } from './render-resolution'
 import { type Point } from './navigation'
@@ -211,6 +212,10 @@ export class ArenaView {
     city: buildCity(), field: buildField(), yard: buildCourtyard(),
   }
   private portal = buildPortal()
+  private crucibleExitPortal?: ReturnType<typeof buildPortal>
+  private crucibleEntranceMarker?: THREE.Group
+  private crucibleGate?: THREE.Object3D
+  private crucibleEffects?: CrucibleEffects
   private mageEffects = new MageEffects()
   private abilityEffects = new AbilityEffects()
   private facing = facingMarker()
@@ -265,7 +270,7 @@ export class ArenaView {
     for (const map of Object.values(this.maps)) this.scene.add(map.room)
     for (const [zone, region] of Object.entries(regions)) {
       for (const landmark of region.landmarks) {
-        if (landmark.id === 'loot' || landmark.id === 'portal') continue
+        if (landmark.id === 'loot' || landmark.id === 'portal' || landmark.id === 'return-portal') continue
         const site = marker(0x9adbc0)
         site.fill.material.opacity = 0.10
         site.rim.material.opacity = 0.74
@@ -296,9 +301,23 @@ export class ArenaView {
 
   private syncWorld(game: Game) {
     if (this.zone !== game.zone) {
+      if (game.zone === 'crucible' && !this.maps.crucible) {
+        const map = buildCrucible()
+        this.maps.crucible = map
+        this.crucibleGate = map.room.getObjectByName('CrucibleGate')
+        const entrance = regions.crucible.landmarks.find(site => site.id === 'city')!
+        const entranceMarker = marker(0x9adbc0)
+        placeMarker(entranceMarker, entrance.position, 0.78, 0.018)
+        this.crucibleEntranceMarker = entranceMarker.group
+        this.crucibleExitPortal = buildPortal(crucibleReturnPortal, 'Crucible return portal')
+        this.crucibleExitPortal.group.visible = false
+        this.crucibleEffects = new CrucibleEffects()
+        map.room.add(entranceMarker.group, this.crucibleExitPortal.group, this.crucibleEffects.group)
+        this.scene.add(map.room)
+      }
       this.zone = game.zone
       for (const [zone, map] of Object.entries(this.maps)) map.room.visible = zone === game.zone
-      this.scene.background = new THREE.Color(game.zone === 'field' ? 0x252f27 : 0x182025)
+      this.scene.background = new THREE.Color(game.zone === 'crucible' ? 0x131a26 : game.zone === 'field' ? 0x252f27 : 0x182025)
       const chestSite = game.region.landmarks.find(landmark => landmark.id === 'loot')
       if (chestSite) {
         placeMarker(this.rewardMarker, chestSite.position, 0.98, 0.018)
@@ -515,7 +534,7 @@ export class ArenaView {
   }
 
   zoom(delta: number) {
-    const minimumZoom = 0.85
+    const minimumZoom = this.zone === 'crucible' ? 0.72 : 0.85
     this.zoomLevel = THREE.MathUtils.clamp(this.zoomLevel * Math.exp(-delta * 0.0012), minimumZoom, 1.7)
     this.camera.zoom = this.zoomLevel
     this.camera.updateProjectionMatrix()
@@ -533,9 +552,10 @@ export class ArenaView {
   }
 
   hitsPortal(event: MouseEvent) {
-    if (this.zone !== 'city') return false
+    const portal = this.zone === 'city' ? this.portal : this.zone === 'crucible' ? this.crucibleExitPortal : undefined
+    if (!portal?.group.visible) return false
     this.aimRay(event)
-    return this.ray.intersectObject(this.portal.hit, true).length > 0
+    return this.ray.intersectObject(portal.hit, true).length > 0
   }
 
   pick(event: MouseEvent, game: Game, targetEnemies = true) {
@@ -613,10 +633,14 @@ export class ArenaView {
     this.syncWorld(game)
     const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
     const elapsed = THREE.MathUtils.clamp(time - (this.priorViewTime ?? time), 0, 0.1)
-    const blend = this.resetView ? 1 : game.spellLab ? 1 - Math.exp(-11 * elapsed) : 0.11
+    const crucible = game.zone === 'crucible'
+    const blend = this.resetView ? 1 : game.spellLab || crucible ? 1 - Math.exp(-11 * elapsed) : 0.11
     this.priorViewTime = time
-    const focusX = game.player.position.x * focus
-    const focusZ = game.zone === 'field' ? Math.min(game.player.position.z + 3, game.player.position.z * focus)
+    const sideFollow = game.player.position.z < crucibleBridge.far ? crucibleChamber.halfWidth * 0.34 : 3.2
+    const focusX = crucible ? THREE.MathUtils.clamp(game.player.position.x * 0.38, -sideFollow, sideFollow)
+      : game.player.position.x * focus
+    const focusZ = crucible ? THREE.MathUtils.clamp(game.player.position.z - 2, crucibleChamber.back + 10, 33.5)
+      : game.zone === 'field' ? Math.min(game.player.position.z + 3, game.player.position.z * focus)
       : game.player.position.z * focus
     this.cameraFocus.x += (focusX - this.cameraFocus.x) * blend
     this.cameraFocus.z += (focusZ - this.cameraFocus.z) * blend
@@ -625,6 +649,15 @@ export class ArenaView {
     this.camera.lookAt(this.cameraFocus.x, 0, this.cameraFocus.z)
     this.maps[game.zone]?.update(time)
     if (game.zone === 'city') this.portal.update(time)
+    if (crucible) {
+      if (this.crucibleGate) this.crucibleGate.position.y = game.crucibleGateClosed ? 0 : 3.25
+      this.crucibleEffects?.update(game, this.camera)
+      if (this.crucibleEntranceMarker) this.crucibleEntranceMarker.visible = game.phase !== 'cleared'
+      if (this.crucibleExitPortal) {
+        this.crucibleExitPortal.group.visible = game.phase === 'cleared'
+        if (this.crucibleExitPortal.group.visible) this.crucibleExitPortal.update(time)
+      }
+    }
     this.renderArchery(game, time)
     this.mageEffects.update(game, time)
     this.abilityEffects.update(game.abilityBook.casts, time)

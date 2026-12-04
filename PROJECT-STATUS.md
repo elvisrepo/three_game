@@ -14,7 +14,7 @@ See [Architecture](ARCHITECTURE.md) for entry points, data contracts, and regres
 
 ## World, progression, and combat
 
-The campaign includes Floodgate City and one outdoor combat zone, the Briarfields. The east, west, and north camps teach basic attacks, Dodge, and using cover to choose a target. Clearing the camps awakens the Stone Guardian in the northern clearing. It uses hammer sweeps and marked rune strikes. The animated City Portal is available with an empty destination menu.
+The campaign includes Floodgate City, the outdoor Briarfields, and Sunken Crucible. The east, west, and north camps teach basic attacks, Dodge, and using cover to choose a target. Clearing the camps awakens the Stone Guardian in the northern clearing. It uses hammer sweeps and marked rune strikes. Defeat the Stone Guardian and use the City Portal to reach Sunken Crucible. Defeat five Cinder Sentries to open the lava bridge and reach Veyr. His defeat awards one item and opens a return portal in the arena.
 
 Right-click open ground to move or an enemy to close into range and keep basic-attacking with any class. Press **A** and left-click to attack-move. The character acquires nearby visible enemies and resumes the route after combat. Quick Cast uses the cursor by default for projectile direction, ground placement, and enemy targeting. Normal Cast is available in Settings and confirms aimed skills with left-click. Space or the Dodge button gives every class a short dash with a brief window of damage immunity. Class skills consume mana, which regenerates during play. Blink uses the character’s facing when the cursor is outside the arena.
 

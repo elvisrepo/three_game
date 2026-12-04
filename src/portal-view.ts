@@ -36,10 +36,10 @@ const shaftFragment = `
   }
 `
 
-export function buildPortal() {
+export function buildPortal(position = cityPortal, name = 'City portal') {
   const group = new THREE.Group()
-  group.name = 'City portal'
-  group.position.set(cityPortal.x, 0, cityPortal.z)
+  group.name = name
+  group.position.set(position.x, 0, position.z)
 
   const arch = new THREE.Mesh(new THREE.TorusGeometry(1.37, 0.24, 14, 64),
     new THREE.MeshStandardMaterial({ color: 0x3c9fff, emissive: 0x1d74df, emissiveIntensity: 1.15, roughness: 0.37 }))

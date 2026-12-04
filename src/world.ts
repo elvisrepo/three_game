@@ -1,11 +1,11 @@
 import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
 import { crucibleBlockers, crucibleBounds, crucibleGate } from './crucible'
 
-export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic' | 'embervault'
+export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic' | 'embervault' | 'crucible'
 export type BossRoom = 'guardian' | 'furnace' | 'heroic' | 'roost'
 export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake' | 'emberhall'
 export type Zone = 'city' | 'field' | 'yard' | 'crucible' | DungeonRoom
-export type LandmarkId = Zone | 'loot' | 'portal'
+export type LandmarkId = Zone | 'loot' | 'portal' | 'return-portal'
 export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden' | 'dragon' | 'veyr' | 'demon'
 export const isBossEnemy = (kind: EnemyKind) => kind === 'guardian' || kind === 'warden' || kind === 'dragon' || kind === 'veyr'
 export function inDungeon(zone: Zone): zone is DungeonRoom {
@@ -53,6 +53,8 @@ type Landmark = { id: LandmarkId; label: string; position: Point }
 const returnGate: Landmark = { id: 'city', label: 'Return to City', position: { x: 0, z: 8.15 } }
 const northGate = { x: 0, z: -8.15 }
 export const cityPortal: Point = { x: 0.8, z: 1.15 }
+export const crucibleReturnPortal: Point = { x: 0, z: -10.4 }
+export const crucibleClearSpawn: Point = { x: 0, z: -7.4 }
 export const fieldBounds = { minX: -13, maxX: 13, minZ: -22, maxZ: 10 }
 export const fieldGuardian: EnemyDefinition = {
   id: 'stone-guardian', name: 'Stone Guardian', kind: 'guardian', position: { x: 0, z: -16.5 }, maxHp: 310, xp: 0,
@@ -110,7 +112,12 @@ type Region = {
 export const regions: Record<Zone, Region> = {
   crucible: {
     name: 'Sunken Crucible', subtitle: 'Clear the winged sentries to open the lava bridge.',
-    spawn: { x: 0.8, z: 38 }, navigation: createNavigation(crucibleBlockers, crucibleBounds), landmarks: [],
+    spawn: { x: 0.8, z: 38 }, navigation: createNavigation(crucibleBlockers, crucibleBounds),
+    landmarks: [
+      { id: 'city', label: 'Return to Floodgate City', position: { x: 0, z: 39 } },
+      { id: 'return-portal', label: 'Portal to Floodgate City', position: crucibleReturnPortal },
+      { id: 'loot', label: 'Collect Veyr’s Loot', position: { x: 3.1, z: -7.8 } },
+    ],
     enemies: [
       { id: 'veyr', name: 'Veyr, the Crucible Mage', kind: 'veyr', position: { x: 0, z: -5.35 }, maxHp: 425, xp: 0 },
       { id: 'sentry-w', name: 'Cinder Sentry', kind: 'demon', position: { x: -3.7, z: 34.0 }, maxHp: 43, xp: 0 },

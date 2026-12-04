@@ -401,3 +401,16 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
   .vfx-editor .vfx-stage { min-height: 0; }
   .vfx-editor .vfx-inspector { min-height: 0; overflow-y: auto; padding-right: 4px; scrollbar-gutter: stable; }
 }
+
+.veyr-guide-attacks { display: grid; gap: 10px; margin: 18px 0 0; }
+.veyr-guide-attacks > div { padding: 12px; border: 1px solid var(--edge); border-radius: 7px; background: #222b22; }
+.veyr-guide-attacks dt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; font-weight: 700; }
+.veyr-guide-attacks strong { color: #ffc78a; font-size: .8rem; }
+.veyr-guide-attacks dd { margin: 7px 0 0; color: #c5cec3; font-size: .88rem; line-height: 1.45; }
+.portal-destinations { list-style: none; display: grid; gap: 8px; margin: 13px 0 0; padding: 0; }
+.portal-destinations li {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px;
+  border: 1px solid #394e5d; border-radius: 7px; background: #1e2b33;
+}
+.portal-destinations li > div:first-child { display: grid; gap: 4px; }
+.portal-destinations li > div:first-child span { color: #bac9ce; font-size: .76rem; }

@@ -1,6 +1,6 @@
 # First playable chapter
 
-Choose a class in Floodgate City, learn its starter skills in the Briarfields, defeat the Stone Guardian, and keep the reward for the next session. The chapter takes place in one outdoor combat zone. The City Portal is available for future destinations and currently opens a menu with no destinations.
+Choose a class in Floodgate City, learn its starter skills in the Briarfields, defeat the Stone Guardian, and keep the reward for the next session. The chapter takes place in one outdoor combat zone. The Guardian victory unlocks Sunken Crucible at the City Portal. [Sunken Crucible](sunken-crucible.md)
 
 | Stage | Encounter | What the player learns |
 | --- | --- | --- |

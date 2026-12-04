@@ -8,7 +8,9 @@ The campaign draws on the progression loop of Warcraft III custom ORPG maps such
 
 Choose Warrior, Mage, or Archer in Floodgate City. Follow the north gate to the Briarfields, clear three camps, and defeat the Stone Guardian in the same outdoor zone. Claim its random reward and equip it, store it in the shared City Vault, or replay with another class. Strength, Agility, Intelligence, and other stats affect combat, and some items grant active or passive effects.
 
-The Briarfields is the only campaign combat zone. The City Portal has no destinations for now. Save & Load, the shared City Vault, class mastery, and two specializations per class are available. Storm Dragon has four active skills and Star Fragments. Finish and balance the solo route before evaluating AI companions or online co-op. [Project status](../../PROJECT-STATUS.md) · [Campaign mechanics](campaign-mechanics.md) · [First playable chapter](first-playable-chapter.md) · [Storm Dragon](storm-dragon.md)
+The Briarfields is the outdoor starting zone. Save & Load, the shared City Vault, class mastery, and two specializations per class are available. Storm Dragon has four active skills and Star Fragments. Finish and balance the solo route before evaluating AI companions or online co-op. [Project status](../../PROJECT-STATUS.md) · [Campaign mechanics](campaign-mechanics.md) · [First playable chapter](first-playable-chapter.md) · [Storm Dragon](storm-dragon.md)
+
+The first dungeon is the Sunken Crucible. The City Portal opens it after the Stone Guardian falls. Veyr is its boss. His beam rewards using cover, and his Burning Seal forces the player to move when that cover becomes dangerous. [Sunken Crucible](sunken-crucible.md)
 
 ## Design pillars
 

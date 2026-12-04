@@ -56,6 +56,76 @@ test('G1: the city portal stays accessible and retired dungeon checkpoints resum
   }
 })
 
+test('G1: defeating the Guardian unlocks the Crucible for the same campaign character', () => {
+  const game = restore({ appearance: 'storm-dragon', className: 'Mage', xp: maxXp,
+    dungeonClears: 2, pumpworksClears: 1, dragonClears: 1 })
+  const characterId = game.characterId
+  game.openPortal()
+  assert.equal(game.crucibleUnlocked, false)
+  assert.equal(game.enterCrucible(), false)
+  assert.equal(readSnapshot({ ...game.snapshot(), zone: 'crucible' }).zone, 'city')
+  game.closePortal()
+  game.enter('field')
+  for (const enemy of game.enemies) game.hurtEnemy(enemy, enemy.hp)
+  const guardian = game.enemies.at(-1)
+  game.hurtEnemy(guardian, guardian.hp)
+  game.enter('city')
+  assert.equal(game.enterCrucible(), false, 'Travel requires an open portal')
+  game.openPortal()
+  assert.equal(game.enterCrucible(), true)
+  assert.equal(game.usesCampaignSaves, true)
+  assert.equal(game.zone, 'crucible')
+  assert.equal(game.characterId, characterId)
+  assert.equal(game.appearance, 'storm-dragon')
+  assert.equal(game.xp, maxXp)
+  assert.equal(game.unclaimedLoot.length, 1, 'The Guardian reward follows the player')
+
+  const checkpoint = readSnapshot(game.snapshot())
+  const resumed = new Game()
+  resumed.restore(checkpoint)
+  assert.equal(resumed.zone, 'crucible')
+  assert.equal(resumed.enemies.filter(enemy => enemy.hp).length, 6)
+  assert.equal(resumed.crucibleGateClosed, true)
+  resumed.approach('return-portal')
+  assert.equal(resumed.zone, 'crucible')
+  assert.equal(resumed.landmarks.some(site => site.id === 'return-portal'), false)
+
+  for (const sentry of resumed.enemies.filter(enemy => enemy.kind === 'demon')) resumed.hurtEnemy(sentry, sentry.hp)
+  const veyr = resumed.enemies.find(enemy => enemy.kind === 'veyr')
+  resumed.hurtEnemy(veyr, veyr.hp)
+  resumed.hurtEnemy(veyr, 1)
+  assert.equal(resumed.crucibleClears, 1)
+  const reward = resumed.lootAtChest
+  assert.equal(reward.dungeon, 'crucible')
+  assert.equal(resumed.unclaimedLoot.filter(drop => drop.dungeon === 'crucible').length, 1)
+  resumed.restore(readSnapshot(resumed.snapshot()))
+  assert.equal(resumed.phase, 'cleared')
+  assert.match(resumed.crucibleObjective, /Veyr defeated/)
+  assert.deepEqual(resumed.lootAtChest, reward)
+  assert.equal(resumed.landmarks.some(site => site.id === 'return-portal'), true)
+  assert.equal(resumed.claimLoot(reward.clear), true)
+  assert.equal(resumed.claimLoot(reward.clear), false)
+  resumed.approach('return-portal')
+  assert.equal(resumed.zone, 'city')
+  assert.equal(resumed.inventory[reward.item], 1)
+})
+
+test('G3: an older cleared Crucible checkpoint gets a stable one-time reward', () => {
+  const { crucibleClears, ...snapshot } = new Game().snapshot()
+  const old = { ...snapshot, className: 'Archer', zone: 'crucible', xp: 780, roomCleared: true, dungeonClears: 1 }
+  const migrated = readSnapshot(old)
+  assert.equal(migrated.crucibleClears, 1)
+  assert.equal(migrated.dungeonClears, 2)
+  assert.equal(migrated.unclaimedLoot.length, 1)
+  assert.equal(migrated.unclaimedLoot[0].dungeon, 'crucible')
+  assert.deepEqual(readSnapshot(old), migrated)
+  assert.deepEqual(readSnapshot(migrated), migrated)
+  const game = new Game()
+  game.restore(migrated)
+  assert.equal(game.claimLoot(migrated.unclaimedLoot[0].clear), true)
+  assert.deepEqual(readSnapshot(game.snapshot()).unclaimedLoot, [])
+})
+
 test('G2: all classes start at level 1 and can awaken the Stone Guardian in Briarfields', () => {
   for (const className of ['Warrior', 'Mage', 'Archer']) {
     const game = restore({ className, xp: 0 })
@@ -482,7 +552,7 @@ test('G13: Veyr’s beam stops at cover and a marked pier burns during recovery'
   const health = game.player.hp
   const veyr = game.enemies[0]
   assert.equal(game.usesCampaignSaves, false)
-  assert.equal(readSnapshot(game.snapshot()), null)
+  assert.equal(readSnapshot(game.snapshot()).zone, 'city')
   for (const sentry of game.enemies.slice(1)) game.hurtEnemy(sentry, sentry.hp)
   game.player.position = { x: 0, z: 4.65 }
   game.step(0.4)

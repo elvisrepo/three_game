@@ -2,11 +2,13 @@
 
 The Sunken Crucible is a flooded underground forge. Its dungeon encounters teach players to use terrain to avoid attacks, then to move when the same terrain becomes dangerous.
 
-## Dungeon prototype
+## Campaign placement
 
-Open the **Sunken Crucible** link in the development build. Pick a level-10 Warrior, Mage, or Archer from the header. The encounter uses ordinary combat, movement, mana, and Dodge. Progress and equipment in this practice encounter are temporary.
+The Sunken Crucible is the first campaign dungeon and **Veyr, the Crucible Mage** is its boss. Defeat the Stone Guardian in the Briarfields, return to Floodgate City, and select **Sunken Crucible** at the City Portal. A fresh character reaches level 12 after the Guardian at standard XP. [First playable chapter](first-playable-chapter.md)
 
-The **Storm Dragon** preset uses the level-10 Mage kit. Its Spell Lab link opens the same appearance for spell testing.
+## Dungeon route
+
+The portal brings the active character, including equipped gear and unlocked skills. Reloading or retrying an unfinished run starts at the entrance. The entrance exit is available during a run. A completed encounter stays cleared when reloaded, and the character resumes near the boss reward and return portal.
 
 The dungeon is a continuous 50-unit route from the entry hall to the forge arena. Five Cinder Sentries guard the entrance. Their original rigged models have broad bat wings, hooked horns, clawed hands and feet, red waistcloth, and ember-tipped tails. Their wings fold as they move and spread as they wind up a claw strike.
 
@@ -20,8 +22,16 @@ The boss platform is 34 by 26 world units, with open side lanes and three rune-c
 | Burning Seal | Veyr marks the nearest pier with a rune circle and erupts after 1.24 seconds for 30 base damage. The circle burns through 2.75 seconds of recovery and deals 11 per tick, for up to 74 total. Leave the circle when the rune appears. |
 | Recovery | Veyr lowers his hands. Use the opening to reposition, close the gap, or fire from a clear angle. |
 
-Open **Veyr’s attacks** to review damage, timing, and avoidance. The guide pauses the encounter on demand.
+Open **Veyr’s attacks** to pause the encounter and review damage, timing, and ways to avoid each attack.
+
+## Victory and rewards
+
+Defeating Veyr opens a **Portal to Floodgate City** in his arena. Click it to return. The victory adds one item to Veyr’s chest and to the unclaimed rewards list in Inventory. You can use the portal first and claim the item later from Inventory.
+
+The current loot pool uses Cinder Prism, Heat Sink, Stokesmith Plate, and Emberglass Focus. Archer weapon rolls use Emberwood Bow. The item is rolled once per clear and saved until claimed. Older checkpoints that already recorded Veyr’s defeat receive a single saved reward when loaded.
+
+The working tree based on `e955a9e` passed all 27 regression tests, TypeScript, and the production build. A disposable Chrome 156 profile verified the City Portal unlock, bridge gate, Veyr’s defeat, chest claim after a reload, and travel by clicking the arena portal. Reloading the same old cleared checkpoint after claiming its reward kept the owned item count and showed an empty reward list.
 
 ## Later dungeon work
 
-The covered and exposed approaches discussed for the Spillway and Splitworks are options for a later level-design pass. Use the entrance, bridge, and Veyr playtest to decide where they would fit and how the Crucible should unlock in the campaign.
+The covered and exposed approaches discussed for the Spillway and Splitworks are options for a later level-design pass. Use the entrance, bridge, and Veyr playtest to decide where they would fit in the route.

@@ -17,6 +17,7 @@ import { drawnSpellIds, isDrawnSpell, pathSampleLimit, pathSampleSpacing, prepar
 import { linearExtSpellIds, isLinearExtSpell } from './linear-ext-spells'
 import { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds, isGen2Bank, type Gen2Bank } from './gen2-spells'
 import { createSpellPreview } from './spell-preview'
+import { crucibleDamage, crucibleTiming } from './crucible'
 import { stormKeys, stormSkills, type StormSkill } from './storm-dragon'
 
 const html = (id: string) => document.getElementById(id)!
@@ -328,7 +329,7 @@ function updateLandmarks() {
   }
   sites.forEach((site, index) => {
     const node = landmarkButtons[index]
-    const labelHeight = site.id === 'portal' ? 3.42 : site.id === 'loot' ? 0.86 : 0.55
+    const labelHeight = site.id === 'portal' || site.id === 'return-portal' ? 3.42 : site.id === 'loot' ? 0.86 : 0.55
     const { left, top } = view.project(site.position, labelHeight)
     node.style.left = Math.max(9, Math.min(91, left)) + '%'
     node.style.top = Math.max(7, Math.min(86, top)) + '%'
@@ -357,9 +358,10 @@ function updateHud(testLoadout = false) {
     : labBank === 'linear-ext' ? 'Aim with the cursor and press 1–7 to cast. Press 8, 9, or 0 to toggle a self-buff.'
     : isGen2Bank(labBank) ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.')
-    : game.zone === 'field' ? game.fieldObjective : game.region.subtitle)
+    : game.zone === 'crucible' ? game.crucibleObjective : game.zone === 'field' ? game.fieldObjective : game.region.subtitle)
+  button('open-veyr-guide').hidden = game.zone !== 'crucible'
   setText(hud.resetLabel, game.spellLab || game.zone === 'yard' ? 'Restart encounter'
-    : game.zone === 'field' ? 'Restart Briarfields' : 'Return to spawn')
+    : game.zone === 'crucible' ? 'Restart Sunken Crucible' : game.zone === 'field' ? 'Restart Briarfields' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + game.encounterSize)
   setText(hud.notice, game.notice)
   const classLabel = game.specialization ?? game.className
@@ -448,8 +450,9 @@ function updateHud(testLoadout = false) {
   if (defeated) {
     setText(hud.endTitle, 'You fell')
     setText(hud.endMessage, game.spellLab ? 'Reset the encounter to restore health and clear spell cooldowns.'
-      : 'Respawn in Floodgate City. Your earned XP is kept.')
-    setText(hud.retry, game.spellLab ? 'Reset encounter' : 'Respawn in City')
+      : game.zone === 'crucible' ? 'Retry from the dungeon entrance with full health.'
+        : 'Respawn in Floodgate City. Your earned XP is kept.')
+    setText(hud.retry, game.spellLab ? 'Reset encounter' : game.zone === 'crucible' ? 'Retry dungeon' : 'Respawn in City')
     if (justEnded) hud.retry.focus()
   }
   openSpecialization.hidden = !game.usesCampaignSaves || game.zone !== 'city' || !game.canSpecialize
@@ -499,6 +502,7 @@ async function start() {
   const vault = createVault(game, menu)
   view = new ArenaView(world, game)
   const portal = createPortalMenu(game)
+  const veyrGuide = createVeyrGuide()
   const canvas = view.canvas
   const labLink = html('spell-lab-link') as HTMLAnchorElement
   labLink.hidden = !labAvailable
@@ -512,7 +516,7 @@ async function start() {
     if (vfxEditor?.dialog.open) return
     pointer = event
     if (pathDrawing?.mode === 'key' || pathDrawing?.pointerId === event.pointerId) addPathPoint(event)
-    world.classList.toggle('portal-hover', game.zone === 'city' && view.hitsPortal(event))
+    world.classList.toggle('portal-hover', view.hitsPortal(event))
   })
   canvas.addEventListener('pointerleave', () => {
     if (game.spellLab && pointer) rememberLabAim(pointer, true)
@@ -523,11 +527,13 @@ async function start() {
     if (vfxEditor?.dialog.open) return
     pointer = event
     if (game.phase === 'defeated') return
-    if (game.zone === 'city' && (rightClick || !aiming) && view.hitsPortal(event)) {
+    if ((rightClick || !aiming) && view.hitsPortal(event)) {
       event.preventDefault()
       aiming = null
-      game.openPortal()
-      portal.update()
+      if (game.zone === 'city') {
+        game.openPortal()
+        portal.update()
+      } else game.approach('return-portal')
       return
     }
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
@@ -582,7 +588,7 @@ async function start() {
       && event.type === 'contextmenu' && event.button === -1 && event.clientX <= 1 && event.clientY <= 1
     const click = lostPosition ? pointer : event
     if (!click || (!lostPosition && event.button !== 2) || spellLoadingVisible() || specializationDialog.open
-      || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
+      || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
     if (click.target instanceof Element && click.target.closest('button, a, dialog, input, select, textarea')) return
     const { clientX, clientY } = click
     const { timeStamp } = event
@@ -640,7 +646,7 @@ async function start() {
   specializationDialog.addEventListener('close', () => game.closeSpecialization())
   window.addEventListener('keydown', event => {
     if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || specializationDialog.open
-      || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
+      || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
     if (event.key === ' ') {
       event.preventDefault()
       if (!event.repeat) dodge()
@@ -701,7 +707,7 @@ async function start() {
   window.addEventListener('keyup', event => {
     if (pathDrawing?.mode !== 'key' || (event.code || event.key) !== pathDrawing.key) return
     event.preventDefault()
-    if (spellLoadingVisible() || specializationDialog.open || game.portalOpen || menu.paused || inventory.paused || vault.paused || cooldownDialog?.open) {
+    if (spellLoadingVisible() || specializationDialog.open || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || cooldownDialog?.open) {
       cancelPathDrawing()
     } else finishPathDrawing()
   })
@@ -726,7 +732,7 @@ async function start() {
       requestAnimationFrame(frame)
       return
     }
-    const paused = loading || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || vfxEditor?.dialog.open
+    const paused = loading || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || cooldownDialog?.open || vfxEditor?.dialog.open
     if (paused) aiming = null
     if (pathDrawing && (paused || game.phase === 'defeated')) cancelPathDrawing()
     accumulator = paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
@@ -772,6 +778,22 @@ async function start() {
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
+}
+
+function createVeyrGuide() {
+  const dialog = html('veyr-guide') as HTMLDialogElement
+  const open = button('open-veyr-guide')
+  const ticks = Math.ceil(crucibleTiming.recovery / crucibleTiming.pulse) - 1
+  setText(html('veyr-beam-damage'), crucibleDamage.beam + ' damage')
+  setText(html('veyr-seal-damage'), crucibleDamage.seal + ' on eruption · ' + crucibleDamage.pulse + ' every ' + crucibleTiming.pulse + ' s')
+  setText(html('veyr-beam-windup'), String(crucibleTiming.beam))
+  setText(html('veyr-seal-windup'), String(crucibleTiming.mark))
+  setText(html('veyr-seal-recovery'), String(crucibleTiming.recovery))
+  setText(html('veyr-seal-total'), String(crucibleDamage.seal + crucibleDamage.pulse * ticks))
+  open.addEventListener('click', () => dialog.showModal())
+  dialog.querySelector('button[data-close]')!.addEventListener('click', () => dialog.close())
+  dialog.addEventListener('close', () => open.focus({ preventScroll: true }))
+  return dialog
 }
 
 function castLabAbility(id: AbilityId) {
