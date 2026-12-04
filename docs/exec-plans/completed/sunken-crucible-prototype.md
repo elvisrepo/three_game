@@ -41,3 +41,7 @@ At default zoom, inspected the [beam warning](/tmp/floodgate-veyr-beam-warning.p
 ## Forge chamber expansion
 
 Codex verified the working tree based on `96ca5e8` in disposable Chrome with SwiftShader. Inspected the [forge at its wider zoom](/tmp/floodgate-chamber-forge-overview.png) and [Burning Seal on the new floor at default zoom](/tmp/floodgate-chamber-seal-eruption.png). Scripted combat crossed the bridge and walked into the [expanded east lane](/tmp/floodgate-chamber-east-flank.png). The pier clipped Crucible Beam, Burning Seal still dealt 74 with full exposure, and retry cleared both effects. The production preview launched the campaign. The navigation suite verified the extra lane, expanded rear reach, and the entrance boundary. All 15 tests, TypeScript, the production build, and the diff check passed.
+
+## Entrance and bridge art pass
+
+Codex inspected the [entrance](/tmp/floodgate-crucible-approach-entrance.png) and [bridge](/tmp/floodgate-crucible-approach-bridge.png) at default play zoom in desktop Chrome 156 with SwiftShader. The working tree is based on `04584b9`. The entrance and bridge share the forge’s cut-stone finish and use their existing navigation footprints. The browser check rendered five sentries and animated lava, verified the portcullis position after clearing the sentries, moved across the bridge into the forge, and verified that resetting closed the gate. Chrome reported no shader or console errors. All 18 tests, TypeScript, the production build, and the diff check passed. Vite reported its existing chunk-size warning.

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { buildCourtyard } from './courtyard'
-import { crucibleBounds, crucibleBridge, crucibleEntranceCover, crucibleEntranceHalfWidth, crucibleGate } from './crucible'
+import { buildCrucibleApproach } from './crucible-approach-view'
 import { buildCrucibleArena } from './crucible-arena-view'
 import { cityObstacles, dungeonObstacles, fieldObstacles, type DungeonRoom } from './world'
 
@@ -173,145 +173,17 @@ export function buildDungeon(zone: DungeonRoom) {
   return room
 }
 
-function lavaRiver() {
-  const { near, far } = crucibleBridge
-  const material = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 } },
-    vertexShader: `
-      varying vec2 surface;
-      void main() {
-        surface = uv * vec2(34.0, 14.0);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float time;
-      varying vec2 surface;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        vec2 u = f*f*(3.0-2.0*f);
-        return mix(mix(hash(i), hash(i+vec2(1.0,0.0)), u.x),
-          mix(hash(i+vec2(0.0,1.0)), hash(i+1.0), u.x), u.y);
-      }
-      float layered(vec2 p) {
-        return 0.58*noise(p) + 0.29*noise(p*2.07+4.2) + 0.13*noise(p*4.2-1.8);
-      }
-      void main() {
-        vec2 flow = surface*vec2(0.43, 0.81) - vec2(time*0.86, 0.0);
-        float bend = layered(flow*0.68 + vec2(0.0, time*0.1));
-        vec2 warped = flow + vec2(bend*2.4, bend*3.8);
-        float plates = layered(warped);
-        float filaments = pow(1.0-abs(2.0*plates-1.0), 10.0);
-        float crust = smoothstep(0.51, 0.79, layered(warped*0.67 + 7.0));
-        vec3 ember = mix(vec3(0.17, 0.012, 0.004), vec3(0.85, 0.13, 0.007), plates);
-        ember = mix(ember, vec3(1.0,0.79,0.16), filaments*0.86);
-        vec3 color = mix(ember, vec3(0.054, 0.013, 0.014), crust*0.85);
-        gl_FragColor = vec4(color, 1.0);
-        #include <colorspace_fragment>
-      }
-    `,
-  })
-  const river = new THREE.Mesh(new THREE.PlaneGeometry(38.5, near - far + 0.45), material)
-  river.rotation.x = -Math.PI / 2
-  river.position.set(0, -0.96, (near + far) / 2)
-  return river
-}
-
 export function buildCrucible() {
   const room = new THREE.Group()
-  const basalt = solid(0x35383f)
-  const darkStone = solid(0x20242c)
-  const walkway = solid(0x4c4e55)
-  const joints = solid(0x252833)
-  const bronze = solid(0x8a5641)
-  const heat = new THREE.MeshStandardMaterial({ color: 0x842b12, emissive: 0xee4210, emissiveIntensity: 0.72 })
-  const forge = new THREE.MeshBasicMaterial({ color: 0xffad51 })
-  const river = lavaRiver()
+  const approach = buildCrucibleApproach()
   const arena = buildCrucibleArena()
-  room.add(river, arena.room)
-
-  const { near, far, halfWidth } = crucibleBridge
-  const bridgeLength = near - far
-  const bridgeCenter = (near + far) / 2
-  piece(room, cube, joints, 0, -0.45, bridgeCenter, halfWidth * 2, 0.9, bridgeLength + 0.12)
-  for (let i = 0; i < 8; i++) {
-    const depth = bridgeLength / 8
-    piece(room, cube, i % 2 ? walkway : basalt, 0, -0.01, far + depth * (i + 0.5), halfWidth * 2 - 0.16, 0.06, depth - 0.045)
-  }
-  for (const side of [-1, 1]) {
-    const ravineStone = new THREE.DodecahedronGeometry(1, 0)
-    for (let ridge = 0; ridge < 7; ridge++) {
-      const z = far - 1.2 + ridge * 2.76
-      const height = 1.3 + (ridge * 7 % 5) * 0.56
-      const x = side * (18.9 + (ridge % 2) * 0.77)
-      piece(room, ravineStone, ridge % 3 ? darkStone : basalt,
-        x, height - 2.22, z, 2.3 + (ridge % 3) * 0.23, height, 2.0, ridge * 0.63)
-      piece(room, ravineStone, joints, x - side * 1.55, -1.05, z + 0.83, 1.20, 0.61, 1.37, ridge * 0.38)
-    }
-    piece(room, cube, basalt, side * (halfWidth - 0.11), 0.23, bridgeCenter, 0.25, 0.46, bridgeLength)
-    piece(room, cube, bronze, side * (halfWidth - 0.11), 0.48, bridgeCenter, 0.27, 0.07, bridgeLength)
-    for (const z of [far + 0.7, bridgeCenter, near - 0.7]) {
-      piece(room, cube, joints, side * halfWidth, 0.49, z, 0.40, 0.96, 0.49)
-      piece(room, cube, forge, side * halfWidth, 1.01, z, 0.22, 0.12, 0.29)
-    }
-    const width = crucibleEntranceHalfWidth - halfWidth
-    const x = side * (halfWidth + width / 2)
-    piece(room, cube, darkStone, x, 0.25, near, width, 0.59, 0.42)
-    piece(room, cube, bronze, x, 0.58, near, width, 0.085, 0.49)
-  }
-
-  const entranceDepth = crucibleBounds.maxZ - near
-  const entranceZ = near + entranceDepth / 2
-  piece(room, cube, darkStone, 0, -0.59, entranceZ, 26.2, 1.18, entranceDepth)
-  for (const side of [-1, 1]) {
-    piece(room, cube, joints, side * 7.9, 0.30, crucibleBounds.maxZ, 10.1, 0.65, 0.43)
-    piece(room, cube, bronze, side * 7.9, 0.66, crucibleBounds.maxZ, 10.2, 0.085, 0.49)
-  }
-  for (let row = 0; row < 7; row++) {
-    for (let column = -5; column <= 5; column++) {
-      const tileDepth = entranceDepth / 7
-      const z = near + tileDepth * (row + 0.5)
-      piece(room, cube, Math.abs(column) < 2 ? walkway : basalt, column * 2.36,
-        -0.022, z, 2.32, 0.058, tileDepth - 0.038)
-    }
-  }
-  for (const side of [-1, 1]) {
-    piece(room, cube, joints, side * 12.94, 0.28, entranceZ, 0.46, 0.56, entranceDepth)
-    piece(room, cube, bronze, side * 12.94, 0.57, entranceZ, 0.53, 0.09, entranceDepth)
-    for (const z of [26.3, 31.5, 36.7]) {
-      piece(room, cube, basalt, side * 12.9, 1.69, z, 1.0, 3.4, 1.12)
-      piece(room, cube, bronze, side * 12.9, 3.39, z, 1.13, 0.18, 1.23)
-      piece(room, cube, heat, side * 12.3, 2.06, z, 0.25, 0.35, 0.46)
-    }
-  }
-  for (const { x, z, width, depth } of crucibleEntranceCover) {
-    piece(room, cube, joints, x, 0.16, z, width, 0.32, depth)
-    piece(room, cube, basalt, x, 0.81, z, width * 0.85, 1.21, depth * 0.84)
-    piece(room, cube, bronze, x, 1.43, z, width * 0.91, 0.16, depth * 0.89)
-    piece(room, cube, heat, x, 1.52, z, width * 0.64, 0.045, depth * 0.61)
-  }
-  const portcullis = new THREE.Group()
-  portcullis.name = 'CrucibleGate'
-  portcullis.position.z = crucibleGate.z
-  room.add(portcullis)
-  for (let i = -6; i <= 6; i++) {
-    piece(portcullis, cube, joints, i * 0.39, 1.56, 0, 0.18, 3.16, 0.30)
-    piece(portcullis, cone, bronze, i * 0.39, 0.06, 0, 0.21, 0.28, 0.27).rotation.z = Math.PI
-  }
-  for (const y of [0.72, 2.62]) piece(portcullis, cube, bronze, 0, y, 0, crucibleGate.width, 0.19, 0.38)
-  for (const side of [-1, 1]) {
-    piece(room, cube, basalt, side * (halfWidth + 0.32), 2.15, near, 0.72, 4.32, 0.86)
-    piece(room, cube, bronze, side * (halfWidth + 0.32), 4.28, near, 0.93, 0.25, 1.0)
-  }
-  piece(room, cube, joints, 0, 4.48, near, halfWidth * 2 + 1.7, 0.44, 0.91)
+  room.add(approach.room, arena.room)
 
   return {
     room,
     update(time: number) {
-      river.material.uniforms.time.value = time
+      approach.update(time)
       arena.update(time)
-      heat.emissiveIntensity = 0.75 + Math.sin(time * 2.5) * 0.11
     },
   }
 }

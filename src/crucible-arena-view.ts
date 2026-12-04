@@ -12,7 +12,7 @@ const link = new THREE.TorusGeometry(0.5, 0.1, 4, 10)
 const spark = new THREE.OctahedronGeometry(1)
 const basaltShelf = new THREE.DodecahedronGeometry(1)
 
-const grainGLSL = /* glsl */ `
+export const grainGLSL = /* glsl */ `
   float stoneHash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
@@ -26,7 +26,7 @@ const grainGLSL = /* glsl */ `
   }
 `
 
-function stone(color: number, floor = false) {
+export function crucibleStone(color: number, floor = false) {
   const material = new THREE.MeshStandardMaterial({ color, roughness: floor ? 0.76 : 0.92 })
   material.customProgramCacheKey = () => floor ? 'crucible-slab' : 'crucible-cut-stone'
   material.onBeforeCompile = shader => {
@@ -101,22 +101,9 @@ function flowMaterial(molten: boolean) {
   })
 }
 
-export function buildCrucibleArena() {
-  const room = new THREE.Group()
-  room.name = 'Veyr’s forge chamber'
-  const dark = stone(0x282a30)
-  const cut = stone(0x535760)
-  const trim = stone(0x3a4147)
-  const bronze = new THREE.MeshStandardMaterial({ color: 0x855036, roughness: 0.59, metalness: 0.42 })
-  const blackIron = new THREE.MeshStandardMaterial({ color: 0x333034, roughness: 0.58, metalness: 0.43 })
-  const inlay = new THREE.MeshStandardMaterial({ color: 0x84543a, roughness: 0.64, metalness: 0.28 })
-  const enamel = new THREE.MeshStandardMaterial({ color: 0x552d26, roughness: 0.62, metalness: 0.24 })
-  const hot = new THREE.MeshBasicMaterial({ color: 0xffa356 })
-  const water = flowMaterial(false)
-  const molten = flowMaterial(true)
+export function cruciblePieces(room: THREE.Group) {
   const pose = new THREE.Object3D()
   const staticPieces = new Map<THREE.BufferGeometry, Map<THREE.Material, THREE.Matrix4[]>>()
-  const lamps: THREE.PointLight[] = []
 
   function add(geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number,
     width: number, height: number, span: number, yaw = 0, roll = 0) {
@@ -131,6 +118,37 @@ export function buildCrucibleArena() {
     transforms.push(pose.matrix.clone())
   }
 
+  function finish(castsShadow: (material: THREE.Material) => boolean) {
+    for (const [geometry, surfaces] of staticPieces) {
+      for (const [material, transforms] of surfaces) {
+        const batch = new THREE.InstancedMesh(geometry, material, transforms.length)
+        transforms.forEach((transform, index) => batch.setMatrixAt(index, transform))
+        batch.castShadow = castsShadow(material)
+        batch.receiveShadow = true
+        room.add(batch)
+      }
+    }
+  }
+  return { add, finish }
+}
+
+export function buildCrucibleArena() {
+  const room = new THREE.Group()
+  room.name = 'Veyr’s forge chamber'
+  const dark = crucibleStone(0x282a30)
+  const cut = crucibleStone(0x535760)
+  const trim = crucibleStone(0x3a4147)
+  const bronze = new THREE.MeshStandardMaterial({ color: 0x855036, roughness: 0.59, metalness: 0.42 })
+  const blackIron = new THREE.MeshStandardMaterial({ color: 0x333034, roughness: 0.58, metalness: 0.43 })
+  const inlay = new THREE.MeshStandardMaterial({ color: 0x84543a, roughness: 0.64, metalness: 0.28 })
+  const enamel = new THREE.MeshStandardMaterial({ color: 0x552d26, roughness: 0.62, metalness: 0.24 })
+  const hot = new THREE.MeshBasicMaterial({ color: 0xffa356 })
+  const water = flowMaterial(false)
+  const molten = flowMaterial(true)
+  const pose = new THREE.Object3D()
+  const lamps: THREE.PointLight[] = []
+  const { add, finish } = cruciblePieces(room)
+
   function ring(radius: number, thickness: number, x: number, z: number, material = inlay, y = 0.019) {
     const mesh = new THREE.Mesh(new THREE.RingGeometry(radius - thickness, radius, 96).rotateX(-Math.PI / 2), material)
     mesh.position.set(x, y, z)
@@ -138,7 +156,7 @@ export function buildCrucibleArena() {
     room.add(mesh)
   }
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(halfWidth * 2 + 0.08, depth).rotateX(-Math.PI / 2), stone(0x464c54, true))
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(halfWidth * 2 + 0.08, depth).rotateX(-Math.PI / 2), crucibleStone(0x464c54, true))
   floor.position.z = centerZ
   floor.receiveShadow = true
   room.add(floor)
@@ -284,15 +302,7 @@ export function buildCrucibleArena() {
     lamps.push(lamp)
   }
 
-  for (const [geometry, surfaces] of staticPieces) {
-    for (const [material, transforms] of surfaces) {
-      const batch = new THREE.InstancedMesh(geometry, material, transforms.length)
-      transforms.forEach((transform, index) => batch.setMatrixAt(index, transform))
-      batch.castShadow = material !== hot && material !== inlay && material !== enamel
-      batch.receiveShadow = material !== hot
-      room.add(batch)
-    }
-  }
+  finish(material => material !== hot && material !== inlay && material !== enamel)
   const embers = new THREE.InstancedMesh(spark, hot, 33)
   embers.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   room.add(embers)
