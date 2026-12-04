@@ -176,7 +176,17 @@ export class Game {
       return
     }
     if (!spellLab) return
-    this.className = 'Mage'
+    this.configureLabCharacter('Mage')
+  }
+
+  configureLabCharacter(character: ClassName | Pick<Snapshot, 'className' | 'xp' | 'specialization' | 'equipment'>) {
+    if (!this.spellLab) return
+    const build = typeof character === 'string' ? undefined : character
+    this.className = typeof character === 'string' ? character : character.className
+    this.xp = build?.xp ?? 0
+    this.specialization = build?.specialization ?? null
+    this.equipment = { ...build?.equipment }
+    this.gearRevision++
     this.player.maxHp = this.kit.maxHp
     this.enter('yard')
   }

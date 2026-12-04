@@ -98,10 +98,44 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .controls strong { color: #d9e1d4; margin-right: 4px; }
 .top-actions a { color: inherit; text-decoration: none; }
 #crucible-classes a[aria-current="page"] { border-color: #bd9167; color: #ffdeb7; }
-.spell-lab-bar { flex: 1 1 950px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.spell-lab-bar .ability { min-width: 0; }
-.spell-lab-bar .ability-icon { flex: none; color: var(--spell); background: color-mix(in srgb, var(--spell) 19%, var(--panel)); }
-.spell-lab-bar .ability-text { white-space: normal; }
+.spell-lab-panel { flex: 1 1 950px; min-width: 0; display: grid; gap: 12px; }
+.spell-lab-bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.spell-lab-panel .ability { min-width: 0; }
+.spell-lab-panel .ability-icon, .test-spell-list .ability-icon {
+  flex: none; color: var(--spell); background: color-mix(in srgb, var(--spell) 19%, var(--panel));
+}
+.spell-lab-panel .ability-text { white-space: normal; }
+.test-spell-bar { padding-bottom: 10px; border-bottom: 1px solid var(--edge); }
+.test-spell-bar h2 { margin: 0 0 7px; font: 600 .78rem system-ui, sans-serif; color: var(--muted); }
+.test-spell-slots { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 5px; }
+.test-spell-slot { display: flex; flex: none; align-items: stretch; min-width: 160px; border: 1px solid #648362; border-radius: 7px; }
+.test-spell-slot .ability { flex: 1; border: 0; border-radius: 6px 0 0 6px; }
+.test-spell-slot .ability:focus-visible, .test-spell-remove:focus-visible { outline-offset: -2px; }
+.test-spell-remove { border: 0; border-left: 1px solid #455e46; border-radius: 0 6px 6px 0; padding-inline: 9px; }
+.test-spell-remove:hover { color: #ffc5af; background: #49342f; }
+#test-loadout { width: min(780px, calc(100% - 32px)); }
+.test-loadout-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.test-loadout-form > label { margin: 0; }
+.test-loadout-form select, .test-loadout-form input[type="search"] { display: block; width: 100%; margin-top: 4px; }
+.test-spell-list, #test-spell-empty, .test-loadout-actions { grid-column: 1 / -1; }
+.test-spell-list { max-height: 47vh; overflow-y: auto; padding: 2px 7px 2px 2px; }
+.test-spell-list section + section { margin-top: 14px; }
+.test-spell-list h3 { margin: 0 0 6px; font: 650 .8rem system-ui, sans-serif; color: #c6d6c4; }
+.test-spell-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.game-dialog .test-spell-list label {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px; cursor: pointer;
+  background: #202a21; border: 1px solid #3f5040; border-radius: 6px;
+}
+.test-spell-list label:hover, .test-spell-list label:has(:checked) { background: #283a2b; border-color: #8ab187; }
+.test-spell-list label:focus-within { outline: 2px solid #9ebf92; outline-offset: -2px; }
+.test-spell-list input { flex: none; margin: 8px 0 0; accent-color: var(--green); }
+.test-spell-list strong, .test-spell-list small { display: block; }
+.test-spell-list strong { color: #efeade; }
+.test-spell-list small { margin-top: 2px; font-size: .75rem; line-height: 1.3; }
+.test-loadout-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: .8rem; }
+@media (max-width: 590px) {
+  .test-loadout-form, .test-spell-choices { grid-template-columns: minmax(0, 1fr); }
+}
 .spell-lab-banks { display: flex; flex-wrap: wrap; gap: 3px; }
 .topbar:has(.spell-lab-banks:not([hidden])) { height: auto; min-height: 48px; padding-block: 6px; flex-wrap: wrap; gap: 8px; }
 .top-actions:has(.spell-lab-banks:not([hidden])) { flex-wrap: wrap; }
@@ -118,7 +152,7 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .lab-cooldown-apply { margin-left: auto; background: #364c33; }
 @media (max-width: 1000px) { .spell-lab-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1000px) { .spell-lab-bar.extended { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 620px) { .spell-lab-bar { flex-basis: auto; } }
+@media (max-width: 620px) { .spell-lab-panel { flex-basis: auto; } }
 @media (max-width: 490px) { .spell-lab-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 490px) { .spell-lab-bar.extended { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) {
@@ -186,7 +220,7 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .checkbox-setting input { margin: 0; accent-color: var(--green); }
 .save-form-row, .slot-actions { display: flex; align-items: center; gap: 8px; }
 .save-form-row input { flex: 1; min-width: 0; }
-.game-dialog input[type="text"], .game-dialog select {
+.game-dialog input[type="text"], .game-dialog input[type="search"], .game-dialog select {
   font: inherit; font-size: .88rem; color: #ebeadd; background: #131b14; border: 1px solid #536651;
   padding: 8px 10px; border-radius: 5px;
 }

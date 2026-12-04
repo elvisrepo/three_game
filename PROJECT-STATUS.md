@@ -49,6 +49,8 @@ Campaign audio includes distinct Stone Guardian windups, a Guardian impact, a su
 
 Campaign effects include attack arcs, projectiles, hit flashes, rune markers, fire breath, floor hazards, and shader-based Mage effects. The Spell Lab brings a wider skill library into the Training Yard with the existing character, camera, and encounter. It has six tabs with **48 spells and self-buffs** in total. The Lab provides adjustable per-spell cooldowns, a zero-cooldown option, and an encounter reset. It uses a separate practice session from campaign saves.
 
+Open **Test Loadout** in Spell Lab to search all six banks and select any combination of spells. Each choice shows its icon and effect. Pick a class preset or bring a copy of a saved character’s class, level, specialization, and equipped gear. Click an equipped spell to cast or press its displayed shortcut. The first six spells use **T**, **Y**, **U**, **G**, **H**, and **J** in equipped order. For Path Casting, hold the shortcut and trace a path before releasing, or click the spell and drag on the ground. The first use of a spell from an unloaded bank opens its loader. Use **×** on an equipped card to remove it immediately, or uncheck several spells and apply the changes in the picker. The Lab URL keeps the equipped spells across reloads. Changing characters starts a fresh yard encounter.
+
 | Lab tab | What is implemented |
 | --- | --- |
 | **Combat** | Six combat abilities, including Frost Lance, Cinder Fall, and Nova Beam. The ability definitions specify range, cooldown, shape, damage, and statuses. The simulation resolves hits from line, impact, beam, and area geometry, with adapted GLSL effects for the visuals. The loader prepares all six effect timelines on first opening Combat. |

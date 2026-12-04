@@ -6,7 +6,7 @@ import { createInventory } from './inventory'
 import { createVault } from './vault'
 import { createCampaignAudio } from './campaign-audio'
 import { createPortalMenu } from './portal-menu'
-import { specializations, xpProgress, type Specialization } from './progression'
+import { kits, levelFor, specializations, xpProgress, type ClassName, type Specialization } from './progression'
 import { snare } from './archery'
 import { inDungeon, isBossEnemy, isBossRoom, type Zone } from './world'
 import { abilities, abilityIds, combatAbilityIds, type AbilityId } from './abilities'
@@ -57,6 +57,8 @@ let labBank: LabBank = isGen2Bank(requestedBank) || requestedBank === 'cinematic
 const loadingBankNames = { combat: 'Combat', 'path-casting': 'Path Casting', cinematic: 'Cinematic', 'linear-ext': 'Linear Ext', gen2: 'Gen 2', 'gen2-vol2': 'Gen 2 · Vol. 2' } as const
 const failedBanks = new Set<LabBank>()
 const bankProgress: Partial<Record<LabBank, { loaded: number; total: number; stage: 'models' | 'spells' }>> = {}
+const labClasses = Object.keys(kits) as ClassName[]
+type LabRoster = Awaited<ReturnType<Awaited<ReturnType<typeof createMenu>>['readLabCharacters']>>
 
 function bankFor(id: AbilityId): LabBank {
   if (isDrawnSpell(id)) return 'path-casting'
@@ -379,6 +381,13 @@ async function start() {
     campaignAudio?.stop()
     view?.resetTracking()
   })
+  const roster = game.spellLab ? await menu.readLabCharacters().catch(() => []) : []
+  const requestedCharacter = labQuery.get('test-character')
+  const saved = roster.find(character => character.id === requestedCharacter)
+  const preset = labClasses.find(name => name === requestedCharacter)
+  const testCharacter = saved?.id ?? preset ?? 'Mage'
+  if (saved) game.configureLabCharacter(saved.snapshot)
+  else if (preset) game.configureLabCharacter(preset)
   const inventory = createInventory(game, menu.keepProgress)
   const vault = createVault(game, menu)
   view = new ArenaView(world, game)
@@ -389,10 +398,14 @@ async function start() {
   })
   const canvas = view.canvas
   const labLink = html('spell-lab-link') as HTMLAnchorElement
-  labLink.hidden = !labAvailable || crucible
+  labLink.hidden = !labAvailable
   const crucibleLink = html('crucible-link') as HTMLAnchorElement
   crucibleLink.hidden = !labAvailable || spellLab
   if (crucible) {
+    const url = new URL(location.href)
+    url.searchParams.set('spell-lab', 'combat')
+    url.searchParams.set('test-character', crucibleClass)
+    labLink.href = url.href
     crucibleLink.href = '?'
     crucibleLink.textContent = 'Return to Campaign'
     const classes = html('crucible-classes')
@@ -404,7 +417,7 @@ async function start() {
     html('xp-value').hidden = true
     html('xp-progress').parentElement!.hidden = true
   }
-  const labControls = game.spellLab ? createSpellLab(labLink) : []
+  const lab = game.spellLab ? createSpellLab(labLink, testCharacter, roster) : null
   const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
   canvas.addEventListener('pointermove', event => {
     pointer = event
@@ -412,7 +425,7 @@ async function start() {
     world.classList.toggle('portal-hover', game.zone === 'city' && view.hitsPortal(event))
   })
   canvas.addEventListener('pointerleave', () => {
-    if (game.spellLab && pointer) rememberLabAim(pointer, labBank === 'cinematic')
+    if (game.spellLab && pointer) rememberLabAim(pointer, true)
     pointer = null
     world.classList.remove('portal-hover')
   })
@@ -527,7 +540,7 @@ async function start() {
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
     if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || trainer.open
-      || game.portalOpen || menu.paused || inventory.paused || vault.paused || cooldownDialog?.open) return
+      || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open) return
     if (!game.spellLab && event.key === ' ') {
       event.preventDefault()
       if (!event.repeat) dodge()
@@ -541,12 +554,15 @@ async function start() {
         game.notice = name + ' canceled.'
         return
       }
-      const id = /^[0-9]$/.test(event.key) ? labSpells[labBank][event.key === '0' ? 9 : Number(event.key) - 1] : undefined
-      if (id && isDrawnSpell(id)) {
+      if (lab?.castTestShortcut(event.key, event.code || event.key)) {
         event.preventDefault()
-        startPathDrawing(id, 'key', event.code || event.key)
-      } else if (id) castLabAbility(id)
-      else if (event.key.toLowerCase() === 'r') reset()
+        return
+      }
+      const id = /^[0-9]$/.test(event.key) ? labSpells[labBank][event.key === '0' ? 9 : Number(event.key) - 1] : undefined
+      if (id) {
+        event.preventDefault()
+        lab?.castFromBar(id, event.code || event.key)
+      } else if (event.key.toLowerCase() === 'r') reset()
       return
     }
     switch (event.key.toLowerCase()) {
@@ -588,7 +604,7 @@ async function start() {
       requestAnimationFrame(frame)
       return
     }
-    const paused = loading || menu.paused || inventory.paused || vault.paused || game.portalOpen || cooldownDialog?.open
+    const paused = loading || menu.paused || inventory.paused || vault.paused || game.portalOpen || lab?.dialog.open || cooldownDialog?.open
     if (pathDrawing && (paused || game.phase === 'defeated')) cancelPathDrawing()
     accumulator = paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
     last = now
@@ -599,18 +615,7 @@ async function start() {
       simulationDelta += tick
     }
     updateHud()
-    for (const { id, control, status } of labControls) {
-      const remaining = game.abilityBook.cooldown(id)
-      const bank = bankFor(id)
-      const loading = !bankReady(bank)
-      control.disabled = loading || !game.canUseAbility(id)
-      const boosted = isLinearExtSpell(id) && view.isLinearExtBoostActive(id)
-      setText(status, failedBanks.has(bank) ? 'Unavailable' : loading ? 'Loading…' : remaining > 0 ? remaining.toFixed(1) + 's'
-        : isDrawnSpell(id) ? pathDrawing?.id === id
-          ? pathDrawing.mode === 'armed' ? 'Drag on the ground' : 'Drawing…'
-          : 'Hold ' + (drawnSpellIds.indexOf(id) + 1) + ' to draw'
-        : boosted ? 'Active' : abilities[id].aim === 'self' ? 'Self-buff' : abilities[id].aim === 'facing' ? 'Line shot' : abilities[id].aim === 'target' ? 'Enemy target' : 'Ground target')
-    }
+    lab?.update()
     portal.update()
     menu.keepProgress()
     inventory.updateBadge()
@@ -695,9 +700,18 @@ function createLabCooldownDialog() {
   return dialog
 }
 
-function createSpellLab(link: HTMLAnchorElement) {
+function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: LabRoster) {
+  const spellIds = new Map<string, AbilityId>(abilityIds.map(id => [id, id]))
+  const readSpells = (values: string[]) => [...new Set(values)].flatMap(value => {
+    const id = spellIds.get(value)
+    return id ? [id] : []
+  })
+  let testSpells = readSpells(labQuery.getAll('test-spell'))
+  const testShortcuts = ['T', 'Y', 'U', 'G', 'H', 'J']
   const url = new URL(location.href)
   url.searchParams.delete('spell-lab')
+  url.searchParams.delete('test-character')
+  url.searchParams.delete('test-spell')
   link.href = url.href
   link.textContent = 'Exit Spell Lab'
   for (const id of ['open-inventory', 'open-saves']) html(id).hidden = true
@@ -706,42 +720,114 @@ function createSpellLab(link: HTMLAnchorElement) {
   for (const id of ['level-label', 'xp-value', 'xp-progress']) html(id).parentElement!.hidden = true
   document.querySelector<HTMLElement>('.controls')!.hidden = true
   const bar = html('spell-lab-bar')
+  const testBar = html('test-spell-bar')
+  const testSlots = html('test-spell-slots')
   const banks = (Object.keys(labSpells) as LabBank[]).map(bank => ({
     bank, control: button('spell-lab-' + bank),
   }))
   html('spell-lab-banks').hidden = false
-  bar.hidden = false
-  const controls = abilityIds.map(id => {
-    const { name, icon, color, description, range } = abilities[id]
-    const hotkey = (labSpells[bankFor(id)].indexOf(id) + 1) % 10
+  html('spell-lab-panel').hidden = false
+  function spellIcon(id: AbilityId) {
+    const { icon, color } = abilities[id]
+    const symbol = document.createElement('span')
+    symbol.className = 'ability-icon'
+    symbol.style.setProperty('--spell', '#' + color.toString(16).padStart(6, '0'))
+    symbol.setAttribute('aria-hidden', 'true')
+    symbol.textContent = icon
+    return symbol
+  }
+  function makeControl(id: AbilityId, hotkey: string | undefined, cast: () => void) {
+    const { name, description, range } = abilities[id]
     const control = document.createElement('button')
     control.type = 'button'
     control.className = 'ability'
-    control.style.setProperty('--spell', '#' + color.toString(16).padStart(6, '0'))
     control.title = range ? description + ' Range ' + range + '.' : description
-    control.setAttribute('aria-keyshortcuts', String(hotkey))
-    const symbol = document.createElement('span')
-    symbol.className = 'ability-icon'
-    symbol.setAttribute('aria-hidden', 'true')
-    symbol.textContent = icon
     const label = document.createElement('span')
     label.className = 'ability-text'
     const title = document.createElement('strong')
     title.textContent = name
     const status = document.createElement('small')
-    const key = document.createElement('kbd')
-    key.textContent = String(hotkey)
     label.append(title, status)
-    control.append(symbol, label, key)
-    control.addEventListener('click', () => {
-      if (id && isDrawnSpell(id)) {
-        if (pathDrawing?.id === id) cancelPathDrawing()
-        else startPathDrawing(id, 'armed')
-      } else castLabAbility(id)
-    })
-    bar.append(control)
-    return { id, control, status }
+    control.append(spellIcon(id), label)
+    if (hotkey) {
+      const key = document.createElement('kbd')
+      key.textContent = hotkey
+      control.setAttribute('aria-keyshortcuts', hotkey)
+      control.append(key)
+    }
+    control.addEventListener('click', cast)
+    return { id, control, status, hotkey }
+  }
+  function castFromBar(id: AbilityId, key?: string) {
+    if (!isDrawnSpell(id)) castLabAbility(id)
+    else if (key) startPathDrawing(id, 'key', key)
+    else if (pathDrawing?.id === id) cancelPathDrawing()
+    else startPathDrawing(id, 'armed')
+  }
+  const controls = abilityIds.map(id => {
+    const hotkey = String((labSpells[bankFor(id)].indexOf(id) + 1) % 10)
+    const item = makeControl(id, hotkey, () => castFromBar(id))
+    bar.append(item.control)
+    return item
   })
+  let slots: (ReturnType<typeof makeControl> & { remove: HTMLButtonElement })[] = []
+
+  function castTestSpell(id: AbilityId, key?: string) {
+    if (!game.canUseAbility(id)) return
+    const bank = bankFor(id)
+    if (bank !== labBank) selectBank(bank)
+    castFromBar(id, key)
+  }
+
+  function loadoutUrl(character: string, spells: AbilityId[]) {
+    const url = new URL(location.href)
+    url.searchParams.set('spell-lab', labBank)
+    url.searchParams.set('test-character', character)
+    url.searchParams.delete('test-spell')
+    for (const id of spells) url.searchParams.append('test-spell', id)
+    return url
+  }
+
+  function updateSlots() {
+    testBar.hidden = testSpells.length === 0
+    slots = []
+    testSlots.replaceChildren(...testSpells.map((id, index) => {
+      const slot = makeControl(id, testShortcuts[index], () => castTestSpell(id))
+      slot.control.setAttribute('aria-label', 'Cast test spell ' + abilities[id].name)
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'reset test-spell-remove'
+      remove.textContent = '×'
+      remove.title = 'Remove ' + abilities[id].name
+      remove.setAttribute('aria-label', remove.title + ' from test loadout')
+      remove.addEventListener('click', () => {
+        if (pathDrawing?.id === id) cancelPathDrawing()
+        testSpells = testSpells.filter(spell => spell !== id)
+        history.replaceState(history.state, '', loadoutUrl(testCharacter, testSpells))
+        updateSlots()
+        const next = slots[Math.min(index, slots.length - 1)]?.remove ?? openLoadout
+        next.focus()
+      })
+      const card = document.createElement('div')
+      card.className = 'test-spell-slot'
+      card.append(slot.control, remove)
+      slots.push({ ...slot, remove })
+      return card
+    }))
+  }
+
+  function updateControl({ id, control, status, hotkey }: ReturnType<typeof makeControl>, equipped = false) {
+    const remaining = game.abilityBook.cooldown(id)
+    const bank = bankFor(id)
+    const loading = !bankReady(bank)
+    control.disabled = (!equipped && loading) || !game.canUseAbility(id)
+    const boosted = isLinearExtSpell(id) && view.isLinearExtBoostActive(id)
+    setText(status, failedBanks.has(bank) ? 'Unavailable' : loading ? equipped ? 'Load ' + loadingBankNames[bank] : 'Loading…' : remaining > 0 ? remaining.toFixed(1) + 's'
+      : isDrawnSpell(id) ? pathDrawing?.id === id
+        ? pathDrawing.mode === 'armed' ? 'Drag on the ground' : 'Drawing…'
+        : hotkey ? 'Hold ' + hotkey + ' to draw' : 'Click, then drag'
+      : boosted ? 'Active' : abilities[id].aim === 'self' ? 'Self-buff' : abilities[id].aim === 'facing' ? 'Line shot' : abilities[id].aim === 'target' ? 'Enemy target' : 'Ground target')
+  }
   function announceReady(bank: LabBank) {
     const backend = isGen2Bank(bank) ? view.gen2Backend(bank) : undefined
     game.notice = loadingBankNames[bank] + ' spells ready' + (backend ? ' on ' + backend : '') + '.'
@@ -788,8 +874,105 @@ function createSpellLab(link: HTMLAnchorElement) {
     selectBank('combat')
   })
   for (const { bank, control } of banks) control.addEventListener('click', () => selectBank(bank))
+  const dialog = html('test-loadout') as HTMLDialogElement
+  const openLoadout = button('open-test-loadout')
+  const characterSelect = html('test-character') as HTMLSelectElement
+  const search = html('test-spell-search') as HTMLInputElement
+  const list = html('test-spell-list')
+  const form = dialog.querySelector('form')!
+  const group = (label: string, options: HTMLOptionElement[]) => {
+    const element = document.createElement('optgroup')
+    element.label = label
+    element.append(...options)
+    return element
+  }
+  characterSelect.append(group('Class presets', labClasses.map(name => new Option(name, name))))
+  if (roster.length) characterSelect.append(group('Saved characters', roster.map(({ id, label, snapshot }) =>
+    new Option(label + ' · Lv. ' + levelFor(snapshot.xp) + ' ' + (snapshot.specialization ?? snapshot.className), id))))
+  const spellGroups = banks.map(({ bank }) => {
+    const section = document.createElement('section')
+    const heading = document.createElement('h3')
+    heading.textContent = loadingBankNames[bank]
+    const choices = document.createElement('div')
+    choices.className = 'test-spell-choices'
+    const spells = labSpells[bank].map(id => {
+      const { name, description } = abilities[id]
+      const row = document.createElement('label')
+      const input = document.createElement('input')
+      input.type = 'checkbox'
+      input.name = 'test-spell'
+      input.value = id
+      const copy = document.createElement('span')
+      const title = document.createElement('strong')
+      title.textContent = name
+      const detail = document.createElement('small')
+      detail.textContent = description
+      copy.append(title, detail)
+      row.append(input, spellIcon(id), copy)
+      choices.append(row)
+      return { id, row, input, terms: [name, description, loadingBankNames[bank]].join(' ').toLowerCase() }
+    })
+    section.append(heading, choices)
+    list.append(section)
+    return { section, spells }
+  })
+  function filterSpells() {
+    const words = search.value.toLowerCase().trim().split(/\s+/)
+    for (const { section, spells } of spellGroups) {
+      for (const { row, terms } of spells) row.hidden = !words.every(word => terms.includes(word))
+      section.hidden = spells.every(({ row }) => row.hidden)
+    }
+    html('test-spell-empty').hidden = spellGroups.some(({ section }) => !section.hidden)
+    list.scrollTop = 0
+  }
+  function updateCount() {
+    const count = new FormData(form).getAll('test-spell').length
+    setText(html('test-spell-count'), count + ' selected')
+  }
+  search.addEventListener('input', filterSpells)
+  list.addEventListener('change', updateCount)
+  openLoadout.hidden = false
+  openLoadout.addEventListener('click', () => {
+    cancelPathDrawing()
+    characterSelect.value = testCharacter
+    for (const { spells } of spellGroups) {
+      for (const { id, input } of spells) input.checked = testSpells.includes(id)
+    }
+    search.value = ''
+    filterSpells()
+    updateCount()
+    dialog.showModal()
+  })
+  dialog.querySelector('button[data-close]')!.addEventListener('click', () => dialog.close())
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    const selected = readSpells(new FormData(form).getAll('test-spell').map(String))
+    const next = [...testSpells.filter(id => selected.includes(id)), ...selected.filter(id => !testSpells.includes(id))]
+    const url = loadoutUrl(characterSelect.value, next)
+    if (characterSelect.value !== testCharacter) {
+      location.assign(url)
+      return
+    }
+    history.replaceState(history.state, '', url)
+    testSpells = next
+    updateSlots()
+    dialog.close()
+  })
+  updateSlots()
   selectBank(labBank)
-  return controls
+  return {
+    dialog, castFromBar,
+    castTestShortcut(key: string, code: string) {
+      const id = testSpells[testShortcuts.indexOf(key.toUpperCase())]
+      if (!id) return false
+      castTestSpell(id, code)
+      return true
+    },
+    update() {
+      for (const item of controls) updateControl(item)
+      for (const slot of slots) updateControl(slot, true)
+    },
+  }
 }
 
 start().catch(error => {

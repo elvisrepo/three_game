@@ -280,6 +280,14 @@ export async function createMenu(game: Game, resetView: () => void) {
     get paused() { return savePending || saves.open || settings.open },
     get showFps() { return fps.checked },
     keepProgress,
+    async readLabCharacters() {
+      if (!store || !game.spellLab) return []
+      const roster = await store.listCharacters()
+      return roster.flatMap(character => {
+        const snapshot = readSnapshot(character.snapshot)
+        return snapshot ? [{ id: character.id, label: character.label, snapshot }] : []
+      })
+    },
     async readVault() {
       if (!store || !game.usesCampaignSaves || game.zone !== 'city') throw new Error('The vault is unavailable.')
       await persistProgress()

@@ -413,7 +413,7 @@ export class ArenaView {
   loadCombat(onProgress: (prepared: number, total: number) => void) {
     if (!import.meta.env.DEV) return Promise.resolve()
     if (this.combatPrepared) return Promise.resolve()
-    this.loadingCombat ??= this.mage.ready.then(async () => {
+    this.loadingCombat ??= this.player.ready.then(async () => {
       const camera = this.camera.clone()
       camera.position.sub(this.cameraFocus)
       camera.lookAt(0, 0, 0)
@@ -481,10 +481,10 @@ export class ArenaView {
   loadLinearExt(onProgress: (prepared: number, total: number) => void) {
     if (!import.meta.env.DEV) return Promise.resolve()
     this.loadingLinearExt ??= import('./linear-ext-vfx/runtime.js').then(async ({ createLinearExtRuntime }) => {
-      await this.mage.ready
+      await this.player.ready
       this.linearExt = await createLinearExtRuntime({
         renderer: this.renderer, scene: this.scene, camera: this.camera,
-        player: this.mage.group, rig: this.mage.character?.root,
+        player: this.player.group, rig: this.player.character?.root,
       }, onProgress)
       this.resize()
     }).catch(error => {

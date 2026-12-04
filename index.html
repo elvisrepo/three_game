@@ -52,6 +52,7 @@
           <button id="spell-lab-gen2" class="reset" type="button">Gen 2</button>
           <button id="spell-lab-gen2-vol2" class="reset" type="button">Gen 2 · Vol. 2</button>
         </div>
+        <button id="open-test-loadout" class="reset" type="button" aria-haspopup="dialog" hidden>Test Loadout</button>
         <button id="open-lab-cooldowns" class="reset" type="button" aria-haspopup="dialog" hidden>Cooldowns</button>
         <button id="open-inventory" class="reset" type="button">Inventory</button>
         <button id="open-vault" class="reset" type="button" hidden>City Vault</button>
@@ -114,11 +115,34 @@
             <span class="ability-icon" aria-hidden="true">»</span><span class="ability-text"><strong>Dodge</strong><small id="dodge-state">Ready</small></span><kbd>Space</kbd>
           </button>
         </div>
-        <section id="spell-lab-bar" class="spell-lab-bar" aria-label="Training Yard spells" hidden></section>
+        <div id="spell-lab-panel" class="spell-lab-panel" hidden>
+          <section id="test-spell-bar" class="test-spell-bar" aria-label="Equipped test spells" hidden>
+            <h2>Test loadout</h2>
+            <div id="test-spell-slots" class="test-spell-slots"></div>
+          </section>
+          <section id="spell-lab-bar" class="spell-lab-bar" aria-label="Training Yard spells"></section>
+        </div>
       </section>
       <p class="controls"><span><strong>Left click</strong> <span id="left-click-action">Move or interact</span></span><span><strong>Right click</strong> Move or auto-attack</span><span><strong>Scroll</strong> Zoom</span><span><strong>I</strong> Inventory</span></p>
     </main>
   </div>
+  <dialog id="test-loadout" class="game-dialog" aria-labelledby="test-loadout-title">
+    <div class="trainer-header">
+      <h2 id="test-loadout-title">Test Loadout</h2>
+      <button class="reset" type="button" data-close aria-label="Close test loadout">✕</button>
+    </div>
+    <p class="dialog-note">Try any spell in the Training Yard. Saved characters are copied for testing.</p>
+    <form class="test-loadout-form">
+      <label>Character <select id="test-character"></select></label>
+      <label>Find a spell <input id="test-spell-search" type="search" placeholder="Search by name, bank, or effect" autofocus></label>
+      <div id="test-spell-list" class="test-spell-list" role="group" aria-label="Spells"></div>
+      <p id="test-spell-empty" class="dialog-note" role="status" hidden>No spells match your search.</p>
+      <div class="test-loadout-actions">
+        <span id="test-spell-count" role="status"></span>
+        <button class="reset" type="submit">Apply loadout</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="lab-cooldowns" class="game-dialog" aria-labelledby="lab-cooldowns-title">
     <div class="trainer-header">
       <h2 id="lab-cooldowns-title">Spell cooldowns</h2>
