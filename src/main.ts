@@ -380,7 +380,7 @@ function updateHud(testLoadout = false) {
   hud.health.style.width = (player.hp / player.maxHp * 100) + '%'
   hud.health.parentElement!.setAttribute('aria-valuemax', String(player.maxHp))
   hud.health.parentElement!.setAttribute('aria-valuenow', String(player.hp))
-  if (!game.spellLab) {
+  {
     const mana = Math.floor(game.mana)
     setText(hud.manaValue, mana + ' / ' + manaRules.maximum)
     hud.mana.style.width = (mana / manaRules.maximum * 100) + '%'
@@ -688,7 +688,7 @@ async function start() {
   window.addEventListener('keydown', event => {
     if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || trainer.open
       || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open || vfxEditor?.dialog.open) return
-    if (!game.spellLab && event.key === ' ') {
+    if (event.key === ' ') {
       event.preventDefault()
       if (!event.repeat) dodge()
       return
@@ -708,6 +708,7 @@ async function start() {
       cancelAim()
       return
     }
+    const key = event.key.toLowerCase()
     if (game.spellLab) {
       if (pathDrawing && event.key === 'Escape') {
         const { name } = abilities[pathDrawing.id]
@@ -723,10 +724,12 @@ async function start() {
       if (id && !lab?.loadout) {
         event.preventDefault()
         lab?.castFromBar(id, event.code || event.key)
-      } else if (event.key.toLowerCase() === 'r') reset()
-      return
+        return
+      }
+      if (key === 'z') { requestCast('mastery', menu.castMode); return }
+      if (key === 'x') { requestCast('specialization', menu.castMode); return }
+      if (key === 'i' || key === '3' || key === '4') return
     }
-    const key = event.key.toLowerCase()
     if (game.hasStormKit && isStormSkill(key) && !(key === 'r' && event.shiftKey)) {
       event.preventDefault()
       requestCast(key, menu.castMode)
@@ -899,8 +902,9 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
   link.href = url.href
   link.textContent = 'Exit Spell Lab'
   for (const id of ['open-inventory', 'open-saves']) html(id).hidden = true
-  document.querySelector<HTMLElement>('.combat-bar .abilities')!.hidden = true
-  hud.manaPanel.hidden = true
+  html('game-shell').classList.add('lab-layout')
+  hud.mastery.querySelector('kbd')!.textContent = 'Z'
+  hud.specialization.querySelector('kbd')!.textContent = 'X'
   for (const id of ['level-label', 'xp-value', 'xp-progress']) html(id).parentElement!.hidden = true
   document.querySelector<HTMLElement>('.controls')!.hidden = true
   const bar = html('spell-lab-bar')
@@ -1126,7 +1130,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     return element
   }
   characterSelect.append(group('Presets', [...labClasses.map(name => new Option(name, name)),
-    new Option('Storm Dragon · Mage', 'storm-dragon')]))
+    new Option('Storm Dragon', 'storm-dragon')]))
   if (roster.length) characterSelect.append(group('Saved characters', roster.map(({ id, label, snapshot }) =>
     new Option(label + (snapshot.appearance === 'storm-dragon' ? ' · Storm Dragon' : '') +
       ' · Lv. ' + levelFor(snapshot.xp) + ' ' + (snapshot.specialization ?? snapshot.className), id))))

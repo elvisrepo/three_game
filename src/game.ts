@@ -158,7 +158,7 @@ export class Game {
   }
   get landmarks() { return this.spellLab ? [] : this.region.landmarks.filter(site => site.id !== 'loot' || !!this.lootAtChest) }
   get kit() { return kits[this.className] }
-  get hasStormKit() { return !this.spellLab && this.appearance === 'storm-dragon' }
+  get hasStormKit() { return this.appearance === 'storm-dragon' }
   get stormPower() { return stormPower(this.starFragments) }
   private get stormAnchored() { return this.playerAction?.kind === 'storm-beam' || this.playerAction?.kind === 'storm-flight' }
   get level() { return levelFor(this.xp) }
@@ -176,7 +176,7 @@ export class Game {
   }
   get dodging() { return this.playerAction?.kind === 'dodge' }
   get canDodge() {
-    return !this.spellLab && this.player.hp > 0 && !this.trainerOpen && !this.portalOpen && !this.dodging
+    return this.player.hp > 0 && !this.trainerOpen && !this.portalOpen && !this.dodging
       && this.playerAction?.kind !== 'storm-flight' && this.dodgeCooldown === 0
   }
   get gearBonuses() { return gearStats(this.equipment) }
@@ -209,7 +209,7 @@ export class Game {
   get usesCampaignSaves() { return !this.spellLab && this.zone !== 'crucible' }
 
   canUseAbility(id: AbilityId) {
-    return this.zone !== 'city' && (this.phase === 'fighting' || this.spellLab && this.phase === 'cleared')
+    return !this.dodging && !this.stormAnchored && this.zone !== 'city' && (this.phase === 'fighting' || this.spellLab && this.phase === 'cleared')
       && this.abilityBook.cooldown(id) === 0
   }
 
@@ -584,7 +584,7 @@ export class Game {
 
   private enter(zone: Zone, roomCleared = false) {
     const previous = this.zone
-    if (stormRun(zone) !== stormRun(previous)) this.starFragments = 0
+    if (this.spellLab || stormRun(zone) !== stormRun(previous)) this.starFragments = 0
     this.stormCasts = []
     this.stormCooldowns = { q: 0, w: 0, e: 0, r: 0 }
     const arriving = this.phase !== 'defeated' && previous !== zone

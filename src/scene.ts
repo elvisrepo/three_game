@@ -9,7 +9,7 @@ import { pathSampleLimit } from './path-casting'
 import type { PathCastingRuntime } from './path-casting-vfx/runtime.js'
 import { AbilityEffects } from './ability-effects'
 import type { AbilityId } from './abilities'
-import type { Gen2Bank } from './gen2-spells'
+import { gen2BankFor, type Gen2Bank } from './gen2-spells'
 import type { Gen2Runtime } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
@@ -853,6 +853,16 @@ export class ArenaView {
     const gen2 = this.gen2Active && this.gen2.get(this.gen2Active)
     if (gen2) {
       gen2.update(game, simulationDelta)
+      const action = game.playerAction
+      const classVisuals = game.stormCasts.length > 0 || game.mageFields.length > 0 || game.projectiles.length > 0
+        || action?.kind === 'storm-flight' || action?.kind === 'dodge' || action?.kind === 'cleave'
+        || action?.kind === 'burst' || action?.kind === 'deadeye'
+      const bankCasting = game.abilityBook.casts.some(cast => gen2BankFor(cast.id) === this.gen2Active)
+      gen2.canvas.hidden = classVisuals && !bankCasting
+      if (gen2.canvas.hidden) {
+        this.renderer.render(this.scene, this.camera)
+        return
+      }
       const actors = this.enemies.filter((model, index) => {
         model.group.visible = true
         return !gen2.hidesEnemy(game.enemies[index].id)

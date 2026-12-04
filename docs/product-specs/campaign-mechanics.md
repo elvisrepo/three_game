@@ -72,6 +72,8 @@ In the Cistern playtest, check whether moving behind a pillar makes the Hexer re
 
 Quick Cast is the default. A hotkey uses the cursor to aim a projectile, place a ground effect, or pick an enemy. Self-casts fire from the hotkey alone. Select Normal Cast in Settings to preview aimed skills and confirm with left-click. Clicking an aimed skill’s HUD button also opens its preview. Touch can tap the arena to move or attack and tap again to confirm aimed skills.
 
+The development Spell Lab shows the selected character’s class skills above the showcase spells. Mastery and specialization appear when the copied build has unlocked them. They use **Z** and **X** in the Lab so the bank can keep its number keys. Class skills use normal mana and cooldown rules, and showcase spells keep their independent shortcuts. A practice retry restores the encounter and resets Storm Dragon’s fragment counter.
+
 ## Camera controls
 
 Three.js renders a 3D world with animated 3D character models loaded from GLB files. The view has a fixed-angle orthographic camera, and ordinary walking takes place on the ground plane. Scroll over the arena or click the **−** and **+** buttons to zoom. The camera frames the room at default zoom and follows the character partway as the player zooms in.

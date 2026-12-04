@@ -36,9 +36,11 @@ Use [B14](../../ARCHITECTURE.md#browser-verification) to check fullscreen, HUD f
 
 ## Spell Lab VFX Editor
 
-Open **VFX Editor** from the development Spell Lab. The initial editor supports Astral Torrent, Celestial Flight, Gravity Well, and Falling Star. Select a skill, scrub or step its timeline in 1/60-second increments, or replay it with speed and loop controls. Adjust the primary color, visual scale, glow, and particle intensity while it plays or while the frame is held.
+Open **VFX Editor** from the development Spell Lab. The spell picker includes the four Storm Dragon effects and all ten Gen 2 · Vol. 2 showcase spells. Select a spell, scrub or step its timeline in 1/60-second increments, or replay it with speed and loop controls.
 
-The preview samples the same Storm Dragon effect renderer against a separate preview scene. It reuses the arena’s WebGL canvas and holds the live Spell Lab encounter until the editor closes. Visual scale changes the drawn effect in the preview. Combat ranges, damage, cooldowns, and Star Fragment rules use the campaign tuning. **Export JSON** saves the four looks together. **Import JSON** validates the preset before applying it to the preview, and **Reset this skill** restores the selected skill’s default look.
+Storm Dragon uses the arena’s WebGL canvas in a separate preview scene. Gen 2 · Vol. 2 uses its own instance of the bank renderer in the editor and steps its seeded effect simulation. The editor pauses the live encounter. The preview applies temporary appearance values and restores the bank settings, frame uniforms, and random state after drawing. Combat range, damage, and cooldowns use the existing game rules.
+
+Gen 2 · Vol. 2 exposes the source fields for each spell’s shape, glow, and colors plus shared particle, lighting, post-processing, and camera controls. Save a named look in this browser, export one spell’s look as JSON, or import it back into the same spell. Storm Dragon still exports its four looks as one file. **Reset this spell** restores the preview defaults.
 
 [Editor controls](../../src/vfx-editor.ts) · [Storm visuals](../../src/storm-dragon-view.ts) · [Preset format](../../src/storm-vfx-tuning.ts)
 

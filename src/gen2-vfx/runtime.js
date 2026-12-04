@@ -77,7 +77,7 @@ class EncounterDummies extends Dummies {
   }
 }
 
-export async function createGen2Runtime(bank, width, height, sourceCamera, onSpellsPrepared, ids, normalTerrain) {
+export async function createGen2Runtime(bank, width, height, sourceCamera, onSpellsPrepared, ids, normalTerrain, preview = false) {
   const suite = bank === 'gen2' ? await import('./suite.js') : await import('../gen2-vol2-vfx/suite.js')
   const { frame, settings } = suite
   const gpu = navigator.gpu
@@ -103,13 +103,22 @@ export async function createGen2Runtime(bank, width, height, sourceCamera, onSpe
     renderer.shadowMap.enabled = true
     const w = Math.max(1, width), h = Math.max(1, height)
     renderer.setDrawingBufferSize(w, h, worldPixelRatio(w, h, 1.5))
-    const runtime = new Runtime(renderer, bank, suite)
+    const runtime = preview
+      ? withFrame(frame, () => {
+        const isolated = new Runtime(renderer, bank, suite)
+        isolated.previewDepth = frame.uSceneDepth.value
+        return isolated
+      })
+      : new Runtime(renderer, bank, suite)
     runtime.setNormalTerrain(normalTerrain)
     const hdr = await new HDRLoader().loadAsync(sky)
     hdr.mapping = EquirectangularReflectionMapping
     runtime.scene.environment = hdr
-    frame.uEnvMap.value = hdr
-    await runtime.prepare(sourceCamera, onSpellsPrepared, ids)
+    if (preview) runtime.previewState = { frame: 0, revision: -1, element: '', seed: 0 }
+    else {
+      frame.uEnvMap.value = hdr
+      await runtime.prepare(sourceCamera, onSpellsPrepared, ids)
+    }
     return runtime
   } catch (error) {
     try {
@@ -118,6 +127,22 @@ export async function createGen2Runtime(bank, width, height, sourceCamera, onSpe
       device?.destroy()
     }
     throw error
+  }
+}
+
+
+function withFrame(frame, action) {
+  const nodes = Object.values(frame).map(node => {
+    const { value } = node
+    return [node, value?.isVector2 || value?.isVector3 ? value.clone() : value]
+  })
+  try {
+    return action()
+  } finally {
+    for (const [node, value] of nodes) {
+      if (value?.isVector2 || value?.isVector3) node.value.copy(value)
+      else node.value = value
+    }
   }
 }
 
@@ -196,6 +221,54 @@ class Runtime {
     const scale = this.bank === 'gen2-vol2' ? Math.min(1, 480 / Math.max(1, width), 300 / Math.max(1, height)) : 1
     if (scale < 1) this.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)))
     await this.prepareFirstCasts(sourceCamera, onProgress, elements)
+  }
+
+  previewSettings() {
+    return structuredClone(this.suite.settings)
+  }
+
+  drawPreview(element, targetFrame, revision, sourceCamera, changes, width, height) {
+    const state = this.previewState
+    if (!state) return
+    const { settings, frame, rng } = this.suite
+    const original = changes.map(([section, key]) => settings[section][key])
+    const liveSeed = rng.getState()
+    try {
+      for (const [section, key, value] of changes) settings[section][key] = value
+      withFrame(frame, () => {
+        frame.uEnvMap.value = this.scene.environment
+        if (state.width !== width || state.height !== height || state.dpr !== devicePixelRatio) {
+          this.setSize(width, height)
+          Object.assign(state, { width, height, dpr: devicePixelRatio,
+            size: frame.uResolution.value.clone() })
+        }
+        frame.uResolution.value.copy(state.size)
+        frame.uSceneDepth.value = this.previewDepth
+        frame.uDelta.value = targetFrame ? 1 / 60 : 0
+        if (state.element !== element || state.revision !== revision || targetFrame < state.frame) {
+          rng.seed(element)
+          this.reset()
+          this.elapsed = frame.uTime.value = frame.uDelta.value = 0
+          this.ground.update(0)
+          this.ground.uniforms.uRuneCentre.value.set(0, 0)
+          this.manager.cast(new Vector3(), new Vector3(0, 0, 1), 0, element)
+          state.frame = 0
+          state.element = element
+          state.revision = revision
+        } else rng.restoreState(state.seed)
+        frame.uTime.value = this.elapsed
+        frame.uShaderIntensity.value = settings.global.shaderIntensity
+        frame.uGlobalGlow.value = settings.global.glow
+        for (; state.frame < targetFrame; state.frame++) this.advanceEffects(1 / 60)
+        state.seed = rng.getState()
+        this.renderer.toneMappingExposure = settings.post.exposure
+        this.updateCamera(sourceCamera)
+        this.draw()
+      })
+    } finally {
+      rng.restoreState(liveSeed)
+      changes.forEach(([section, key], index) => { settings[section][key] = original[index] })
+    }
   }
 
   setSize(width, height) {

@@ -37,6 +37,8 @@ export function createRng(initialSeed = DEFAULT_SEED) {
   }
 
   return {
+    getState: () => state,
+    restoreState(value) { state = value; },
     /** Reset this generator to a new seed (number or string). */
     seed(value = DEFAULT_SEED) {
       state = hashSeed(value);

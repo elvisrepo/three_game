@@ -2,6 +2,9 @@ import * as THREE from 'three'
 import { loadCharacter } from './characters'
 import { buildCourtyard } from './courtyard'
 import type { ArenaView } from './scene'
+import { gen2Vol2SpellIds, gen2Vol2Spells } from './gen2-spells'
+import type { Gen2Runtime, PreviewSettings } from './gen2-vfx/runtime.js'
+import { buildGen2Controls, readGen2Look, type Gen2Look } from './vfx-gen2-controls'
 import { stormKeys, stormPower, stormSkills, type StormSkill } from './storm-dragon'
 import { StormDragonView, stormFlightLift, type StormVisualFrame } from './storm-dragon-view'
 import { decodeStormLooks, encodeStormLooks, newStormLooks, stormLookDefaults, stormLookLimits, stormLookSliders } from './storm-vfx-tuning'
@@ -14,15 +17,18 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
   const dialog = document.createElement('dialog')
   dialog.className = 'game-dialog vfx-editor'
   dialog.setAttribute('aria-labelledby', 'vfx-editor-title')
+  const gen2Camera = new THREE.OrthographicCamera(-11, 11, 8, -8, .1, 80)
+  gen2Camera.position.set(6, 21, 23)
+  gen2Camera.lookAt(0, 1.4, 0)
   dialog.innerHTML = `
     <header class="trainer-header">
       <h2 id="vfx-editor-title">VFX Editor</h2>
       <button class="reset" type="button" data-close aria-label="Close VFX Editor">✕</button>
     </header>
     <div class="vfx-workspace">
-      <div class="vfx-stage" aria-label="Storm Dragon effect preview"></div>
+      <div class="vfx-stage" aria-label="Spell effect preview"><p id="vfx-stage-status" role="status" hidden></p></div>
       <div class="vfx-inspector">
-        <label for="vfx-skill">Storm Dragon skill</label>
+        <label for="vfx-skill">Spell</label>
         <select id="vfx-skill"></select>
         <fieldset>
           <legend>Playback</legend>
@@ -39,14 +45,26 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
             <label><input id="vfx-loop" type="checkbox" checked> Loop</label>
           </div>
         </fieldset>
-        <fieldset>
+        <fieldset id="vfx-storm-appearance">
           <legend>Appearance</legend>
           <label class="vfx-label" for="vfx-color">Primary color <input id="vfx-color" type="color"></label>
           <div id="vfx-sliders"></div>
-          <button class="reset" type="button" id="vfx-reset">Reset this skill</button>
-        </fieldset>
+                  </fieldset>
+        <div id="vfx-gen2-controls" hidden></div>
+        <button class="reset" type="button" id="vfx-reset">Reset this spell</button>
         <fieldset>
           <legend>Presets</legend>
+          <div id="vfx-named-presets" hidden>
+            <label for="vfx-preset-list">Saved looks for this spell</label>
+            <select id="vfx-preset-list"></select>
+            <label for="vfx-preset-name">Preset name</label>
+            <input id="vfx-preset-name" type="text" maxlength="48" autocomplete="off">
+            <div class="vfx-toolbar">
+              <button class="reset" type="button" id="vfx-save">Save</button>
+              <button class="reset" type="button" id="vfx-load">Load</button>
+              <button class="reset" type="button" id="vfx-delete">Delete</button>
+            </div>
+          </div>
           <div class="vfx-toolbar">
             <button class="reset" type="button" id="vfx-export">Export JSON</button>
             <button class="reset" type="button" id="vfx-import">Import JSON</button>
@@ -88,7 +106,29 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
     element('#vfx-sliders').append(label, input)
     return { field, input, title, output }
   })
-  for (const key of stormKeys) select.add(new Option(key.toUpperCase() + ' · ' + stormSkills[key].name, key))
+  const stormGroup = document.createElement('optgroup')
+  stormGroup.label = 'Storm Dragon'
+  for (const key of stormKeys) stormGroup.append(new Option(key.toUpperCase() + ' · ' + stormSkills[key].name, key))
+  const volumeGroup = document.createElement('optgroup')
+  volumeGroup.label = 'Gen 2 · Vol. 2'
+  for (const id of gen2Vol2SpellIds) volumeGroup.append(new Option(gen2Vol2Spells[id].name, id))
+  select.append(stormGroup, volumeGroup)
+
+  const genControls = element('#vfx-gen2-controls')
+  const stageStatus = element('#vfx-stage-status')
+  const presetList = element<HTMLSelectElement>('#vfx-preset-list')
+  const presetName = element<HTMLInputElement>('#vfx-preset-name')
+  const storageKey = 'floodgate:gen2-vfx-presets'
+  type GenSpell = keyof typeof gen2Vol2Spells
+  let selectedGen: GenSpell | undefined
+  let previewRuntime: Gen2Runtime | undefined
+  let previewSettings: PreviewSettings | undefined
+  let runtimeRequest: Promise<void> | undefined
+  let genLook: Gen2Look = { changes: [], zoom: 1 }
+  const drafts = new Map<GenSpell, Gen2Look>()
+  let revision = 0
+  type NamedLook = { spell: GenSpell; name: string; look: Gen2Look }
+  let presets: NamedLook[] = []
 
   let looks = newStormLooks()
   let skill: StormSkill = 'q'
@@ -101,7 +141,9 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
   let preview: ReturnType<typeof createStormPreview> | undefined
   new ResizeObserver(() => { dirty = true }).observe(stage)
 
-  const end = () => Math.ceil(stormSkills[skill].duration * fps)
+  const end = () => selectedGen
+    ? Math.ceil(6.3 * Number(genLook.changes.find(([section, key]) => section === 'global' && key === 'lifetime')?.[2] ?? 1) * fps)
+    : Math.ceil(stormSkills[skill].duration * fps)
   function syncTime() {
     timeline.value = String(frame)
     timeValue.value = (frame / fps).toFixed(2) + ' s'
@@ -124,12 +166,128 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
     dirty = true
   }
 
-  select.addEventListener('change', () => {
-    skill = select.value as StormSkill
-    playing = false
+  function syncNamed() {
+    const options = presets.filter(preset => preset.spell === selectedGen)
+    presetList.replaceChildren(new Option('Choose preset', ''), ...options.map(preset => new Option(preset.name)))
+  }
+
+  function syncGenControls() {
+    if (!previewSettings || !selectedGen) return
+    buildGen2Controls(genControls, gen2Vol2Spells[selectedGen].element, previewSettings, genLook, look => {
+      if (!selectedGen) return
+      genLook = look
+      drafts.set(selectedGen, look)
+      timeline.max = String(end())
+      if (frame > end()) seek(end())
+      revision++
+      dirty = true
+    })
+    dirty = true
+  }
+
+  function showGenPreview() {
+    if (!selectedGen || !dialog.open) return
+    if (view.canvas.parentElement === stage) view.restoreVfxCanvas()
+    if (previewRuntime) {
+      stage.append(previewRuntime.canvas)
+      previewRuntime.canvas.hidden = false
+      stageStatus.hidden = true
+      syncGenControls()
+      return
+    }
+    stageStatus.hidden = false
+    stageStatus.textContent = 'Loading Gen 2 preview…'
+    if (runtimeRequest) return
+    runtimeRequest = import('./gen2-vfx/runtime.js').then(async ({ createGen2Runtime }) => {
+      previewRuntime = await createGen2Runtime('gen2-vol2', 480, 320, gen2Camera, () => {}, [], false, true)
+      previewSettings = previewRuntime.previewSettings()
+      try {
+        const raw: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+        if (Array.isArray(raw)) presets = raw.flatMap(preset => {
+          if (!preset || !Object.hasOwn(gen2Vol2Spells, preset.spell) || typeof preset.name !== 'string') return []
+          const spell = preset.spell as GenSpell
+          const look = readGen2Look(preset.look, gen2Vol2Spells[spell].element, previewSettings!)
+          return look ? [{ spell, name: preset.name, look }] : []
+        })
+      } catch {}
+      syncNamed()
+      showGenPreview()
+    }).catch(error => {
+      if (!selectedGen || !dialog.open) return
+      console.error('Gen 2 VFX preview failed to start.', error)
+      stageStatus.textContent = 'Preview failed to load. Reopen the editor to retry.'
+    }).finally(() => { runtimeRequest = undefined })
+  }
+
+  function saveNamed(next: NamedLook[], message: string) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next))
+    } catch {
+      status.textContent = 'Browser storage is unavailable. You can still export JSON.'
+      return false
+    }
+    presets = next
+    syncNamed()
+    status.textContent = message
+    return true
+  }
+
+  function applyGenLook(look: Gen2Look) {
+    if (!selectedGen) return
+    genLook = look
+    drafts.set(selectedGen, look)
     timeline.max = String(end())
-    seek(openingFrame[skill])
-    syncLook()
+    seek(Math.min(frame, end()))
+    revision++
+    syncGenControls()
+  }
+
+  element('#vfx-save').addEventListener('click', () => {
+    const name = presetName.value.trim()
+    if (!selectedGen || !previewSettings || !name) { status.textContent = 'Enter a preset name.'; return }
+    if (saveNamed([...presets.filter(item => item.spell !== selectedGen || item.name !== name),
+      { spell: selectedGen, name, look: genLook }], 'Preset saved.')) presetList.value = name
+  })
+  element('#vfx-load').addEventListener('click', () => {
+    const preset = presets.find(item => item.spell === selectedGen && item.name === presetList.value)
+    if (!preset) return
+    presetName.value = preset.name
+    applyGenLook(preset.look)
+    status.textContent = 'Preset loaded.'
+  })
+  element('#vfx-delete').addEventListener('click', () => {
+    if (!presetList.value) return
+    saveNamed(presets.filter(item => item.spell !== selectedGen || item.name !== presetList.value), 'Preset deleted.')
+  })
+
+  function updateMode() {
+    genControls.hidden = !selectedGen
+    element('#vfx-storm-appearance').hidden = !!selectedGen
+    element('#vfx-named-presets').hidden = !selectedGen
+    if (selectedGen) showGenPreview()
+    else {
+      previewRuntime?.canvas.remove()
+      stageStatus.hidden = true
+      preview ??= createStormPreview(() => { dirty = true })
+      view.mountVfxCanvas(stage)
+      syncLook()
+    }
+  }
+
+  select.addEventListener('change', () => {
+    importSequence++
+    status.textContent = ''
+    const value = select.value
+    selectedGen = Object.hasOwn(gen2Vol2Spells, value) ? value as GenSpell : undefined
+    if (!selectedGen) skill = value as StormSkill
+    else genLook = drafts.get(selectedGen) ?? { changes: [], zoom: 1 }
+    playing = false
+    presetName.value = ''
+    syncNamed()
+    timeline.max = String(end())
+    seek(selectedGen ? 136 : openingFrame[skill])
+    revision++
+    updateMode()
   })
   play.addEventListener('click', () => {
     playing = !playing
@@ -153,14 +311,18 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
     dirty = true
   })
   element('#vfx-reset').addEventListener('click', () => {
+    if (selectedGen) { applyGenLook({ changes: [], zoom: 1 }); return }
     looks[skill] = { ...stormLookDefaults[skill] }
     syncLook()
   })
   element('#vfx-export').addEventListener('click', () => {
-    const url = URL.createObjectURL(new Blob([encodeStormLooks(looks)], { type: 'application/json' }))
+    const preset = selectedGen
+      ? JSON.stringify({ format: 'floodgate-gen2-vfx', version: 1, spell: selectedGen, look: genLook }, null, 2)
+      : encodeStormLooks(looks)
+    const url = URL.createObjectURL(new Blob([preset], { type: 'application/json' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'storm-dragon-vfx.json'
+    link.download = selectedGen ? selectedGen + '-vfx.json' : 'storm-dragon-vfx.json'
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 2000)
     status.textContent = 'Preset exported.'
@@ -172,39 +334,47 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
     const chosen = file.files?.[0]
     file.value = ''
     if (!chosen) return
-    let result: ReturnType<typeof decodeStormLooks> = null
-    try { if (chosen.size <= 16_384) result = decodeStormLooks(await chosen.text()) } catch {}
-    if (request !== importSequence || !dialog.open) return
-    if (!result) {
-      status.textContent = 'Choose a valid Storm Dragon VFX preset exported by this editor.'
-      return
+    try {
+      const text = chosen.size <= 16_384 ? await chosen.text() : ''
+      if (request !== importSequence || !dialog.open) return
+      if (selectedGen && previewSettings) {
+        const data = JSON.parse(text)
+        const result = data?.format === 'floodgate-gen2-vfx' && data.version === 1 && data.spell === selectedGen
+          ? readGen2Look(data.look, gen2Vol2Spells[selectedGen].element, previewSettings) : null
+        if (!result) throw Error('Invalid preset')
+        applyGenLook(result)
+      } else {
+        const result = decodeStormLooks(text)
+        if (!result) throw Error('Invalid preset')
+        looks = result
+        syncLook()
+      }
+      status.textContent = 'Preset imported.'
+    } catch {
+      if (request === importSequence) status.textContent = 'Choose a valid VFX preset for the selected spell.'
     }
-    looks = result
-    syncLook()
-    status.textContent = 'Preset imported.'
   })
 
   trigger.addEventListener('click', () => {
-    preview ??= createStormPreview(() => { dirty = true })
     dialog.showModal()
-    view.mountVfxCanvas(stage)
     timeline.max = String(end())
     seek(frame)
-    syncLook()
+    updateMode()
   })
   element('[data-close]').addEventListener('click', () => dialog.close())
   dialog.addEventListener('close', () => {
     importSequence++
     playing = false
     last = undefined
-    view.restoreVfxCanvas()
+    previewRuntime?.canvas.remove()
+    if (view.canvas.parentElement === stage) view.restoreVfxCanvas()
     trigger.focus()
   })
 
   return {
     dialog,
     draw(now: number) {
-      if (!dialog.open || !preview) return
+      if (!dialog.open || (selectedGen ? !previewRuntime : !preview)) return
       if (playing && last !== undefined) {
         playback += Math.min(.1, Math.max(0, (now - last) / 1000)) * fps * Number(speed.value)
         if (playback >= end()) {
@@ -218,9 +388,17 @@ export function createVfxEditor(view: ArenaView, trigger: HTMLButtonElement) {
       if (pixelRatio !== devicePixelRatio) { pixelRatio = devicePixelRatio; dirty = true }
       if (!dirty || !stage.clientWidth || !stage.clientHeight) return
       dirty = false
-      const elapsed = Math.min(frame / fps, stormSkills[skill].duration)
-      preview.sample(skill, elapsed, looks)
-      view.renderVfxPreview(preview.scene, preview.camera, stage.clientWidth, stage.clientHeight)
+      const width = stage.clientWidth, height = stage.clientHeight
+      if (selectedGen && previewRuntime) {
+        const vertical = Math.max(8.5, 10.5 * height / width)
+        const horizontal = vertical * width / height
+        Object.assign(gen2Camera, { left: -horizontal, right: horizontal, top: vertical, bottom: -vertical, zoom: genLook.zoom })
+        previewRuntime.drawPreview(gen2Vol2Spells[selectedGen].element, frame, revision, gen2Camera, genLook.changes, width, height)
+      } else if (preview) {
+        const elapsed = Math.min(frame / fps, stormSkills[skill].duration)
+        preview.sample(skill, elapsed, looks)
+        view.renderVfxPreview(preview.scene, preview.camera, width, height)
+      }
     },
   }
 }

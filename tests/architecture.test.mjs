@@ -4,6 +4,7 @@ import { createServer } from 'vite'
 
 const vite = await createServer({
   configFile: false,
+  cacheDir: 'node_modules/.vite-architecture-tests',
   appType: 'custom',
   server: { middlewareMode: true, ws: false, watch: null },
 })
@@ -250,7 +251,9 @@ test('G10: Dodge clips at obstacles and avoids hits only during its movement', (
   assert.ok(obstacle.player.position.x > origin.x && obstacle.player.position.x < -6.86)
   assert.equal(obstacle.region.navigation.clearLine(origin, obstacle.player.position), true)
   const lab = new Game(true)
-  assert.equal(lab.dodge(), false)
+  assert.equal(lab.dodge(), true)
+  assert.equal(lab.useAbility('frostLance'), false)
+  for (let i = 0; i < 15; i++) lab.step(1 / 60)
   assert.equal(lab.useAbility('frostLance'), true)
   assert.equal(lab.mana, manaRules.maximum)
 })
@@ -547,7 +550,8 @@ test('G19: Star Fragments persist between a dungeon’s rooms and reset on a new
   assert.equal(game.starFragments, 0)
   const lab = new Game(true)
   lab.configureLabCharacter(game.snapshot())
-  assert.equal(lab.hasStormKit, false)
+  assert.equal(lab.hasStormKit, true)
+  assert.equal(lab.canUseStormSkill('q'), true)
 })
 
 test('Storm VFX presets round-trip visual settings and reject invalid values', async () => {
@@ -560,4 +564,24 @@ test('Storm VFX presets round-trip visual settings and reject invalid values', a
   assert.equal(decodeStormLooks(encodeStormLooks({ ...look, r: { ...look.r, color: 'transparent' } })), null)
   assert.equal(decodeStormLooks('{"format":"floodgate-storm-vfx","version":2,"looks":{}}'), null)
   assert.equal(decodeStormLooks('broken'), null)
+})
+
+test('Spell Lab keeps the copied class kit and showcase spells independent', () => {
+  const lab = new Game(true)
+  lab.configureLabCharacter({ className: 'Mage', xp: maxXp, specialization: 'Pyromancer', equipment: {} })
+  assert.equal(lab.canUseMastery, true)
+  assert.equal(lab.canUseSpecialization, true)
+  assert.equal(lab.castCleave({ x: 0, z: -2 }), true)
+  assert.equal(lab.mana, manaRules.maximum - manaRules.cost.cleave)
+  assert.equal(lab.useAbility('frostLance', { x: 0, z: -2 }), true)
+  assert.equal(lab.mana, manaRules.maximum - manaRules.cost.cleave)
+  lab.configureLabCharacter({ className: 'Mage', xp: 0, specialization: null, equipment: {}, appearance: 'storm-dragon' })
+  assert.equal(lab.canCast('cleave'), false)
+  assert.equal(lab.useStormSkill('q', { x: 0, z: -2 }), true)
+  assert.equal(lab.useAbility('frostLance'), false)
+  lab.starFragments = 2
+  lab.returnToSpawn()
+  assert.equal(lab.starFragments, 0)
+  assert.equal(lab.canUseStormSkill('r'), true)
+  assert.equal(lab.usesCampaignSaves, false)
 })
