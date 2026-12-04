@@ -1,9 +1,9 @@
 import type { DrawnSpellId } from './path-casting'
 import { distance, type Point } from './navigation'
-import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, firstDungeonXp, firstDungeonLevel,
+import { dungeonXp, kits, levelFor, mastery, masteryLevel, maxXp, firstDungeonXp,
   specializationLevel, specializations, type ClassName, type Specialization } from './progression'
-import { bossDungeons, cityPortal, dungeonDestinations, inDungeon, isBossEnemy, isBossRoom, regions, sealedCrucible,
-  type DungeonEntry, type EnemyDefinition, type LandmarkId, type Zone } from './world'
+import { bossDungeons, fieldCamps, fieldGuardian, inDungeon, isBossEnemy, isBossRoom, regions, sealedCrucible,
+  type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
 import { dragonStrike, dragonTiming, flightPosition } from './dragon'
 import { beamContains, crucibleBeam, crucibleBeamWidth, crucibleBridge, crucibleDamage, crucibleMarkRadius, crucibleTiming, nearestCruciblePier } from './crucible'
@@ -152,11 +152,22 @@ export class Game {
   }
   get region() { return this.crucibleGateClosed ? sealedCrucible : regions[this.zone] }
   get lootAtChest() {
+    if (this.zone === 'field') return this.unclaimedLoot[0]
     if (!isBossRoom(this.zone) || this.phase !== 'cleared') return undefined
     const dungeon = bossDungeons[this.zone]
     return this.unclaimedLoot.find(reward => reward.clear === this.dungeonClears && reward.dungeon === dungeon)
   }
   get landmarks() { return this.spellLab ? [] : this.region.landmarks.filter(site => site.id !== 'loot' || !!this.lootAtChest) }
+  private get fieldClearedBefore() { return this.defeatedField.size === regions.field.enemies.length }
+  get fieldObjective() {
+    if (this.phase === 'cleared') return this.lootAtChest
+      ? 'Briarfields clear. Collect your reward from the chest or Inventory.'
+      : 'Briarfields clear. Return to Floodgate City or restart the encounter.'
+    const campIndex = fieldCamps.findIndex(camp => this.enemies.some(enemy =>
+      enemy.hp > 0 && camp.enemies.some(member => member.id === enemy.id)))
+    return campIndex < 0 ? 'Stone Guardian · Dodge the hammer sweep and rune circles, then attack during recovery.'
+      : (campIndex + 1) + ' / ' + fieldCamps.length + ' · ' + fieldCamps[campIndex].hint
+  }
   get kit() { return kits[this.className] }
   get hasStormKit() { return this.appearance === 'storm-dragon' }
   get stormPower() { return stormPower(this.starFragments) }
@@ -287,9 +298,16 @@ export class Game {
     return !!this.trinketSkill && this.zone !== 'city' && this.phase === 'fighting' && this.trinketCooldown === 0 && !this.dodging
   }
   get defeats() {
-    if (this.zone === 'field') return this.defeatedField.size
+    if (this.zone === 'field') {
+      const campsLeft = this.enemies.filter(enemy => enemy.kind !== 'guardian' && enemy.hp > 0).length
+      return this.region.enemies.length - campsLeft + Number(this.phase === 'cleared')
+    }
     return this.enemies.length ? this.enemies.filter(enemy => !enemy.hp).length
       : this.phase === 'cleared' ? this.region.enemies.length : 0
+  }
+
+  get encounterSize() {
+    return this.zone === 'field' ? this.region.enemies.length + 1 : Math.max(this.region.enemies.length, this.enemies.length)
   }
 
   snapshot(): Snapshot {
@@ -320,7 +338,8 @@ export class Game {
     this.unclaimedLoot = snapshot.unclaimedLoot.map(reward => ({ ...reward }))
     this.gearRevision++
     this.player.maxHp = this.kit.maxHp
-    this.enter(snapshot.zone, snapshot.roomCleared)
+    const zone = snapshot.zone === 'field' ? 'field' : 'city'
+    this.enter(zone)
     this.player.position = { ...this.region.spawn }
   }
 
@@ -524,20 +543,6 @@ export class Game {
     return null
   }
 
-  dungeonLock(zone: DungeonEntry) {
-    const destination = dungeonDestinations.find(entry => entry.zone === zone)
-    if (!destination) return 'This destination is unavailable.'
-    if (this.level < destination.minLevel) return 'Reach level ' + destination.minLevel + '.'
-    if (zone === 'intake' && this.dungeonClears <= this.pumpworksClears + this.heroicClears + this.dragonClears) {
-      return 'Defeat the Stone Guardian.'
-    }
-    if (zone === 'heroic' || zone === 'emberhall') {
-      if (!this.pumpworksClears) return 'Defeat the normal Furnace Warden.'
-      if (zone === 'heroic' && !this.specialization) return 'Choose a level 15 specialization.'
-    }
-    return null
-  }
-
   openPortal() {
     if (this.zone !== 'city' || !this.player.hp || this.specializationOpen || this.portalOpen || this.dodging) return
     this.path = []
@@ -547,13 +552,6 @@ export class Game {
   }
 
   closePortal() { this.portalOpen = false }
-
-  travelThroughPortal(zone: DungeonEntry) {
-    if (!this.portalOpen || this.zone !== 'city' || !this.player.hp || this.dungeonLock(zone)) return false
-    this.enter(zone)
-    this.effect(this.player.position, 1.45, 'blink')
-    return true
-  }
 
   openSpecialization() {
     if (!this.usesCampaignSaves || this.zone !== 'city' || !this.canSpecialize || !this.player.hp
@@ -588,15 +586,16 @@ export class Game {
     this.zone = zone
     const spawn = zone === 'city' && arriving
       ? previous === 'field' ? { x: 0, z: -6.5 }
-        : inDungeon(previous) ? { x: cityPortal.x + 2.15, z: cityPortal.z } : { x: 7.3, z: 5.6 }
+        : { x: 7.3, z: 5.6 }
       : this.region.spawn
     Object.assign(this.player, { position: { ...spawn }, hp: this.player.maxHp, facing: Math.PI, flash: 0, swing: 0, moving: false })
     this.mana = manaRules.maximum
     this.dodgeCooldown = 0
+    const resumeFirstFieldClear = zone === 'field' && !this.fieldClearedBefore
     this.enemies = this.region.enemies
-      .filter(enemy => !roomCleared && (zone !== 'field' || !this.defeatedField.has(enemy.id)))
+      .filter(enemy => !roomCleared && (!resumeFirstFieldClear || !this.defeatedField.has(enemy.id)))
       .map(makeEnemy)
-    this.phase = roomCleared || (zone === 'field' && !this.enemies.length) ? 'cleared' : 'fighting'
+    this.phase = roomCleared ? 'cleared' : 'fighting'
     this.guardianSequence = 0
     this.wardenWaves = 0
     this.heatLanes = []
@@ -622,9 +621,8 @@ export class Game {
     this.cooldowns = { attack: 0, cleave: 0, burst: 0 }
     this.trinketCooldown = this.wardRemaining = this.wardHealth = 0
     this.notice = zone === 'city'
-      ? this.level < firstDungeonLevel ? 'Follow the Briarfields Gate to earn XP.' : this.canSpecialize
-        ? 'Open Specialization to choose an advanced skill.' : 'Click the Portal to choose a dungeon.'
-      : zone === 'field' ? this.phase === 'cleared' ? 'The Briarfields are clear.' : 'Clear the camps to reach level 10.'
+      ? this.canSpecialize ? 'Open Specialization to choose an advanced skill.' : 'Follow the Briarfields Gate north.'
+      : zone === 'field' ? this.phase === 'cleared' ? 'The Briarfields are clear.' : 'Follow the trail between the campfires.'
         : roomCleared ? (isBossRoom(zone) ? this.lootAtChest
           ? 'Dungeon cleared. Collect the chest.' : 'Dungeon cleared. Return to Floodgate City.'
           : 'Passage opened. Continue through the north gate.')
@@ -1119,7 +1117,8 @@ export class Game {
       this.notice = 'The bridge gate is open. Cross the lava channel to reach Veyr.'
       this.playCue?.('passage-open')
     }
-    if (this.zone === 'field' && !this.defeatedField.has(enemy.id)) {
+    const firstFieldDefeat = this.zone === 'field' && enemy.kind !== 'guardian' && !this.defeatedField.has(enemy.id)
+    if (firstFieldDefeat) {
       const level = this.level
       this.defeatedField.add(enemy.id)
       const earned = this.awardXp(enemy.xp, firstDungeonXp)
@@ -1133,28 +1132,39 @@ export class Game {
         this.crucibleSeal = null
         this.notice = 'Veyr falls. The Sunken Crucible is clear.'
       } else if (this.zone === 'field') {
-        const earned = this.awardXp(fieldClearXp, firstDungeonXp)
-        this.notice = 'Briarfields cleared' + (earned ? ' · +' + earned + ' XP.' : '.')
-          + (this.level === firstDungeonLevel ? ' Return to the city and use the Dungeon Portal.' : '')
+        if (enemy.kind === 'guardian') {
+          this.awardBossReward('floodgate', 'Stone Guardian defeated')
+        } else {
+          if (firstFieldDefeat) this.awardXp(fieldClearXp, firstDungeonXp)
+          this.phase = 'fighting'
+          this.enemies = [...this.enemies, makeEnemy(fieldGuardian)]
+          this.player.hp = this.player.maxHp
+          this.mana = manaRules.maximum
+          this.notice = 'The Stone Guardian has awakened in the northern clearing.'
+          this.playCue?.('passage-open')
+        }
       } else if (isBossRoom(this.zone)) {
-        const dungeon = bossDungeons[this.zone]
-        const priorLevel = this.level
-        const earned = this.awardXp(dungeonXp[dungeon], maxXp)
-        this.dungeonClears++
-        if (dungeon === 'pumpworks') this.pumpworksClears++
-        if (dungeon === 'heroic') this.heroicClears++
-        if (dungeon === 'embervault') this.dragonClears++
-        this.unclaimedLoot.push({ id: campaignId(), clear: this.dungeonClears, item: rollDungeonLoot(dungeon, Math.random(), this.className), dungeon })
-        this.gearRevision++
-        const learned = this.masterySkill
-        this.notice = 'Dungeon cleared' + (earned ? ' · +' + earned + ' XP.' : '.')
-          + (priorLevel < specializationLevel && this.canSpecialize ? ' Choose a specialization in the city.'
-            : priorLevel < masteryLevel && learned ? ' Learned ' + learned.name + '.' : ' Collect the chest.')
+        this.awardBossReward(bossDungeons[this.zone], 'Dungeon cleared')
       } else if (inDungeon(this.zone)) {
         this.notice = 'Passage opened. Continue through the north gate.'
         this.playCue?.('passage-open')
       } else this.notice = 'Yard cleared. Restart the encounter or return to the city.'
     }
+  }
+
+  private awardBossReward(dungeon: keyof typeof dungeonXp, message: string) {
+    const priorLevel = this.level
+    const earned = this.awardXp(dungeonXp[dungeon], maxXp)
+    this.dungeonClears++
+    if (dungeon === 'pumpworks') this.pumpworksClears++
+    if (dungeon === 'heroic') this.heroicClears++
+    if (dungeon === 'embervault') this.dragonClears++
+    this.unclaimedLoot.push({ id: campaignId(), clear: this.dungeonClears, item: rollDungeonLoot(dungeon, Math.random(), this.className), dungeon })
+    this.gearRevision++
+    const learned = this.masterySkill
+    this.notice = message + (earned ? ' · +' + earned + ' XP.' : '.')
+      + (priorLevel < specializationLevel && this.canSpecialize ? ' Choose a specialization in the city.'
+        : priorLevel < masteryLevel && learned ? ' Learned ' + learned.name + '.' : ' Collect the chest.')
   }
 
   private awardXp(amount: number, cap: number) {

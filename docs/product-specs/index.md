@@ -4,9 +4,9 @@ These specs describe the intended player experience. Use the [project status](..
 
 | Spec | Player experience |
 | --- | --- |
-| [First playable chapter](first-playable-chapter.md) | Choose a class, level up, clear a dungeon, equip a boss drop, and resume from a checkpoint. |
-| [Campaign objective and mechanics](campaign-mechanics.md) | Campaign victory, progression, dungeon design, and the shared City Vault. |
-| [Floodgate preproduction](pre-production.md) | Design pillars, dungeon pacing, feature priorities, and the proposed Pyromancer playtest. |
+| [First playable chapter](first-playable-chapter.md) | Choose a class, level up, defeat the Stone Guardian outdoors, equip its drop, and resume from a checkpoint. |
+| [Campaign objective and mechanics](campaign-mechanics.md) | Campaign victory, progression, outdoor encounters, and the shared City Vault. |
+| [Floodgate preproduction](pre-production.md) | Design pillars, Briarfields pacing, feature priorities, and the proposed Pyromancer playtest. |
 | [Game assets](game-assets.md) | Current 3D assets and the proposed art and sound pass for Ruined Floodgate. |
-| [Sunken Crucible](sunken-crucible.md) | Veyr’s arena, cover and repositioning, and candidate approach rooms. |
-| [Storm Dragon](storm-dragon.md) | Star Fragments, the first four class skills, and how they scale during a dungeon run. |
+| [Sunken Crucible](sunken-crucible.md) | Retired prototype design for Veyr’s arena and approach. |
+| [Storm Dragon](storm-dragon.md) | Star Fragments, the first four class skills, and how they scale during a Briarfields visit. |

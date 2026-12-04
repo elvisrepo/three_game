@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Game, playerMoves, type Effect, type MageEffectKind } from './game'
 import { loadCharacter, type Character } from './characters'
 import { buildCourtyard } from './courtyard'
-import { buildCity, buildCrucible, buildDungeon, buildField } from './regions-view'
+import { buildCity, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
 import { pathSampleLimit } from './path-casting'
@@ -14,16 +14,17 @@ import type { Gen2Runtime } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
-import { inDungeon, isBossRoom, regions, type EnemyKind, type Zone } from './world'
+import { regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
 import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
 import { sweepHalfAngle } from './guardian'
-import { crucibleBridge, crucibleChamber, crucibleTiming } from './crucible'
-import { CrucibleEffects } from './crucible-effects'
+import { crucibleTiming } from './crucible'
 import { StormDragonView, stormFlightLift } from './storm-dragon-view'
 import { worldPixelRatio } from './render-resolution'
 import { type Point } from './navigation'
+
+type ArenaMap = { room: THREE.Group; update(time: number): void }
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
 const dark = material(0x272e27)
@@ -205,13 +206,10 @@ export class ArenaView {
     return { group, material, border: edge.material }
   })
   private sigils = [marker(0xff7548), marker(0xff7548)]
-  private crucibleGate: THREE.Object3D | undefined
-  private crucibleEffects: CrucibleEffects | undefined
   private charges: THREE.Group[]
-  private maps = { city: buildCity(), field: buildField(), yard: buildCourtyard(),
-    sluice: buildDungeon('sluice'), cistern: buildDungeon('cistern'), guardian: buildDungeon('guardian'),
-    intake: buildDungeon('intake'), furnace: buildDungeon('furnace'), heroic: buildDungeon('heroic'),
-    emberhall: buildDungeon('emberhall'), roost: buildDungeon('roost'), crucible: { room: new THREE.Group(), update(_time: number) {} } }
+  private maps: Record<'city' | 'field' | 'yard', ArenaMap> & Partial<Record<Zone, ArenaMap>> = {
+    city: buildCity(), field: buildField(), yard: buildCourtyard(),
+  }
   private portal = buildPortal()
   private mageEffects = new MageEffects()
   private abilityEffects = new AbilityEffects()
@@ -248,12 +246,6 @@ export class ArenaView {
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game) {
-    if (game.zone === 'crucible') {
-      this.maps.crucible = buildCrucible()
-      this.crucibleGate = this.maps.crucible.room.getObjectByName('CrucibleGate')
-      this.crucibleEffects = new CrucibleEffects()
-      this.scene.add(this.crucibleEffects.group)
-    }
     this.scene.add(this.mageEffects.group, this.abilityEffects.group, this.facing)
     this.scene.background = new THREE.Color(0x182025)
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -278,11 +270,11 @@ export class ArenaView {
         site.fill.material.opacity = 0.10
         site.rim.material.opacity = 0.74
         placeMarker(site, landmark.position, 0.98, 0.018)
-        this.maps[zone as Zone].room.add(site.group)
+        this.maps[zone as Zone]?.room.add(site.group)
       }
     }
-    this.maps.city.room.add(this.portal.group)
-    const markerCount = Math.max(regions.field.enemies.length, game.enemies.length)
+    this.maps.city?.room.add(this.portal.group)
+    const markerCount = Math.max(regions.field.enemies.length + 1, game.enemies.length)
     this.strikes = Array.from({ length: markerCount }, () => marker(0xff7548))
     this.charges = Array.from({ length: markerCount }, () => runeCharge())
     this.scene.add(...this.charges, this.sweep.group, this.breath.group, ...this.sigils.map(item => item.group), ...this.heatTiles.map(tile => tile.group))
@@ -306,14 +298,12 @@ export class ArenaView {
     if (this.zone !== game.zone) {
       this.zone = game.zone
       for (const [zone, map] of Object.entries(this.maps)) map.room.visible = zone === game.zone
-      const pumpworks = game.zone === 'intake' || game.zone === 'furnace' || game.zone === 'heroic'
-      this.scene.background = new THREE.Color(game.zone === 'crucible' ? 0x131a26 : game.zone === 'field' ? 0x252f27 : game.zone === 'emberhall' || game.zone === 'roost' ? 0x23161a : pumpworks ? 0x241a17
-        : inDungeon(game.zone) ? 0x121a20 : 0x182025)
-      if (isBossRoom(game.zone)) {
-        const chestSite = game.region.landmarks.find(landmark => landmark.id === 'loot')!
+      this.scene.background = new THREE.Color(game.zone === 'field' ? 0x252f27 : 0x182025)
+      const chestSite = game.region.landmarks.find(landmark => landmark.id === 'loot')
+      if (chestSite) {
         placeMarker(this.rewardMarker, chestSite.position, 0.98, 0.018)
         this.rewardChest.position.set(chestSite.position.x, 0, chestSite.position.z)
-        this.maps[game.zone].room.add(this.rewardMarker.group, this.rewardChest)
+        this.maps[game.zone]?.room.add(this.rewardMarker.group, this.rewardChest)
       }
       this.resetTracking()
     }
@@ -525,7 +515,7 @@ export class ArenaView {
   }
 
   zoom(delta: number) {
-    const minimumZoom = this.zone === 'crucible' ? 0.72 : 0.85
+    const minimumZoom = 0.85
     this.zoomLevel = THREE.MathUtils.clamp(this.zoomLevel * Math.exp(-delta * 0.0012), minimumZoom, 1.7)
     this.camera.zoom = this.zoomLevel
     this.camera.updateProjectionMatrix()
@@ -623,19 +613,17 @@ export class ArenaView {
     this.syncWorld(game)
     const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
     const elapsed = THREE.MathUtils.clamp(time - (this.priorViewTime ?? time), 0, 0.1)
-    const crucible = game.zone === 'crucible'
-    const blend = this.resetView ? 1 : game.spellLab || crucible ? 1 - Math.exp(-11 * elapsed) : 0.11
+    const blend = this.resetView ? 1 : game.spellLab ? 1 - Math.exp(-11 * elapsed) : 0.11
     this.priorViewTime = time
-    const bossChamber = crucible && game.player.position.z < crucibleBridge.far
-    const sideFollow = bossChamber ? crucibleChamber.halfWidth * 0.34 : 3.2
-    const focusX = crucible ? THREE.MathUtils.clamp(game.player.position.x * 0.38, -sideFollow, sideFollow) : game.player.position.x * focus
-    const focusZ = crucible ? THREE.MathUtils.clamp(game.player.position.z - 2, crucibleChamber.back + 10, 33.5) : game.player.position.z * focus
+    const focusX = game.player.position.x * focus
+    const focusZ = game.zone === 'field' ? Math.min(game.player.position.z + 3, game.player.position.z * focus)
+      : game.player.position.z * focus
     this.cameraFocus.x += (focusX - this.cameraFocus.x) * blend
     this.cameraFocus.z += (focusZ - this.cameraFocus.z) * blend
     this.resetView = false
     this.camera.position.set(5 + this.cameraFocus.x, 25, 20 + this.cameraFocus.z)
     this.camera.lookAt(this.cameraFocus.x, 0, this.cameraFocus.z)
-    this.maps[game.zone].update(time)
+    this.maps[game.zone]?.update(time)
     if (game.zone === 'city') this.portal.update(time)
     this.renderArchery(game, time)
     this.mageEffects.update(game, time)
@@ -743,8 +731,6 @@ export class ArenaView {
     this.sweep.group.visible = false
     this.breath.group.visible = false
     this.sigils.forEach(item => { item.group.visible = false })
-    if (this.crucibleGate) this.crucibleGate.position.y = game.crucibleGateClosed ? 0 : 3.25
-    this.crucibleEffects?.update(game, this.camera)
     const warming = game.enemies.find(enemy => enemy.strike?.pattern === 'heat')?.strike
     this.renderHeat(warming?.lanes ?? game.heatLanes, !!warming, time)
     game.enemies.forEach(({ strike, kind }, index) => {

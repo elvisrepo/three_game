@@ -118,9 +118,9 @@ export function readSnapshot(value: unknown): Snapshot | null {
   if ((data.zone === 'intake' || data.zone === 'furnace')
     && (data.dungeonClears <= pumpworksClears + heroicClears + dragonClears || levelFor(xp) < masteryLevel)) return null
   return { version: 5, ...(data.characterId ? { characterId: data.characterId } : {}),
-    ...(data.appearance ? { appearance: data.appearance } : {}), zone: data.zone, className, xp,
+    ...(data.appearance ? { appearance: data.appearance } : {}), zone: data.zone === 'field' ? 'field' : 'city', className, xp,
     fieldDefeats: [...new Set(data.fieldDefeats.filter(id => defeats.has(id)))],
-    roomCleared: data.roomCleared && inDungeon(data.zone), dungeonClears: data.dungeonClears, pumpworksClears,
+    roomCleared: false, dungeonClears: data.dungeonClears, pumpworksClears,
     heroicClears, dragonClears, specialization, inventory, equipment, unclaimedLoot }
 }
 

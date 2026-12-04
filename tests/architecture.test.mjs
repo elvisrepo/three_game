@@ -14,11 +14,13 @@ const { dodgeRules, Game, manaRules } = await vite.ssrLoadModule('/src/game.ts')
 const { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds } = await vite.ssrLoadModule('/src/gen2-spells.ts')
 const { readSnapshot } = await vite.ssrLoadModule('/src/saves.ts')
 const { kits, maxXp, firstDungeonXp } = await vite.ssrLoadModule('/src/progression.ts')
+const { fieldCamps } = await vite.ssrLoadModule('/src/world.ts')
 
 function restore(overrides, game = new Game()) {
   const snapshot = readSnapshot({ ...game.snapshot(), ...overrides })
   assert.ok(snapshot, 'Fixture must pass the real checkpoint validator')
   game.restore(snapshot)
+  if (overrides.zone === 'yard') game.enter('yard')
   return game
 }
 
@@ -37,33 +39,24 @@ test('G15: Storm Dragon is an optional appearance across campaign saves and Lab 
   assert.equal(lab.appearance, undefined)
 })
 
-test('G1: portal rechecks level, clear history, and specialization when traveling', () => {
-  const beginner = restore({ className: 'Mage', xp: firstDungeonXp - 1 })
-  beginner.openPortal()
-  assert.match(beginner.dungeonLock('sluice'), /Reach level 10/)
-  assert.equal(beginner.travelThroughPortal('sluice'), false)
-
-  const warrior = restore({ className: 'Warrior', xp: maxXp })
-  assert.equal(warrior.travelThroughPortal('sluice'), false)
-  warrior.openPortal()
-  for (const zone of ['intake', 'heroic', 'emberhall']) assert.equal(warrior.travelThroughPortal(zone), false)
-  assert.equal(warrior.travelThroughPortal('sluice'), true)
-  assert.equal(warrior.zone, 'sluice')
-  assert.ok(warrior.landmarkLock('cistern'))
-
-  const veteran = restore({ className: 'Warrior', xp: maxXp, dungeonClears: 2, pumpworksClears: 1 })
-  veteran.openPortal()
-  assert.match(veteran.dungeonLock('heroic'), /specialization/)
-  assert.equal(veteran.travelThroughPortal('heroic'), false)
-  assert.equal(veteran.travelThroughPortal('emberhall'), true)
-  const specialist = restore({
-    className: 'Warrior', xp: maxXp, dungeonClears: 2, pumpworksClears: 1, specialization: 'Vanguard',
-  })
-  specialist.openPortal()
-  assert.equal(specialist.travelThroughPortal('heroic'), true)
+test('G1: the city portal stays accessible and retired dungeon checkpoints resume in the city', () => {
+  const game = new Game()
+  assert.deepEqual(game.landmarks.map(site => site.id), ['field', 'portal'])
+  game.approach('portal')
+  assert.equal(game.portalOpen, true)
+  game.closePortal()
+  assert.equal(game.portalOpen, false)
+  for (const zone of ['sluice', 'cistern', 'guardian', 'intake', 'furnace', 'heroic', 'emberhall', 'roost']) {
+    const reward = { clear: 1, item: 'guardian-plate', dungeon: 'floodgate' }
+    const resumed = restore({ zone, xp: maxXp, dungeonClears: 2, pumpworksClears: 1,
+      specialization: 'Vanguard', roomCleared: true, unclaimedLoot: [reward] })
+    assert.equal(resumed.zone, 'city')
+    assert.equal(resumed.xp, maxXp)
+    assert.deepEqual(resumed.unclaimedLoot, [reward])
+  }
 })
 
-test('G2: all classes start at level 1 and can reach the first dungeon from the Briarfields', () => {
+test('G2: all classes start at level 1 and can awaken the Stone Guardian in Briarfields', () => {
   for (const className of ['Warrior', 'Mage', 'Archer']) {
     const game = restore({ className, xp: 0 })
     assert.equal(game.level, 1)
@@ -75,15 +68,63 @@ test('G2: all classes start at level 1 and can reach the first dungeon from the 
     assert.equal(game.specializationOpen, false)
 
     game.enter('field')
-    for (const enemy of game.enemies) game.hurtEnemy(enemy, enemy.hp)
-    assert.equal(game.phase, 'cleared')
+    game.step(1 / 60)
+    assert.equal(game.enemies.some(enemy => enemy.active), false, 'The player can read the first objective at spawn')
+    for (const [index, camp] of fieldCamps.entries()) {
+      assert.match(game.fieldObjective, new RegExp('^' + (index + 1) + ' / 3'))
+      for (const { id } of camp.enemies) {
+        const enemy = game.enemies.find(unit => unit.id === id)
+        for (let frame = 0; frame < 900 && enemy.hp && game.player.hp; frame++) {
+          if (!game.target) game.select(enemy)
+          if (index === 2 && frame % 6 === 0 && game.reachableEnemy(enemy, game.kit.attackRange)) {
+            game.castCleave(enemy.position, enemy)
+            game.castBurst(enemy.position)
+          }
+          game.step(1 / 60)
+        }
+        assert.equal(enemy.hp, 0, className + ' can defeat ' + id)
+        assert.ok(game.player.hp, className + ' survives ' + id)
+      }
+    }
+    assert.equal(game.phase, 'fighting')
     assert.equal(game.xp, firstDungeonXp)
-
-    game.enter('city')
-    game.openPortal()
-    assert.equal(game.dungeonLock('sluice'), null)
-    assert.equal(game.travelThroughPortal('sluice'), true)
+    assert.equal(game.defeats, 8)
+    assert.equal(game.encounterSize, 9)
+    assert.equal(game.enemies.at(-1).kind, 'guardian')
+    assert.match(game.fieldObjective, /Stone Guardian/)
+    game.restore(readSnapshot(game.snapshot()))
+    assert.equal(game.enemies.length, 8)
+    assert.equal(game.defeats, 0)
+    assert.match(game.fieldObjective, /East camp/)
   }
+})
+
+test('G2: Briarfields camps repopulate and only the Guardian awards XP on a replay', () => {
+  const fieldDefeats = fieldCamps.flatMap(camp => camp.enemies.map(enemy => enemy.id))
+  const game = restore({ appearance: 'storm-dragon', className: 'Mage', xp: firstDungeonXp, fieldDefeats })
+  game.approach('field')
+  for (let frame = 0; frame < 360 && game.zone === 'city'; frame++) game.step(1 / 60)
+  assert.equal(game.zone, 'field')
+  assert.equal(game.phase, 'fighting')
+  assert.equal(game.enemies.filter(enemy => enemy.hp).length, fieldDefeats.length)
+  assert.equal(game.defeats, 0)
+  game.player.hp -= 20
+  game.hurtEnemy(game.enemies[0], game.enemies[0].hp)
+  assert.equal(game.player.hp, game.player.maxHp - 20)
+  assert.equal(game.defeats, 1)
+  for (const enemy of game.enemies.slice(1)) game.hurtEnemy(enemy, enemy.hp)
+  assert.equal(game.phase, 'fighting')
+  assert.equal(game.defeats, fieldDefeats.length)
+  assert.equal(game.xp, firstDungeonXp)
+  assert.deepEqual(game.snapshot().fieldDefeats, fieldDefeats)
+  const boss = game.enemies.at(-1)
+  game.hurtEnemy(boss, boss.hp)
+  assert.equal(game.defeats, 9)
+  assert.equal(game.level, 12)
+  assert.match(game.fieldObjective, /Collect your reward/)
+  game.returnToSpawn()
+  assert.equal(game.defeats, 0)
+  assert.equal(game.phase, 'fighting')
 })
 
 test('G2: old Novice checkpoints retain progress and gear as Warriors', () => {
@@ -114,16 +155,22 @@ test('G2: level 15 specialization is selected through the city menu and respects
   assert.equal(readSnapshot(game.snapshot()).specialization, 'Pyromancer')
 })
 
+function awakenGuardian(game = new Game()) {
+  restore({ className: 'Warrior', xp: firstDungeonXp, zone: 'field' }, game)
+  for (const enemy of game.enemies) game.hurtEnemy(enemy, enemy.hp)
+  return game
+}
+
 test('G3: one boss clear yields one persisted roll and a single claim', () => {
-  const game = restore({ className: 'Warrior', xp: firstDungeonXp, zone: 'guardian' })
-  const boss = game.enemies[0]
+  const game = awakenGuardian()
+  const boss = game.enemies.at(-1)
   boss.hp = 1
   game.player.position = { x: boss.position.x, z: boss.position.z + 1.1 }
   game.castCleave()
   for (let i = 0; i < 45; i++) game.step(1 / 60)
   const cleared = game.snapshot()
   assert.equal(cleared.dungeonClears, 1)
-  assert.equal(cleared.roomCleared, true)
+  assert.equal(game.phase, 'cleared')
   assert.equal(cleared.unclaimedLoot.length, 1)
   const [reward] = cleared.unclaimedLoot
   game.restore(readSnapshot(cleared))
@@ -254,8 +301,8 @@ test('G9: campaign mana is spent on successful class skills, regenerates, and re
 })
 
 test('G10: Dodge clips at obstacles and avoids hits only during its movement', () => {
-  const game = restore({ className: 'Warrior', xp: firstDungeonXp, zone: 'guardian' })
-  const boss = game.enemies[0]
+  const game = awakenGuardian()
+  const boss = game.enemies.at(-1)
   const strike = {
     center: { ...game.player.position }, radius: 9, remaining: 0, duration: 1, damage: 28,
   }
@@ -295,9 +342,10 @@ test('G10: Dodge clips at obstacles and avoids hits only during its movement', (
 test('G11: campaign cues follow attack beats, evasion, and completed reward actions', () => {
   const sounds = []
   const game = new Game(false, cue => sounds.push(cue))
-  restore({ className: 'Warrior', xp: firstDungeonXp, zone: 'guardian' }, game)
-  game.player.position = { x: 0, z: 0 }
-  const boss = game.enemies[0]
+  awakenGuardian(game)
+  sounds.length = 0
+  const boss = game.enemies.at(-1)
+  game.player.position = { x: boss.position.x, z: boss.position.z + 3.8 }
   boss.active = true
   boss.cooldown = 0
   game.step(1 / 60)
@@ -314,7 +362,7 @@ test('G11: campaign cues follow attack beats, evasion, and completed reward acti
   game.step(1 / 60)
   assert.equal(sounds.at(-1), 'guardian-rune-windup')
 
-  restore({ className: 'Warrior', xp: firstDungeonXp, zone: 'sluice', dungeonClears: 1,
+  restore({ className: 'Warrior', xp: firstDungeonXp, zone: 'field', dungeonClears: 1,
     unclaimedLoot: [{ clear: 1, item: 'floodgate-sigil', dungeon: 'floodgate' }] }, game)
   game.enemies.forEach(enemy => game.hurtEnemy(enemy, enemy.hp))
   assert.equal(game.claimLoot(1), true)
@@ -408,25 +456,23 @@ test('G7: navigation detours around blockers while direct projectiles remain obs
   assert.ok(path.every((point, index) => world.clearLine(index === 0 ? start : path[index - 1], point)))
 })
 
-test('G12: the Cistern entrance offers a covered Sentinel approach and an exposed Hexer approach', () => {
-  const step = 1 / 60
-  const routes = [
-    { point: { x: -3.45, z: 3.35 }, exposed: false },
-    { point: { x: 1.85, z: 0.15 }, exposed: true },
+test('G12: the north camp offers a covered Sentinel approach and an exposed Hexer approach', () => {
+  const options = [
+    { point: { x: -2.8, z: -3 }, exposed: false },
+    { point: { x: 3.8, z: -4 }, exposed: true },
   ]
-  for (const { point, exposed } of routes) {
-    const game = restore({ className: 'Warrior', xp: firstDungeonXp, zone: 'cistern' })
+  for (const { point, exposed } of options) {
+    const fieldDefeats = fieldCamps.slice(0, 2).flatMap(camp => camp.enemies.map(enemy => enemy.id))
+    const game = restore({ className: 'Warrior', xp: 255, zone: 'field', fieldDefeats })
     const { navigation } = game.region
-    const [hexer, sentinel] = game.enemies
-    assert.deepEqual(navigation.findPath(game.player.position, point), [point])
-    assert.equal(navigation.clearShot(point, hexer.position), exposed)
-    assert.equal(navigation.clearLine(point, sentinel.position), true)
-    game.move(point)
-    for (let frame = 0; frame < 120 && game.destination; frame++) game.step(step)
-    assert.deepEqual(game.player.position, point)
-    assert.equal(sentinel.active, true)
-    assert.equal(hexer.active, exposed)
-    assert.ok(game.landmarkLock('guardian'), 'Both routes still require a room clear')
+    const [sentinel, ...hexers] = game.enemies
+    assert.equal(navigation.clearLine(point, sentinel.position), !exposed)
+    assert.ok(hexers.every(hexer => navigation.clearShot(point, hexer.position) === exposed))
+    game.player.position = point
+    game.step(1 / 60)
+    assert.equal(sentinel.active, !exposed)
+    assert.ok(hexers.every(hexer => hexer.active === exposed))
+    assert.equal(game.enemies.some(enemy => enemy.kind === 'guardian'), false)
   }
 })
 
@@ -570,14 +616,14 @@ test('G18: Storm Dragon earns fragments once per target per cast and scales the 
   assert.ok(game.stormCooldowns.r > 40)
 })
 
-test('G19: Star Fragments persist between a dungeon’s rooms and reset on a new run', () => {
-  const game = restore({ appearance: 'storm-dragon', className: 'Mage', xp: firstDungeonXp, zone: 'sluice' })
+test('G19: Star Fragments persist into the outdoor boss fight and reset when leaving the field', () => {
+  const game = restore({ appearance: 'storm-dragon', className: 'Mage', xp: firstDungeonXp, zone: 'field' })
   game.starFragments = 8
-  game.enter('cistern')
-  game.enter('guardian')
+  for (const enemy of game.enemies) game.hurtEnemy(enemy, enemy.hp)
+  assert.equal(game.enemies.at(-1).kind, 'guardian')
   assert.equal(game.starFragments, 8)
   assert.equal(Object.hasOwn(game.snapshot(), 'starFragments'), false)
-  game.enter('intake')
+  game.enter('city')
   assert.equal(game.starFragments, 0)
   game.starFragments = 3
   game.restore(game.snapshot())

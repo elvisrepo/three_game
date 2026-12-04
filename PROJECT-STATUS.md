@@ -1,6 +1,6 @@
 # Floodgate project status
 
-Floodgate is a playable single-player, isometric action RPG for desktop browsers. Players choose Warrior, Mage, or Archer at character creation, then start in Floodgate City and level up in the Briarfields before entering replayable dungeons. A separate Spell Lab runs in the development build for testing new skills and visual effects.
+Floodgate is a playable single-player, isometric action RPG for desktop browsers. Players choose Warrior, Mage, or Archer at character creation, then start in Floodgate City and level up in the Briarfields before fighting the outdoor Stone Guardian. A separate Spell Lab runs in the development build for testing new skills and visual effects.
 
 See [Architecture](ARCHITECTURE.md) for entry points, data contracts, and regression checks.
 
@@ -14,20 +14,14 @@ See [Architecture](ARCHITECTURE.md) for entry points, data contracts, and regres
 
 ## World, progression, and combat
 
-The campaign has Floodgate City, the Briarfields enemy camps, and four dungeon destinations. Clicking the animated city portal opens a destination menu with unlock requirements. The blue ring, runic floor, and vertical light use animated Three.js shader materials. World geometry is assembled in code from reusable stone, timber, grate, and water pieces. The courtyard batches repeated geometry with instanced meshes. Dungeon rooms have their own boundaries, blockers, enemy placements, encounter gates, and routes back.
-
-| Destination | Unlock | Encounter |
-| --- | --- | --- |
-| Ruined Floodgate | Level 10 | Sluice and Cistern lead to the Stone Guardian, which uses hammer sweeps and marked rune strikes. |
-| Ashen Pumpworks | Level 12 and a Stone Guardian clear | The Intake leads to the Furnace Warden, with heated lanes and Cinderling adds. |
-| Embervault | Level 15 and a normal Furnace Warden clear | Emberbound enemies guard Ashwing’s roost. The dragon uses a breath cone, a tail sweep, and a telegraphed dive. |
-| Heroic Furnace | Level 15 specialization and a normal Furnace Warden clear | The heroic Warden adds boiler bursts that can overlap the heated floor. |
+The campaign includes Floodgate City and one outdoor combat zone, the Briarfields. The east, west, and north camps teach basic attacks, Dodge, and using cover to choose a target. Clearing the camps awakens the Stone Guardian in the northern clearing. It uses hammer sweeps and marked rune strikes. The animated City Portal is available with an empty destination menu.
 
 Right-click open ground to move or an enemy to close into range and keep basic-attacking with any class. Press **A** and left-click to attack-move. The character acquires nearby visible enemies and resumes the route after combat. Quick Cast uses the cursor by default for projectile direction, ground placement, and enemy targeting. Normal Cast is available in Settings and confirms aimed skills with left-click. Space or the Dodge button gives every class a short dash with a brief window of damage immunity. Class skills consume mana, which regenerates during play. Blink uses the character’s facing when the cursor is outside the arena.
 
 | Milestone | What the player gets |
 | --- | --- |
-| Level 10 | Warrior with Sweeping Strike and Shield Rush, Mage with Arcane Bolt and Frost Field, or Archer with Piercing Shot and Hamstring Shot |
+| Level 1 | Warrior with Sweeping Strike and Shield Rush, Mage with Arcane Bolt and Frost Field, or Archer with Piercing Shot and Hamstring Shot |
+| Level 10 | First clear of the Briarfields camps at ×1 XP |
 | Level 12 | Seismic Slam, Blink, or Backstep for Warrior, Mage, or Archer respectively |
 | Level 15 | One specialization per class. Warrior chooses Vanguard or Berserker, Mage chooses Frostweaver or Pyromancer, and Archer chooses Marksman or Warden. Each grants its own skill. |
 
@@ -82,7 +76,7 @@ Profile the same spell’s first and second casts in Chrome DevTools. If the tra
 
 ## Loot, saves, and settings
 
-- Dungeon bosses roll a random reward from weighted dungeon-specific loot tables. Each unclaimed reward is stored with its clear, so reloading a cleared room preserves the roll. Rewards can be claimed and equipped in weapon, armor, and trinket slots.
+- The Stone Guardian rolls one reward from its weighted loot table. Each unclaimed reward is stored with its clear, so reloading preserves the roll. Rewards can be claimed and equipped in weapon, armor, and trinket slots.
 - Equipment changes Strength, Agility, Intelligence, and Armor. Some items add passive effects, including Counter or bonus direct-hit damage against slowed enemies. The Floodgate Sigil grants the active **Tide Ward** shield.
 - **City Vault** shares gear across campaign characters on the same browser origin. In Floodgate City, deposit unequipped items and withdraw them on another character. Save & Load shows each character’s latest progress and the named checkpoints. Loading a checkpoint preserves current item ownership.
 - **IndexedDB** stores the Continue autosave, named manual checkpoints, and settings. The player can load, overwrite, import, and export checkpoints. Each new character starts with its own class and progress. Legacy Novice checkpoints load as Warriors with their saved XP and gear. The current snapshot format is version 5 and accepts older supported versions through validation and migration. Saves resume from a room checkpoint.

@@ -38,13 +38,6 @@
       <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>FLOODGATE</span></div>
       <div class="top-actions">
         <a id="spell-lab-link" class="reset" href="?spell-lab" hidden>Spell Lab</a>
-        <a id="crucible-link" class="reset" href="?crucible=warrior" hidden>Sunken Crucible</a>
-        <nav id="crucible-classes" class="top-actions" aria-label="Crucible class" hidden>
-          <a class="reset" href="?crucible=warrior">Warrior</a>
-          <a class="reset" href="?crucible=mage">Mage</a>
-          <a class="reset" href="?crucible=archer">Archer</a>
-          <a class="reset" href="?crucible=storm-dragon">Storm Dragon</a>
-        </nav>
         <div id="spell-lab-banks" class="spell-lab-banks" role="group" aria-label="Spell collection" hidden>
           <button id="spell-lab-combat" class="reset" type="button">Combat</button>
           <button id="spell-lab-path-casting" class="reset" type="button">Path Casting</button>
@@ -70,7 +63,6 @@
         <div><h1 id="zone-title">Floodgate City</h1><p id="zone-subtitle">The road north leads to the Briarfields.</p>
           <p id="fullscreen-status" role="status" hidden></p></div>
         <div class="heading-actions">
-          <button id="open-veyr-guide" class="reset" type="button" aria-haspopup="dialog" aria-controls="veyr-guide" hidden>Veyr’s attacks</button>
           <button id="reset" class="reset" type="button"><span id="reset-label">Return to spawn</span> <kbd id="reset-shortcut">R</kbd></button>
         </div>
       </div>
@@ -137,23 +129,6 @@
       <p class="controls"><span><strong>Right click</strong> Move or basic attack</span><span><strong>A → left click</strong> Attack-move</span><span><strong>Left click</strong> <span id="left-click-action">Select or interact</span></span><span><strong>Scroll</strong> Zoom</span><span><strong>I</strong> Inventory</span></p>
     </main>
   </div>
-  <dialog id="veyr-guide" class="game-dialog" aria-labelledby="veyr-guide-title">
-    <div class="dialog-header">
-      <h2 id="veyr-guide-title">Veyr’s attacks</h2>
-      <button class="reset" type="button" data-close aria-label="Close Veyr’s attack guide">✕</button>
-    </div>
-    <dl class="veyr-guide-attacks">
-      <div>
-        <dt>Crucible Beam <strong id="veyr-beam-damage"></strong></dt>
-        <dd>Veyr locks a straight lane for <span id="veyr-beam-windup"></span> seconds. Step out of the lane or use a stone pier as cover.</dd>
-      </div>
-      <div>
-        <dt>Burning Seal <strong id="veyr-seal-damage"></strong></dt>
-        <dd>The closest pier erupts after <span id="veyr-seal-windup"></span> seconds. Leave the circle and use Veyr’s <span id="veyr-seal-recovery"></span>-second recovery to attack. Staying for the eruption and every tick costs <span id="veyr-seal-total"></span> HP before mitigation.</dd>
-      </div>
-    </dl>
-    <p class="dialog-note">Armor reduces each hit. A well-timed Dodge can avoid damage.</p>
-  </dialog>
   <dialog id="test-loadout" class="game-dialog" aria-labelledby="test-loadout-title">
     <div class="dialog-header">
       <h2 id="test-loadout-title">Test Loadout</h2>
@@ -209,11 +184,11 @@
   </dialog>
   <dialog id="portal-menu" class="game-dialog portal-dialog" aria-labelledby="portal-title">
     <div class="dialog-header">
-      <h2 id="portal-title">Dungeon Portal</h2>
-      <button class="reset" type="button" data-close aria-label="Close dungeon portal">✕</button>
+      <h2 id="portal-title">City Portal</h2>
+      <button class="reset" type="button" data-close aria-label="Close city portal">✕</button>
     </div>
     <p id="portal-level" class="dialog-note"></p>
-    <ul id="portal-destinations" class="portal-destinations"></ul>
+    <p class="dialog-note">No destinations are available.</p>
   </dialog>
   <dialog id="inventory" class="game-dialog inventory-dialog" aria-labelledby="inventory-title">
     <div class="dialog-header">

@@ -1,6 +1,6 @@
 # Storm Dragon
 
-The first Storm Dragon kit introduces the Star Fragments passive from the start and four active class skills. The current Storm Dragon appearance selects this kit in the campaign and Sunken Crucible. The character's underlying class still governs campaign progression and equipment eligibility.
+The first Storm Dragon kit introduces the Star Fragments passive from the start and four active class skills. The current Storm Dragon appearance selects this kit in the campaign and Spell Lab. The character's underlying class still governs campaign progression and equipment eligibility.
 
 | Slot | Job | Skill |
 | --- | --- | --- |
@@ -9,9 +9,9 @@ The first Storm Dragon kit introduces the Star Fragments passive from the start 
 | E | Group control | **Gravity Well** creates a damaging circle that gradually pulls regular enemies toward its center. Fragments increase its diameter. |
 | R | Ultimate | **Falling Star** drops a large star that damages and stuns enemies in the impact area. Fragments increase the impact diameter and damage. It has the longest cooldown of the four skills. |
 
-Astral Torrent, Gravity Well, and Falling Star award one fragment for each enemy they damage, once per enemy per cast. Flight is a movement skill. Casts use the fragment total at the moment of casting. The HUD shows the running total. The total carries through rooms of the same dungeon and resets when entering a different dungeon or starting a fresh run from a checkpoint. Basic attacks, universal Dodge, and item skills are separate from the class hotbar.
+Astral Torrent, Gravity Well, and Falling Star award one fragment for each enemy they damage, once per enemy per cast. Flight is a movement skill. Casts use the fragment total at the moment of casting. The HUD shows the running total. The total carries from the Briarfields camps into the Guardian fight and resets when leaving the field or restoring a checkpoint. Basic attacks, universal Dodge, and item skills are separate from the class hotbar.
 
-The initial tuning uses diminishing returns for fragment bonuses. Dungeon cover blocks the beam and limits flight, and bosses take well damage while holding their position. Falling Star interrupts enemies hit and stuns bosses for a shorter time.
+The initial tuning uses diminishing returns for fragment bonuses. Terrain cover blocks the beam and limits flight, and bosses take well damage while holding their position. Falling Star interrupts enemies hit and stuns bosses for a shorter time.
 
 | Skill | Mana | Cooldown | At zero fragments |
 | --- | ---: | ---: | --- |

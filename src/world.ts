@@ -1,12 +1,10 @@
 import { createNavigation, yardNavigation, type Obstacle, type Point } from './navigation'
 import { crucibleBlockers, crucibleBounds, crucibleGate } from './crucible'
-import { masteryLevel, firstDungeonLevel, specializationLevel } from './progression'
 
 export type DungeonId = 'floodgate' | 'pumpworks' | 'heroic' | 'embervault'
 export type BossRoom = 'guardian' | 'furnace' | 'heroic' | 'roost'
 export type DungeonRoom = 'sluice' | 'cistern' | BossRoom | 'intake' | 'emberhall'
 export type Zone = 'city' | 'field' | 'yard' | 'crucible' | DungeonRoom
-export type DungeonEntry = 'sluice' | 'intake' | 'heroic' | 'emberhall'
 export type LandmarkId = Zone | 'loot' | 'portal'
 export type EnemyKind = 'guard' | 'caster' | 'scout' | 'guardian' | 'warden' | 'dragon' | 'veyr' | 'demon'
 export const isBossEnemy = (kind: EnemyKind) => kind === 'guardian' || kind === 'warden' || kind === 'dragon' || kind === 'veyr'
@@ -22,21 +20,50 @@ export type EnemyDefinition = {
   id: string; name: string; kind: EnemyKind; position: Point; maxHp: number; xp: number
 }
 
+export const fieldCamps = [
+  {
+    center: { x: 4.5, z: 5.4 },
+    hint: 'East camp · Right-click a Briar Scout to move into range and keep attacking.',
+    enemies: [
+      { id: 'scout-a', name: 'Briar Scout', kind: 'scout', position: { x: 5.65, z: 5.0 }, maxHp: 44, xp: 45 },
+      { id: 'scout-b', name: 'Briar Scout', kind: 'scout', position: { x: 5.5, z: 3.55 }, maxHp: 44, xp: 45 },
+    ],
+  },
+  {
+    center: { x: -7.0, z: 1.65 },
+    hint: 'West camp · When the ground lights up, aim for clear ground and press Space to Dodge.',
+    enemies: [
+      { id: 'scout-c', name: 'Briar Scout', kind: 'scout', position: { x: -7.6, z: 2.35 }, maxHp: 46, xp: 45 },
+      { id: 'guard-a', name: 'Briar Bruiser', kind: 'guard', position: { x: -5.6, z: 1.55 }, maxHp: 72, xp: 65 },
+      { id: 'caster-a', name: 'Briar Hexer', kind: 'caster', position: { x: -7.6, z: -1.55 }, maxHp: 53, xp: 55 },
+    ],
+  },
+  {
+    center: { x: 5.8, z: -6.4 },
+    hint: 'North camp · Approach left of the rock to draw the Sentinel, or go right for a clear shot at a Hexer.',
+    enemies: [
+      { id: 'guard-b', name: 'Briar Sentinel', kind: 'guard', position: { x: -2.9, z: -5.8 }, maxHp: 77, xp: 70 },
+      { id: 'caster-b', name: 'Briar Hexer', kind: 'caster', position: { x: 3.65, z: -8.1 }, maxHp: 56, xp: 60 },
+      { id: 'caster-c', name: 'Briar Hexer', kind: 'caster', position: { x: 7.6, z: -5.4 }, maxHp: 61, xp: 65 },
+    ],
+  },
+] satisfies { center: Point; hint: string; enemies: EnemyDefinition[] }[]
+
 type Landmark = { id: LandmarkId; label: string; position: Point }
 const returnGate: Landmark = { id: 'city', label: 'Return to City', position: { x: 0, z: 8.15 } }
 const northGate = { x: 0, z: -8.15 }
 export const cityPortal: Point = { x: 0.8, z: 1.15 }
-export const dungeonDestinations: { zone: DungeonEntry; name: string; minLevel: number }[] = [
-  { zone: 'sluice', name: 'Ruined Floodgate', minLevel: firstDungeonLevel },
-  { zone: 'intake', name: 'Ashen Pumpworks', minLevel: masteryLevel },
-  { zone: 'emberhall', name: 'Embervault', minLevel: specializationLevel },
-  { zone: 'heroic', name: 'Heroic Furnace', minLevel: specializationLevel },
-]
+export const fieldBounds = { minX: -13, maxX: 13, minZ: -22, maxZ: 10 }
+export const fieldGuardian: EnemyDefinition = {
+  id: 'stone-guardian', name: 'Stone Guardian', kind: 'guardian', position: { x: 0, z: -16.5 }, maxHp: 310, xp: 0,
+}
 
 export const fieldObstacles: Obstacle[] = [
   { x: -4.3, z: -0.8, width: 2.65, depth: 2.1 },
   { x: 5.0, z: 1.2, width: 2.7, depth: 2.05 },
-  { x: 0.85, z: -5.0, width: 2.3, depth: 1.6 },
+  { x: 0.75, z: -5.0, width: 3.25, depth: 2.4 },
+  { x: -6.4, z: -15.3, width: 2.4, depth: 2.2 },
+  { x: 6.5, z: -17.1, width: 2.7, depth: 2.4 },
 ]
 export const cityObstacles: Obstacle[] = [
   { x: -3.6, z: -1.1, width: 3.9, depth: 3.0 },
@@ -98,23 +125,14 @@ export const regions: Record<Zone, Region> = {
     spawn: { x: 0, z: 6.7 }, navigation: createNavigation(cityObstacles), enemies: [],
     landmarks: [
       { id: 'field', label: 'Briarfields Gate', position: { x: 0, z: -8.2 } },
-      { id: 'yard', label: 'Training Yard', position: { x: 8.7, z: 5.6 } },
       { id: 'portal', label: 'Portal', position: cityPortal },
     ],
   },
   field: {
-    name: 'Briarfields', subtitle: 'Clear the three camps to reach level 10.',
-    spawn: { x: 0, z: 5.95 }, navigation: createNavigation(fieldObstacles), landmarks: [returnGate],
-    enemies: [
-      { id: 'scout-a', name: 'Briar Scout', kind: 'scout', position: { x: -2.5, z: 2.4 }, maxHp: 44, xp: 45 },
-      { id: 'scout-b', name: 'Briar Scout', kind: 'scout', position: { x: -6.8, z: 3.8 }, maxHp: 44, xp: 45 },
-      { id: 'caster-a', name: 'Briar Hexer', kind: 'caster', position: { x: -8.3, z: -2.8 }, maxHp: 53, xp: 55 },
-      { id: 'guard-a', name: 'Briar Bruiser', kind: 'guard', position: { x: 6.9, z: -1.55 }, maxHp: 72, xp: 65 },
-      { id: 'scout-c', name: 'Briar Scout', kind: 'scout', position: { x: 8.3, z: 0.8 }, maxHp: 46, xp: 45 },
-      { id: 'caster-b', name: 'Briar Hexer', kind: 'caster', position: { x: 6.5, z: -6 }, maxHp: 56, xp: 60 },
-      { id: 'guard-b', name: 'Briar Bruiser', kind: 'guard', position: { x: -3.3, z: -6.1 }, maxHp: 77, xp: 70 },
-      { id: 'caster-c', name: 'Briar Hexer', kind: 'caster', position: { x: -0.65, z: -7.8 }, maxHp: 61, xp: 65 },
-    ],
+    name: 'Briarfields', subtitle: 'Clear the camps and defeat the Stone Guardian.',
+    spawn: { x: 0, z: 5.95 }, navigation: createNavigation(fieldObstacles, fieldBounds),
+    landmarks: [returnGate, { id: 'loot', label: 'Collect Guardian Loot', position: { x: 0, z: -18.5 } }],
+    enemies: fieldCamps.flatMap(camp => camp.enemies),
   },
   yard: {
     name: 'Training Yard', subtitle: 'Practice on the Gate Guards and Rune Casters.',

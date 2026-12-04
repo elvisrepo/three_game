@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { buildCourtyard } from './courtyard'
 import { buildCrucibleApproach } from './crucible-approach-view'
 import { buildCrucibleArena } from './crucible-arena-view'
-import { cityObstacles, dungeonObstacles, fieldObstacles, type DungeonRoom } from './world'
+import { cityObstacles, dungeonObstacles, fieldBounds, fieldCamps, fieldGuardian, fieldObstacles, type DungeonRoom } from './world'
 
 const solid = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
 const masonry = solid(0x717c7e)
@@ -55,12 +55,23 @@ export function buildField() {
   const turf = [0x596a43, 0x60724b, 0x687451, 0x536547, 0x586a4c].map(solid)
   const tracks = [0x8b8064, 0x827a63, 0x80775a].map(solid)
   const loam = solid(0x3a4936)
-  piece(room, cube, loam, 0, -0.49, 0, 27.0, 0.86, 20.8)
+  const fieldDepth = fieldBounds.maxZ - fieldBounds.minZ
+  piece(room, cube, loam, 0, -0.49, (fieldBounds.minZ + fieldBounds.maxZ) / 2, 27.0, 0.86, fieldDepth + 0.8)
   const transforms = new Map<THREE.Material, THREE.Matrix4[]>()
+  const trail = new Set([
+    '0,9', '0,7', '-6,5', '-4,5', '-2,5', '0,5', '2,5', '4,5',
+    '-6,3', '-6,1', '0,3', '0,1', '0,-1',
+    '0,-3', '2,-3', '4,-3', '4,-5', '6,-5', '6,-7',
+    '-2,-3', '-2,-5', '-2,-7', '-2,-9', '0,-9', '2,-9', '4,-9', '6,-9',
+    '0,-11', '0,-13',
+  ])
+  const clearing = [0x727365, 0x6b6f60, 0x76776c].map(solid)
   for (let x = -12; x <= 12; x += 2) {
-    for (let z = -9; z <= 9; z += 2) {
-      const tile = Math.abs(x) <= 0.5 && z >= -3 ? tracks[Math.abs(z * 7) % tracks.length]
-        : turf[Math.abs(x * 13 + z * 17 + x * z) % turf.length]
+    for (let z = fieldBounds.minZ + 1; z < fieldBounds.maxZ; z += 2) {
+      const inClearing = Math.hypot(x - fieldGuardian.position.x, z - fieldGuardian.position.z) <= 5.7
+      const tile = trail.has(x + ',' + z) ? tracks[Math.abs(x * 13 + z * 7) % tracks.length]
+        : inClearing ? clearing[Math.abs(x * 3 + z * 5) % clearing.length]
+          : turf[Math.abs(x * 13 + z * 17 + x * z) % turf.length]
       const list = transforms.get(tile) ?? []
       list.push(new THREE.Matrix4().makeTranslation(x, -0.035, z))
       transforms.set(tile, list)
@@ -78,25 +89,36 @@ export function buildField() {
     piece(room, boulder, moss, x - width * 0.19, 0.52, z + depth * 0.14, width * 0.33, 0.57, depth * 0.36, 0.5)
   }
   for (const edge of [-1, 1]) {
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const x = edge * (13.02 + (i % 2) * 0.29)
-      const z = -9.3 + i * 2.55
+      const z = fieldBounds.minZ + 0.7 + i * 2.65
       piece(room, cube, timber, x, 0.48, z, 0.31, 1.25, 0.31, i * 0.3)
       piece(room, cone, i % 2 ? hedge : moss, x, 1.46, z, 0.60 + i % 3 * 0.08, 2.02, 0.74, i)
     }
   }
-  for (const [x, z] of [[-6.6, 3.8], [7.3, -1.1], [-2.9, -7.1]]) {
+  for (const { center: { x, z } } of fieldCamps) {
     for (let i = 0; i < 7; i++) {
       const angle = i / 7 * Math.PI * 2
       piece(room, boulder, pathStone, x + Math.cos(angle) * 0.53, 0.025,
         z + Math.sin(angle) * 0.53, 0.17, 0.065, 0.13, angle)
     }
     piece(room, cube, timber, x, 0.023, z, 0.67, 0.042, 0.24, 0.62)
-    piece(room, boulder, torch, x, 0.12, z, 0.105, 0.15, 0.10)
+    piece(room, boulder, torch, x, 0.25, z, 0.18, 0.35, 0.18)
   }
   for (const x of [-1.55, 1.55]) {
     piece(room, cube, timber, x, 0.58, 8.82, 0.22, 1.16, 0.22)
     piece(room, cube, torch, x, 1.19, 8.82, 0.17, 0.20, 0.17)
+  }
+  for (const x of [-2.35, 2.35]) {
+    piece(room, cube, slate, x, 0.10, -11.9, 1.05, 0.20, 0.84)
+    piece(room, cube, masonry, x, 0.64, -11.9, 0.64, 1.28, 0.57, x * 0.03)
+    piece(room, cube, slate, x, 1.27, -11.9, 0.79, 0.18, 0.72)
+    piece(room, boulder, torch, x, 1.44, -11.9, 0.13, 0.23, 0.13)
+  }
+  for (let index = 0; index < 16; index++) {
+    const angle = index * Math.PI / 8
+    piece(room, cube, pathStone, Math.cos(angle) * 4.25, 0.013, fieldGuardian.position.z + Math.sin(angle) * 4.25,
+      0.54, 0.024, 0.19, -angle)
   }
   return { room, update() {} }
 }
