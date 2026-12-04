@@ -1,11 +1,22 @@
 import * as THREE from 'three'
 import type { Game } from './game'
-import { stormSkills } from './storm-dragon'
+import type { Point } from './navigation'
+import { stormSkills, type StormCast } from './storm-dragon'
+import { stormLookDefaults, type StormLook, type StormLooks } from './storm-vfx-tuning'
+
+type RenderCast = Pick<StormCast, 'center' | 'origin' | 'elapsed' | 'radius'>
+export type StormVisualFrame = {
+  beam?: RenderCast
+  well?: RenderCast
+  star?: RenderCast
+  flight?: { origin: Point; position: Point; elapsed: number }
+}
 
 const quad = new THREE.PlaneGeometry(1, 1)
 const blue = new THREE.Color(0x58c4ff)
 const violet = new THREE.Color(0xa879ff)
 const gold = new THREE.Color(0xffba65)
+const white = new THREE.Color(0xffffff)
 
 const noise = /* glsl */ `
   float hash(vec2 p) {
@@ -32,7 +43,7 @@ const noise = /* glsl */ `
 
 function sheet(fragment: string, color: THREE.Color, additive = true) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { hue: { value: color }, t: { value: 0 }, phase: { value: 0 }, energy: { value: 0 } },
+    uniforms: { hue: { value: color }, t: { value: 0 }, phase: { value: 0 }, energy: { value: 0 }, particles: { value: 1 } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     vertexShader: /* glsl */ `
@@ -44,7 +55,7 @@ function sheet(fragment: string, color: THREE.Color, additive = true) {
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 hue;
-      uniform float t, phase, energy;
+      uniform float t, phase, energy, particles;
       varying vec2 uv0;
       ${noise}
       void main() {
@@ -69,7 +80,7 @@ const beamFragment = /* glsl */ `
   float grains = stars(vec2(x*38.0-t*21.0,y*6.0),t)*sheath;
   float fade = smoothstep(0.0,.05,x) * (1.0-smoothstep(.88,1.0,x));
   vec3 rgb = hue * (.38 + sheath*.5) + vec3(.7,.79,1.0) * core*.86;
-  gl_FragColor = vec4(rgb, clamp((sheath*.42 + core*.83 + arc*.36 + grains*.8) * fade * energy * (.72+.28*flow),0.0,1.0));
+  gl_FragColor = vec4(rgb, clamp((sheath*.42 + core*.83 + arc*.36 + grains*.8*particles) * fade * energy * (.72+.28*flow),0.0,1.0));
 `
 
 const gravityFragment = /* glsl */ `
@@ -84,9 +95,9 @@ const gravityFragment = /* glsl */ `
   float hole = 1.0 - smoothstep(.06,.24,r);
   float lens = band(r,.24,.055) * (.64+.36*sin(3.0*a+t*4.0));
   float mask = 1.0-smoothstep(.93,1.0,r);
-  vec3 nebula = hue * (.08+.93*streams+.83*rim+.9*ash+.22*fog) + vec3(.53,.35,1.0)*lens;
+  vec3 nebula = hue * (.08+.93*streams+.83*rim+.9*ash*particles+.22*fog) + vec3(.53,.35,1.0)*lens;
   vec3 rgb = mix(nebula, vec3(.012,.005,.042), hole*.94);
-  float ink = mask * (.29 + .22*fog + .38*streams + .55*rim + .34*ticks + .22*ash + .43*hole);
+  float ink = mask * (.29 + .22*fog + .38*streams + .55*rim + .34*ticks + .22*ash*particles + .43*hole);
   gl_FragColor = vec4(rgb, min(1.0, ink*energy));
 `
 
@@ -101,7 +112,7 @@ const impactFragment = /* glsl */ `
   float rays = pow(.5+.5*sin(a*19.0 + craters*2.2),9.0) * (1.0-r);
   float flash = exp(-r*7.0) * (1.0-burst);
   float core = phase < 0.0 ? band(r,.10,.018) : flash*2.2+wave*1.7+rays*.6;
-  float lit = mark*.68 + teeth*.55 + core + stars(p*9.0,t)*.6;
+  float lit = mark*.68 + teeth*.55 + core + stars(p*9.0,t)*.6*particles;
   vec3 rgb = mix(hue, vec3(.76,.57,1.0), smoothstep(.34,1.0,r));
   gl_FragColor = vec4(rgb*(.65+.35*craters), clamp(lit*energy*(1.0-smoothstep(.96,1.0,r)),0.0,1.0));
 `
@@ -128,7 +139,7 @@ export class StormDragonView {
   private nova = sheet(haloFragment, gold)
   private wake = sheet(beamFragment, blue)
   private star = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.ShaderMaterial({
-    uniforms: { t: { value: 0 } },
+    uniforms: { t: { value: 0 }, tint: { value: new THREE.Color(0xffffff) } },
     vertexShader: /* glsl */ `
       varying vec3 vPos, vNormal, vView;
       void main() {
@@ -141,6 +152,7 @@ export class StormDragonView {
     `,
     fragmentShader: /* glsl */ `
       uniform float t;
+      uniform vec3 tint;
       varying vec3 vPos, vNormal, vView;
       ${noise}
       void main() {
@@ -149,7 +161,7 @@ export class StormDragonView {
         float veins = exp(-abs(roil-.50)*15.0);
         float rim = pow(1.0-abs(dot(normalize(vNormal),normalize(vView))),2.0);
         vec3 crust = mix(vec3(.77,.13,.14),vec3(1.0,.62,.23),roil);
-        gl_FragColor = vec4(mix(crust,vec3(1.0,.94,.74),max(veins*.89,rim)),1.0);
+        gl_FragColor = vec4(mix(crust,vec3(1.0,.94,.74),max(veins*.89,rim))*tint,1.0);
         #include <colorspace_fragment>
       }
     `,
@@ -175,14 +187,25 @@ export class StormDragonView {
   }
 
   update(game: Game, camera: THREE.Camera, time: number) {
-    const flight = game.playerAction?.kind === 'storm-flight' ? game.playerAction : undefined
-    const beam = game.stormCasts.find(cast => cast.skill === 'q')
-    const well = game.stormCasts.find(cast => cast.skill === 'e')
-    const star = game.stormCasts.find(cast => cast.skill === 'r')
+    const action = game.playerAction
+    this.draw({
+      flight: action?.kind === 'storm-flight' ? { origin: action.origin, position: game.player.position, elapsed: action.elapsed } : undefined,
+      beam: game.stormCasts.find(cast => cast.skill === 'q'),
+      well: game.stormCasts.find(cast => cast.skill === 'e'),
+      star: game.stormCasts.find(cast => cast.skill === 'r'),
+    }, camera, time)
+  }
+
+  draw({ beam, well, star, flight }: StormVisualFrame, camera: THREE.Camera, time: number,
+    looks: Readonly<Record<keyof StormLooks, Readonly<StormLook>>> = stormLookDefaults) {
     this.light.intensity = 0
     this.sparkCount = 0
     for (const mesh of [this.well, this.fallingCircle, this.beam, this.beamCross, this.mouth, this.wake, this.star, this.nova]) mesh.visible = false
     if (beam) {
+      const look = looks.q
+      this.paint(this.beam, look)
+      this.paint(this.beamCross, look, violet, stormLookDefaults.q.color)
+      this.paint(this.mouth, look)
       const charging = Math.min(1, beam.elapsed / stormSkills.q.windup)
       const fade = Math.min(1, (stormSkills.q.duration - beam.elapsed) / 0.18)
       const dx = beam.center.x - beam.origin.x, dz = beam.center.z - beam.origin.z
@@ -191,63 +214,75 @@ export class StormDragonView {
       const muzzle = Math.min(length * 0.27, 0.98)
       const startX = beam.origin.x + Math.cos(angle) * muzzle
       const startZ = beam.origin.z + Math.sin(angle) * muzzle
-      this.billboard(this.mouth, camera, startX, 1.16, startZ, 2.35, time, (.48 + charging * .52) * fade)
+      this.billboard(this.mouth, camera, startX, 1.16, startZ, 2.35 * look.scale, time, (.48 + charging * .52) * fade * look.glow)
       if (charging === 1) {
         const x = (startX + beam.center.x) * .5, z = (startZ + beam.center.z) * .5
-        this.ribbon(this.beam, x, 1.16, z, length - muzzle, 2.4, angle, time, fade)
-        this.ribbon(this.beamCross, x, 1.16, z, length - muzzle, 1.3, angle, time + 0.16, fade * .71, true)
+        this.ribbon(this.beam, x, 1.16, z, length - muzzle, 2.4 * look.scale, angle, time, fade * look.glow)
+        this.ribbon(this.beamCross, x, 1.16, z, length - muzzle, 1.3 * look.scale, angle, time + 0.16, fade * .71 * look.glow, true)
       }
     }
     if (well) {
+      const look = looks.e
+      this.paint(this.well, look)
       const fade = Math.min(1, well.elapsed / .22, (stormSkills.e.duration - well.elapsed) / .31)
-      this.floor(this.well, well.center.x, well.center.z, well.radius * 2, time, fade)
+      const color = this.well.material.uniforms.hue.value as THREE.Color
+      this.floor(this.well, well.center.x, well.center.z, well.radius * 2 * look.scale, time, fade * look.glow)
       for (let i = 0; i < 28; i++) {
         const inward = (well.elapsed * .58 + i * .618034) % 1
         const angle = i * 2.399963 + inward * 2.45
-        const r = well.radius * (.91 - .76 * inward)
+        const r = well.radius * look.scale * (.91 - .76 * inward)
         this.spark(well.center.x + Math.cos(angle)*r, .13 + Math.sin(inward*Math.PI)*.7,
-          well.center.z + Math.sin(angle)*r, violet, (.028 + (i%3)*.014)*Math.sin(inward*Math.PI)*fade, .65, angle)
+          well.center.z + Math.sin(angle)*r, color, (.028 + (i%3)*.014)*Math.sin(inward*Math.PI)*fade*look.particles, .65, angle)
       }
     }
     if (flight) {
-      const dx = game.player.position.x - flight.origin.x, dz = game.player.position.z - flight.origin.z
+      const look = looks.w
+      this.paint(this.wake, look)
+      const color = this.wake.material.uniforms.hue.value as THREE.Color
+      const dx = flight.position.x - flight.origin.x, dz = flight.position.z - flight.origin.z
       const length = Math.hypot(dx, dz)
       const progress = flight.elapsed / stormSkills.w.duration
       if (length > 0.04) this.ribbon(this.wake, flight.origin.x + dx*.5, .42 + stormFlightLift(progress)*.38,
-        flight.origin.z + dz*.5, length, 1.8, Math.atan2(dz, dx), time, Math.sin(progress*Math.PI)*.86)
+        flight.origin.z + dz*.5, length, 1.8 * look.scale, Math.atan2(dz, dx), time, Math.sin(progress*Math.PI)*.86*look.glow)
       for (let i = 0; i < 18; i++) {
         const fraction = (i + .5) / 18
         const curl = time*6 + i*2.399963
         const y = .24 + stormFlightLift(progress*fraction)
         this.spark(flight.origin.x + dx*fraction + .24*Math.cos(curl), y, flight.origin.z + dz*fraction + .24*Math.sin(curl),
-          i%3 ? blue : gold, .042*Math.sin(progress*Math.PI)*(.42+fraction), .75, curl)
+          i%3 ? color : gold, .042*Math.sin(progress*Math.PI)*(.42+fraction)*look.particles, .75, curl)
       }
     }
     if (star) {
+      const look = looks.r
+      this.paint(this.fallingCircle, look)
+      this.paint(this.nova, look)
+      const color = this.nova.material.uniforms.hue.value as THREE.Color
       const phase = star.elapsed - stormSkills.r.impact
       const progress = Math.min(1, star.elapsed / stormSkills.r.impact)
       const { x, z } = star.center
       const energy = phase < 0 ? .72 + progress*.47 : Math.max(0, 1.28 - phase*1.13)
-      this.floor(this.fallingCircle, x, z, star.radius*2.07, time, energy, phase)
+      this.floor(this.fallingCircle, x, z, star.radius*2.07*look.scale, time, energy*look.glow, phase)
       const y = .47 + (1-progress*progress)*(6.4 + star.radius*.95)
       if (phase < .10) {
         this.star.visible = true
         this.star.material.uniforms.t.value = time
+        this.star.material.uniforms.tint.value.copy(color).lerp(white, look.color === stormLookDefaults.r.color ? 1 : .38)
         this.star.position.set(x, y, z)
-        this.star.scale.setScalar(star.radius*(.27 + progress*.07))
+        this.star.scale.setScalar(star.radius*look.scale*(.27 + progress*.07))
         this.star.rotation.set(time*1.1,time*1.34,time*.55)
-        this.billboard(this.nova, camera, x, y, z, star.radius*2.7, time, .74+progress*.7)
-      } else this.billboard(this.nova, camera, x, .6+phase*1.9, z, star.radius*(1.8+phase*3.2), time, Math.max(0,1.5-phase*1.7))
+        this.billboard(this.nova, camera, x, y, z, star.radius*2.7*look.scale, time, (.74+progress*.7)*look.glow)
+      } else this.billboard(this.nova, camera, x, .6+phase*1.9, z, star.radius*look.scale*(1.8+phase*3.2), time, Math.max(0,1.5-phase*1.7)*look.glow)
       this.light.position.set(x,y,z)
-      this.light.intensity = 39*energy
+      this.light.color.set(look.color === stormLookDefaults.r.color ? 0xffbd68 : look.color)
+      this.light.intensity = 39*energy*look.glow
       for (let i = 0; i < 40; i++) {
         const angle = i*2.399963
         const speed = .30 + (i*17%23)*.027
         const travel = Math.max(0, phase)*3.1
-        const spread = star.radius * (phase < 0 ? .13 + (i%9)*.018 : speed * (1-Math.exp(-travel)) + .15)
+        const spread = star.radius * look.scale * (phase < 0 ? .13 + (i%9)*.018 : speed * (1-Math.exp(-travel)) + .15)
         const height = phase < 0 ? y + (i%13)*.16 : .10 + (1 + speed)*Math.sin(Math.min(1,travel*.50)*Math.PI)
         this.spark(x + spread*Math.cos(angle), height, z + spread*Math.sin(angle),
-          i%5 ? gold : violet, (.026 + (i%4)*.013)*Math.min(1,energy), phase < 0 ? 2.7 : .8, angle)
+          i%5 ? color : violet, (.026 + (i%4)*.013)*Math.min(1,energy)*look.particles, phase < 0 ? 2.7 : .8, angle)
       }
     }
     this.sparks.count = this.sparkCount
@@ -258,6 +293,7 @@ export class StormDragonView {
   }
 
   private spark(x: number, y: number, z: number, color: THREE.Color, size: number, elongation: number, angle: number) {
+    if (size <= 0) return
     const pose = this.sparkPose
     pose.position.set(x,y,z)
     pose.scale.set(size,size*elongation,size)
@@ -265,6 +301,13 @@ export class StormDragonView {
     pose.updateMatrix()
     this.sparks.setMatrixAt(this.sparkCount, pose.matrix)
     this.sparks.setColorAt(this.sparkCount++, color)
+  }
+
+  private paint(mesh: typeof this.beam, look: Readonly<StormLook>, original?: THREE.Color, originalHex?: string) {
+    const uniforms = mesh.material.uniforms
+    if (original && look.color === originalHex) uniforms.hue.value.copy(original)
+    else uniforms.hue.value.set(look.color)
+    uniforms.particles.value = look.particles
   }
 
   private uniforms(mesh: typeof this.beam, time: number, energy: number, phase = 0) {

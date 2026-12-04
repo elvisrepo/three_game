@@ -383,3 +383,25 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .storm-e .ability-icon { color: #d9c0ff; background: #3c315c; }
 .storm-r { border-color: #755d42; }
 .storm-r .ability-icon { color: #ffe1aa; background: #503852; }
+
+.vfx-editor { width: min(1120px, calc(100% - 28px)); max-height: calc(100dvh - 28px); padding: clamp(12px, 2vw, 20px); }
+.vfx-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 300px); gap: 14px; margin-top: 14px; }
+.vfx-stage { position: relative; overflow: hidden; background: #161e2b; min-height: 390px; border: 1px solid #3a4850; border-radius: 8px; }
+.vfx-stage canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.vfx-inspector { display: grid; gap: 10px; align-content: start; color: #d8e2d5; font-size: .83rem; }
+.vfx-inspector select { width: 100%; padding: 6px; border: 1px solid #4f6150; border-radius: 5px; background: #172219; font: inherit; color: inherit; }
+.vfx-inspector fieldset { border: 1px solid #3c5141; border-radius: 7px; padding: 8px 11px 10px; margin: 0; min-width: 0; }
+.vfx-inspector legend { padding-inline: 6px; font-weight: 700; }
+.vfx-inspector input[type="range"] { width: 100%; margin: 5px 0 8px; accent-color: #a8cbb0; }
+.vfx-inspector input[type="color"] { width: 46px; height: 27px; border: 1px solid #4f6150; border-radius: 4px; background: #172219; padding: 2px; }
+.vfx-inspector .vfx-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vfx-label output { color: #b4c8ef; font-variant-numeric: tabular-nums; }
+.vfx-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 7px; }
+.vfx-toolbar .reset { padding: 6px 8px; }
+.vfx-options { justify-content: space-between; margin-bottom: 0; }
+.vfx-options select { width: auto; }
+#vfx-status { margin: 0; }
+@media (max-width: 680px) {
+  .vfx-workspace { grid-template-columns: minmax(0, 1fr); }
+  .vfx-stage { position: sticky; top: 0; z-index: 1; min-height: 180px; height: 34dvh; }
+}

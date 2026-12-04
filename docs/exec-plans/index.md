@@ -29,3 +29,4 @@ Keep each plan with its baseline, next action, agreed acceptance criteria, and e
 | Completed | [Sunken Crucible prototype](completed/sunken-crucible-prototype.md) |
 | Completed | [Viewport and fullscreen](completed/viewport-and-fullscreen.md) |
 | Completed | [Storm Dragon first kit](completed/storm-dragon-first-kit.md) |
+| Completed | [Storm Dragon VFX Editor](completed/storm-vfx-editor.md) |

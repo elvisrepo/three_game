@@ -549,3 +549,15 @@ test('G19: Star Fragments persist between a dungeon’s rooms and reset on a new
   lab.configureLabCharacter(game.snapshot())
   assert.equal(lab.hasStormKit, false)
 })
+
+test('Storm VFX presets round-trip visual settings and reject invalid values', async () => {
+  const { decodeStormLooks, encodeStormLooks, newStormLooks } = await vite.ssrLoadModule('/src/storm-vfx-tuning.ts')
+  const look = newStormLooks()
+  look.r = { color: '#f45be8', scale: 1.8, glow: 1.4, particles: 0.2 }
+  assert.deepEqual(decodeStormLooks(encodeStormLooks(look)), look)
+  assert.notEqual(newStormLooks().r.color, look.r.color)
+  assert.equal(decodeStormLooks(encodeStormLooks({ ...look, r: { ...look.r, scale: 99 } })), null)
+  assert.equal(decodeStormLooks(encodeStormLooks({ ...look, r: { ...look.r, color: 'transparent' } })), null)
+  assert.equal(decodeStormLooks('{"format":"floodgate-storm-vfx","version":2,"looks":{}}'), null)
+  assert.equal(decodeStormLooks('broken'), null)
+})

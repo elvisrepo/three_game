@@ -34,6 +34,14 @@ Use [B14](../../ARCHITECTURE.md#browser-verification) to check fullscreen, HUD f
 | Lab effect timelines and practice hits | [Cinematic runtime](../../src/cinematic-vfx/runtime.js) and [Gen 2 runtime](../../src/gen2-vfx/runtime.js) |
 | Gen 2 scene passes | [Marble and runes](../../src/gen2-vfx/world/Ground.js), [planar reflection](../../src/gen2-vfx/world/PlanarReflection.js), and [post-processing](../../src/gen2-vfx/postprocessing/PostProcessing.js) |
 
+## Spell Lab VFX Editor
+
+Open **VFX Editor** from the development Spell Lab. The initial editor supports Astral Torrent, Celestial Flight, Gravity Well, and Falling Star. Select a skill, scrub or step its timeline in 1/60-second increments, or replay it with speed and loop controls. Adjust the primary color, visual scale, glow, and particle intensity while it plays or while the frame is held.
+
+The preview samples the same Storm Dragon effect renderer against a separate preview scene. It reuses the arena’s WebGL canvas and holds the live Spell Lab encounter until the editor closes. Visual scale changes the drawn effect in the preview. Combat ranges, damage, cooldowns, and Star Fragment rules use the campaign tuning. **Export JSON** saves the four looks together. **Import JSON** validates the preset before applying it to the preview, and **Reset this skill** restores the selected skill’s default look.
+
+[Editor controls](../../src/vfx-editor.ts) · [Storm visuals](../../src/storm-dragon-view.ts) · [Preset format](../../src/storm-vfx-tuning.ts)
+
 ## Verification
 
 Use [G5 and G6](../../ARCHITECTURE.md#do-not-regress) for facing-based cast and Lab isolation rules. Use [B4 and B5](../../ARCHITECTURE.md#browser-verification) for animation timing, bank switching, visual output, and both Gen 2 backends. The [execution plans index](../exec-plans/index.md) owns the current performance investigation.

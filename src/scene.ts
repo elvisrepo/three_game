@@ -351,6 +351,7 @@ export class ArenaView {
   }
 
   private resize() {
+    if (this.canvas.parentElement !== this.host) return
     const width = this.host.clientWidth
     const height = this.host.clientHeight
     if (!width || !height) return
@@ -365,6 +366,28 @@ export class ArenaView {
     this.cinematics?.setSize(width, height, ratio)
     this.linearExt?.setSize(width, height, ratio)
     if (this.gen2Active) this.gen2.get(this.gen2Active)?.setSize(width, height)
+  }
+
+  mountVfxCanvas(stage: HTMLElement) {
+    stage.append(this.canvas)
+  }
+
+  restoreVfxCanvas() {
+    this.host.prepend(this.canvas)
+    this.resize()
+  }
+
+  renderVfxPreview(scene: THREE.Scene, camera: THREE.OrthographicCamera, width: number, height: number) {
+    const ratio = worldPixelRatio(width, height, 1.65)
+    const size = this.renderer.getSize(new THREE.Vector2())
+    if (size.x !== width || size.y !== height || this.renderer.getPixelRatio() !== ratio) {
+      this.renderer.setDrawingBufferSize(width, height, ratio)
+    }
+    const vertical = Math.max(6.3, 8.7 * height / width)
+    const horizontal = vertical * width / height
+    Object.assign(camera, { left: -horizontal, right: horizontal, top: vertical, bottom: -vertical })
+    camera.updateProjectionMatrix()
+    this.renderer.render(scene, camera)
   }
 
   gen2Backend(bank: Gen2Bank) { return this.gen2.get(bank)?.backend }

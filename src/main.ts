@@ -548,8 +548,13 @@ async function start() {
   }
   const lab = game.spellLab ? createSpellLab(labLink, testCharacter, roster) : null
   const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
+  const editorTrigger = button('open-vfx-editor')
+  const vfxEditor = import.meta.env.DEV && game.spellLab
+    ? (await import('./vfx-editor')).createVfxEditor(view, editorTrigger) : null
+  editorTrigger.hidden = !vfxEditor
   const veyrGuide = crucible ? createVeyrGuide() : null
   canvas.addEventListener('pointermove', event => {
+    if (vfxEditor?.dialog.open) return
     pointer = event
     if (pathDrawing?.mode === 'key' || pathDrawing?.pointerId === event.pointerId) addPathPoint(event)
     world.classList.toggle('portal-hover', game.zone === 'city' && view.hitsPortal(event))
@@ -560,6 +565,7 @@ async function start() {
     world.classList.remove('portal-hover')
   })
   function handleWorldClick(event: MouseEvent, rightClick: boolean) {
+    if (vfxEditor?.dialog.open) return
     pointer = event
     if (game.phase === 'defeated') return
     if (game.zone === 'city' && (rightClick || !aiming) && view.hitsPortal(event)) {
@@ -589,6 +595,7 @@ async function start() {
     }
   }
   canvas.addEventListener('pointerdown', event => {
+    if (vfxEditor?.dialog.open) return
     if (event.button !== 0) return
     if (!pathDrawing) {
       handleWorldClick(event, false)
@@ -620,7 +627,7 @@ async function start() {
       && event.type === 'contextmenu' && event.button === -1 && event.clientX <= 1 && event.clientY <= 1
     const click = lostPosition ? pointer : event
     if (!click || (!lostPosition && event.button !== 2) || spellLoadingVisible() || trainer.open || game.portalOpen
-      || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open) return
+      || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open || vfxEditor?.dialog.open) return
     if (click.target instanceof Element && click.target.closest('button, a, dialog, input, select, textarea')) return
     const { clientX, clientY } = click
     const { timeStamp } = event
@@ -642,6 +649,7 @@ async function start() {
   window.addEventListener('pointerdown', handleSecondaryClick, { capture: true })
   window.addEventListener('contextmenu', handleSecondaryClick, { capture: true })
   canvas.addEventListener('wheel', event => {
+    if (vfxEditor?.dialog.open) return
     event.preventDefault()
     view.zoom(event.deltaY)
   }, { passive: false })
@@ -679,7 +687,7 @@ async function start() {
   trainer.addEventListener('close', () => game.closeTrainer())
   window.addEventListener('keydown', event => {
     if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || trainer.open
-      || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open) return
+      || game.portalOpen || menu.paused || inventory.paused || vault.paused || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open || vfxEditor?.dialog.open) return
     if (!game.spellLab && event.key === ' ') {
       event.preventDefault()
       if (!event.repeat) dodge()
@@ -762,7 +770,7 @@ async function start() {
       requestAnimationFrame(frame)
       return
     }
-    const paused = loading || menu.paused || inventory.paused || vault.paused || game.portalOpen || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open
+    const paused = loading || menu.paused || inventory.paused || vault.paused || game.portalOpen || lab?.dialog.open || cooldownDialog?.open || veyrGuide?.open || vfxEditor?.dialog.open
     if (paused) aiming = null
     if (pathDrawing && (paused || game.phase === 'defeated')) cancelPathDrawing()
     accumulator = paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)
@@ -781,7 +789,8 @@ async function start() {
     vault.update()
     const pick = aiming && pointer ? view.pick(pointer, game, aiming === 'attack-move' || skillAim(aiming) === 'enemy') : null
     const indicator = aiming && pick && inArena(pick.point) ? aimPreview(aiming, pick.point, game.enemies[pick.enemyIndex] ?? null) : null
-    view.render(game, indicator, now / 1000, simulationDelta)
+    if (vfxEditor?.dialog.open) vfxEditor.draw(now)
+    else view.render(game, indicator, now / 1000, simulationDelta)
     if (loading) {
       showSpellLoading()
       lab?.reveal()

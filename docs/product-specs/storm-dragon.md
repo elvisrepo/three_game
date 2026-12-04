@@ -22,4 +22,6 @@ The initial tuning uses diminishing returns for fragment bonuses. Dungeon cover 
 
 Quick Cast uses the cursor. Normal Cast and hotbar buttons preview the direction or impact area before a left-click commits. **Shift+R** restarts the room while **R** is assigned to Falling Star. A room retry retains fragments within the current run.
 
+The development Spell Lab’s [VFX Editor](../design-docs/rendering-and-vfx.md#spell-lab-vfx-editor) previews and tunes the four effects at a fixed frame or during playback.
+
 The other four actives and second passive will be designed in a later kit pass. See [campaign mechanics](campaign-mechanics.md#class-skills-and-hotbar) for the full class kit target.
