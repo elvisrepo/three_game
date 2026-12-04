@@ -10,7 +10,7 @@ The dungeon is a continuous 50-unit route from the entry hall to the forge arena
 
 Defeat all five sentries to raise the portcullis. The stone bridge crosses a flowing lava channel with basalt banks. The rails keep movement on the bridge, and the fixed-angle camera follows the player through the longer space. Entering Veyr’s arena restores health and mana once. Retrying restarts the entrance fight.
 
-The boss platform has three piers, dark water at its edges, and molten light beneath the forge grate. Veyr’s silhouette combines wide swept horns, an angular red face, and layered bronze armor. A glowing chest sigil and cracks mark the center of his sculpted torso. Dark cloth, chains, and fitted greaves define his lower silhouette. His casting poses and changing glow help players read each attack from the fixed camera.
+The boss platform is 34 by 26 world units, with open side lanes and three rune-capped piers for cover. Staggered basalt slabs, bronze inlays, and flush drainage grates lead from the bridge to three working forge mouths. Dark water runs between the outer walls and the basalt banks. Veyr’s silhouette combines wide swept horns, an angular red face, and layered bronze armor. A glowing chest sigil and cracks mark the center of his sculpted torso. Dark cloth, chains, and fitted greaves define his lower silhouette. His casting poses and changing glow help players read each attack from the fixed camera. Zoom out farther in the Crucible to inspect the full chamber.
 
 | Beat | Player decision |
 | --- | --- |

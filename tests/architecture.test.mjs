@@ -381,7 +381,7 @@ test('G13: Veyr’s beam stops at cover and a marked pier burns during recovery'
 })
 
 test('G14: five sentries gate the bridge, and navigation keeps movement above the lava', async () => {
-  const { crucibleBridge } = await vite.ssrLoadModule('/src/crucible.ts')
+  const { crucibleBridge, crucibleChamber, crucibleEntranceHalfWidth } = await vite.ssrLoadModule('/src/crucible.ts')
   const { travelDistance } = await vite.ssrLoadModule('/src/archery.ts')
   const game = new Game(false, undefined, 'Mage')
   const sentries = game.enemies.filter(enemy => enemy.kind === 'demon')
@@ -399,6 +399,10 @@ test('G14: five sentries gate the bridge, and navigation keeps movement above th
   assert.equal(game.crucibleGateClosed, false)
   assert.equal(game.phase, 'fighting')
   assert.deepEqual(game.region.navigation.findPath(entrance, arena), [arena])
+  const flank = { x: crucibleChamber.halfWidth - 1, z: 5 }
+  assert.deepEqual(game.region.navigation.findPath(arena, flank), [flank])
+  assert.ok(game.region.navigation.walkablePoint({ x: flank.x, z: entrance.z }).x < crucibleEntranceHalfWidth)
+  assert.ok(game.region.navigation.clearLine({ x: flank.x, z: 0 }, { x: flank.x, z: crucibleChamber.back + 1 }))
   const bridge = { x: 0, z: (crucibleBridge.far + crucibleBridge.near) / 2 }
   assert.equal(game.region.navigation.clearLine(bridge, { x: 10, z: bridge.z }), false)
   game.player.position = entrance

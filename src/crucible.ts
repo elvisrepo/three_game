@@ -2,7 +2,11 @@ import { project, travelDistance } from './archery'
 import { heading } from './mage'
 import { distance, type Obstacle, type Point, type WalkBounds } from './navigation'
 
-export const crucibleBounds: WalkBounds = { minX: -13, maxX: 13, minZ: -10, maxZ: 40 }
+export const crucibleChamber = { halfWidth: 17, back: -16 }
+export const crucibleEntranceHalfWidth = 13
+export const crucibleBounds: WalkBounds = {
+  minX: -crucibleChamber.halfWidth, maxX: crucibleChamber.halfWidth, minZ: crucibleChamber.back, maxZ: 40,
+}
 export const crucibleBridge = { near: 24, far: 10, halfWidth: 2.65 }
 export const crucibleGate: Obstacle = { x: 0, z: crucibleBridge.near, width: crucibleBridge.halfWidth * 2, depth: 0.46 }
 
@@ -16,6 +20,7 @@ export const crucibleEntranceCover: readonly Obstacle[] = [
   { x: 7.35, z: 29.0, width: 2.55, depth: 2.05 },
 ]
 const lavaBankWidth = crucibleBounds.maxX - crucibleBridge.halfWidth + 1
+const entranceBankWidth = crucibleChamber.halfWidth - crucibleEntranceHalfWidth + 1
 export const crucibleBlockers: readonly Obstacle[] = [
   ...cruciblePiers, ...crucibleEntranceCover,
   ...[-1, 1].map(side => ({
@@ -23,6 +28,12 @@ export const crucibleBlockers: readonly Obstacle[] = [
     z: (crucibleBridge.near + crucibleBridge.far) / 2,
     width: lavaBankWidth,
     depth: crucibleBridge.near - crucibleBridge.far,
+  })),
+  ...[-1, 1].map(side => ({
+    x: side * (crucibleEntranceHalfWidth + entranceBankWidth / 2),
+    z: (crucibleBounds.maxZ + crucibleBridge.near) / 2,
+    width: entranceBankWidth,
+    depth: crucibleBounds.maxZ - crucibleBridge.near,
   })),
 ]
 export const crucibleTiming = { beam: 1.38, mark: 1.24, afterBeam: 0.65, recovery: 2.75, pulse: 0.55, release: 0.32 }

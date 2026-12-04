@@ -19,7 +19,7 @@ import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
 import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
 import { sweepHalfAngle } from './guardian'
-import { crucibleTiming } from './crucible'
+import { crucibleBridge, crucibleChamber, crucibleTiming } from './crucible'
 import { CrucibleEffects } from './crucible-effects'
 import { type Point } from './navigation'
 
@@ -497,7 +497,8 @@ export class ArenaView {
   }
 
   zoom(delta: number) {
-    this.zoomLevel = THREE.MathUtils.clamp(this.zoomLevel * Math.exp(-delta * 0.0012), 0.85, 1.7)
+    const minimumZoom = this.zone === 'crucible' ? 0.72 : 0.85
+    this.zoomLevel = THREE.MathUtils.clamp(this.zoomLevel * Math.exp(-delta * 0.0012), minimumZoom, 1.7)
     this.camera.zoom = this.zoomLevel
     this.camera.updateProjectionMatrix()
   }
@@ -596,8 +597,10 @@ export class ArenaView {
     const crucible = game.zone === 'crucible'
     const blend = this.resetView ? 1 : game.spellLab || crucible ? 1 - Math.exp(-11 * elapsed) : 0.11
     this.priorViewTime = time
-    const focusX = crucible ? THREE.MathUtils.clamp(game.player.position.x * 0.35, -3.2, 3.2) : game.player.position.x * focus
-    const focusZ = crucible ? THREE.MathUtils.clamp(game.player.position.z - 2, 0, 33.5) : game.player.position.z * focus
+    const bossChamber = crucible && game.player.position.z < crucibleBridge.far
+    const sideFollow = bossChamber ? crucibleChamber.halfWidth * 0.34 : 3.2
+    const focusX = crucible ? THREE.MathUtils.clamp(game.player.position.x * 0.38, -sideFollow, sideFollow) : game.player.position.x * focus
+    const focusZ = crucible ? THREE.MathUtils.clamp(game.player.position.z - 2, crucibleChamber.back + 10, 33.5) : game.player.position.z * focus
     this.cameraFocus.x += (focusX - this.cameraFocus.x) * blend
     this.cameraFocus.z += (focusZ - this.cameraFocus.z) * blend
     this.resetView = false
