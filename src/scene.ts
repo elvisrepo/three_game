@@ -14,7 +14,8 @@ import type { Gen2Runtime } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
-import { crucibleReturnPortal, isBossEnemy, regions, type EnemyKind, type Zone } from './world'
+import { crucibleReturnPortal, regions, type EnemyKind, type Zone } from './world'
+import { enemyTargetHitbox, TargetHitboxView } from './target-hitbox'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
 import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
@@ -187,6 +188,7 @@ export class ArenaView {
   private enemyModels = new Map<string, ReturnType<typeof fighter>>()
   private enemies: ReturnType<typeof fighter>[] = []
   private priorEnemies: Game['enemies'] | null = null
+  private enemyHitboxes?: THREE.Group
   private zone: Zone | null = null
   private strikes: Marker[]
   private sweep = marker(0xff7548, sweepHalfAngle * 2)
@@ -579,10 +581,40 @@ export class ArenaView {
     return { point: hit ? { x: hit.x, z: hit.z } : null, enemyIndex }
   }
 
+  private get worldPerPixel() {
+    return this.canvas.clientHeight
+      ? (this.camera.top - this.camera.bottom) / (this.camera.zoom * this.canvas.clientHeight) : 0
+  }
+
+  attackHitbox(kind: EnemyKind) {
+    return enemyTargetHitbox(kind, true, this.worldPerPixel)
+  }
+
+  showEnemyHitboxes(visible: boolean) {
+    if (visible && !this.enemyHitboxes) {
+      this.enemyHitboxes = new THREE.Group()
+      this.scene.add(this.enemyHitboxes)
+    }
+    if (this.enemyHitboxes) this.enemyHitboxes.visible = visible
+  }
+
+  private renderEnemyHitboxes(game: Game) {
+    const group = this.enemyHitboxes
+    if (!group?.visible) return
+    while (group.children.length < this.enemies.length) group.add(new TargetHitboxView())
+    group.children.forEach((child, index) => {
+      const hitbox = child as TargetHitboxView
+      const enemy = game.enemies[index]
+      hitbox.visible = !!enemy?.hp && this.enemies[index].group.visible
+      if (!hitbox.visible) return
+      hitbox.updateDimensions(this.attackHitbox(enemy.kind))
+      hitbox.position.x = enemy.position.x
+      hitbox.position.z = enemy.position.z
+    })
+  }
+
   private pickEnemyNearRay(actors: THREE.Group[], game: Game, attackAssist: boolean) {
-    // Use a small screen-space margin for basic attacks so zoom does not change click tolerance.
-    const padding = attackAssist && this.canvas.clientHeight
-      ? 7 * (this.camera.top - this.camera.bottom) / (this.camera.zoom * this.canvas.clientHeight) : 0
+    const worldPerPixel = this.worldPerPixel
     const feet = new THREE.Vector3()
     const head = new THREE.Vector3()
     let closest = -1
@@ -590,11 +622,10 @@ export class ArenaView {
     for (const [index, actor] of actors.entries()) {
       const enemy = game.enemies[index]
       if (!actor.visible || !enemy?.hp) continue
-      const large = attackAssist && isBossEnemy(enemy.kind)
-      const radius = (large ? 0.72 : 0.5) + padding
+      const { radius, bottom, top } = enemyTargetHitbox(enemy.kind, attackAssist, worldPerPixel)
       actor.getWorldPosition(feet)
-      head.copy(feet).y += large ? 2.4 : 1.5
-      feet.y += 0.15
+      head.copy(feet).y += top
+      feet.y += bottom
       const distanceSquared = this.ray.ray.distanceSqToSegment(feet, head)
       if (distanceSquared >= radius ** 2 || distanceSquared >= nearestDistanceSquared) continue
       nearestDistanceSquared = distanceSquared
@@ -882,6 +913,7 @@ export class ArenaView {
         spark.scale.set(0.125 * alpha * scale, 0.035 * alpha * scale, 0.04 * alpha * scale)
       })
     })
+    this.renderEnemyHitboxes(game)
     const gen2 = this.gen2Active && this.gen2.get(this.gen2Active)
     if (gen2) {
       gen2.update(game, simulationDelta)
@@ -902,7 +934,7 @@ export class ArenaView {
         return !gen2.hidesEnemy(game.enemies[index].id)
       }).map(model => model.group)
       gen2.render(this.camera, [this.player.group, this.feet.group, this.destination.group,
-        this.facing, this.selection.group, ...actors])
+        this.facing, this.selection.group, ...actors, ...(this.enemyHitboxes?.visible ? [this.enemyHitboxes] : [])])
       // Picking and HUD projection continue to use the WebGL camera.
       this.camera.updateMatrixWorld()
       return

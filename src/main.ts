@@ -509,7 +509,7 @@ async function start() {
   const lab = game.spellLab ? createSpellLab(labLink, testCharacter, roster) : null
   const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
   const catalog = import.meta.env.DEV && game.spellLab
-    ? (await import('./lab-catalog')).createLabCatalog(game, reset) : null
+    ? (await import('./lab-catalog')).createLabCatalog(game, view, reset) : null
   const editorTrigger = button('open-vfx-editor')
   const vfxEditor = import.meta.env.DEV && game.spellLab
     ? (await import('./vfx-editor')).createVfxEditor(view, editorTrigger) : null

@@ -427,7 +427,10 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .lab-catalog-actions button[aria-pressed="true"] { border-color: var(--green); }
 .lab-catalog-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .lab-catalog-layout h3 { margin: 14px 0 6px; font-size: .86rem; }
-.lab-catalog-layout select, .lab-catalog-layout input { display: block; width: 100%; margin-top: 5px; }
+.lab-catalog-layout select, .lab-catalog-layout input[type="search"] { display: block; width: 100%; margin-top: 5px; }
+.lab-catalog-layout .lab-hitbox-option { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.lab-hitbox-option input { margin: 0; accent-color: var(--green); }
+#lab-hitbox-note { margin-top: 4px; }
 .lab-catalog .gear-list li span { align-self: center; font-size: .76rem; }
 .gear-preview[data-preview-state] { position: relative; }
 .gear-preview[data-preview-state]::after { position: absolute; content: 'Loading model…'; }

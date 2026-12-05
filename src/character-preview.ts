@@ -5,6 +5,7 @@ import type { Equipment, ItemId } from './items'
 import type { ClassName } from './progression'
 import type { Snapshot } from './saves'
 import type { EnemyKind } from './world'
+import { TargetHitboxView, type TargetHitbox } from './target-hitbox'
 
 type PreviewModel = 'warrior' | 'mage' | 'archer' | 'storm-dragon' | EnemyKind | ItemId
 type PreviewActor = Pick<Character, 'root'> & Partial<Pick<Character, 'pose' | 'equip'>>
@@ -18,6 +19,8 @@ export class CharacterPreview {
   private model: PreviewModel | null = null
   private equipment: Equipment = {}
   private modelBounds: THREE.Sphere | null = null
+  private hitbox?: () => TargetHitbox
+  private hitboxView?: TargetHitboxView
   private angle = -0.25
   private unavailable = false
 
@@ -49,18 +52,21 @@ export class CharacterPreview {
 
   update(className: ClassName, equipment: Equipment, appearance: Snapshot['appearance']) {
     this.equipment = { ...equipment }
+    this.hitbox = undefined
     const next = appearance === 'storm-dragon' ? appearance : className === 'Mage' ? 'mage' : className === 'Archer' ? 'archer' : 'warrior'
     this.showModel(next, false, () => next === 'warrior'
       ? loadCharacter('mixamo-warrior').catch(() => loadCharacter('novice')) : loadCharacter(next))
   }
 
-  updateEnemy(kind: EnemyKind) {
+  updateEnemy(kind: EnemyKind, hitbox?: () => TargetHitbox) {
     this.equipment = {}
+    this.hitbox = hitbox
     this.showModel(kind, true, () => loadEnemyCharacter(kind))
   }
 
   updateItem(id: ItemId) {
     this.equipment = {}
+    this.hitbox = undefined
     this.showModel(id, true, async () => {
       const item = createGearPreview(id)
       item.position.y -= new THREE.Box3().setFromObject(item).min.y
@@ -115,7 +121,18 @@ export class CharacterPreview {
     this.renderer.setSize(width, height, false)
     const dragon = this.model === 'storm-dragon'
     const bounds = this.modelBounds
-    const horizontal = bounds ? Math.max(bounds.radius, 0.38) * 1.16 * Math.max(1, width / height)
+    const hitbox = bounds && this.hitbox?.()
+    if (hitbox) {
+      if (!this.hitboxView) {
+        this.hitboxView = new TargetHitboxView()
+        this.scene.add(this.hitboxView)
+      }
+      this.hitboxView.updateDimensions(hitbox)
+    }
+    if (this.hitboxView) this.hitboxView.visible = !!hitbox
+    const hitboxExtent = hitbox
+      ? hitbox.radius + Math.max(hitbox.top - bounds.center.y, bounds.center.y - hitbox.bottom) : 0
+    const horizontal = bounds ? Math.max(bounds.radius, hitboxExtent, 0.38) * 1.16 * Math.max(1, width / height)
       : Math.max(dragon ? 2.25 : 1.02, (dragon ? 1.9 : 1.45) * width / height)
     const vertical = horizontal * height / width
     Object.assign(this.camera, { left: -horizontal, right: horizontal, top: vertical, bottom: -vertical })

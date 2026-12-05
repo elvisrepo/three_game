@@ -48,6 +48,8 @@ The picker has recorded Training Yard previews for Storm Lance, Fire Trail, Drag
 
 Open **Lab Catalog → Enemies** to rotate a model, check its health, and add it to the yard. Use **Clear yard** to build a lineup or **Restore defaults** to bring back the four practice targets. The lineup supports up to eight selected enemies, including one boss. Bosses fight on Training Yard terrain. **Restart encounter** restores the same lineup at full health.
 
+**Show hitbox** draws the right-click selection capsule in the enemy preview and around living enemies in the yard. The outline includes the current zoom-dependent tolerance. Direct mouse hits on the rendered model also select it, including geometry outside the capsule.
+
 Open **Lab Catalog → Items** to search gear by name, slot, or stat and rotate its 3D model. Compatible gear applies immediately to the test character. Remove items individually or use **Restore starting gear** to recover the preset or copied character’s original equipment. Lineups and gear last for the current Lab session. Campaign saves stay separate.
 
 The working tree based on `5d2600c` passed 29 tests, TypeScript, and the production build with Node 24.19.0. A disposable Chrome profile verified the Veyr and Cinder Sentry lineup across reset, item previews and class restrictions, Tide Ward in combat, restoration of test gear and defaults, unchanged campaign records, and catalog visibility in the production preview.

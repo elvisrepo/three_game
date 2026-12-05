@@ -2,6 +2,7 @@ import { CharacterPreview } from './character-preview'
 import type { Game } from './game'
 import { itemEffect, statsText } from './inventory'
 import { canEquipItem, gearSlots, isItemId, itemDefinition, items } from './items'
+import type { ArenaView } from './scene'
 import { fieldGuardian, isBossEnemy, regions } from './world'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -15,7 +16,7 @@ const gear = Object.keys(items).filter(isItemId).map(id => {
   return { id, name: item.name, terms: [item.name, item.slot, item.bow ? 'bow' : '', stats, effect].join(' ').toLowerCase() }
 }).sort((a, b) => a.name.localeCompare(b.name))
 
-export function createLabCatalog(game: Game, restart: () => void) {
+export function createLabCatalog(game: Game, view: ArenaView, restart: () => void) {
   const dialog = element<HTMLDialogElement>('lab-catalog')
   const button = (id: string) => element<HTMLButtonElement>(id)
   const opener = button('open-lab-catalog')
@@ -25,6 +26,7 @@ export function createLabCatalog(game: Game, restart: () => void) {
   const itemPanel = element('lab-item-panel')
   const enemySelect = element<HTMLSelectElement>('lab-enemy-select')
   const enemyDetails = element('lab-enemy-details')
+  const hitboxToggle = element<HTMLInputElement>('lab-show-hitbox')
   const itemSelect = element<HTMLSelectElement>('lab-item-select')
   const search = element<HTMLInputElement>('lab-item-search')
   const equip = button('lab-equip-item')
@@ -44,8 +46,8 @@ export function createLabCatalog(game: Game, restart: () => void) {
     enemyDetails.textContent = (isBossEnemy(enemy.kind) ? 'Boss' : 'Enemy') + ' · ' + enemy.maxHp + ' HP'
     roster.textContent = game.labLineup.join(', ') || 'Empty'
     previewHost.hidden = false
-    previewHost.setAttribute('aria-label', enemy.name + ' model preview')
-    preview.updateEnemy(enemy.kind)
+    previewHost.setAttribute('aria-label', enemy.name + (hitboxToggle.checked ? ' with right-click targeting hitbox' : ' model preview'))
+    preview.updateEnemy(enemy.kind, hitboxToggle.checked ? () => view.attackHitbox(enemy.kind) : undefined)
   }
 
   function renderItems() {
@@ -118,6 +120,10 @@ export function createLabCatalog(game: Game, restart: () => void) {
   enemyTab.addEventListener('click', () => switchTo(false))
   itemTab.addEventListener('click', () => switchTo(true))
   enemySelect.addEventListener('change', renderEnemy)
+  hitboxToggle.addEventListener('change', () => {
+    view.showEnemyHitboxes(hitboxToggle.checked)
+    renderEnemy()
+  })
   itemSelect.addEventListener('change', renderItems)
   search.addEventListener('input', filterItems)
   button('lab-catalog-left').addEventListener('click', () => preview.rotate(-1))
