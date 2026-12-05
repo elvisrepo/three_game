@@ -62,14 +62,20 @@ function cloudTexture() {
   return texture
 }
 
-export class MeteorImpact {
-  private readonly crater: THREE.Mesh
-  private readonly material = new THREE.ShaderMaterial({
+function createCraterMaterial() {
+  const age = { value: 0 }
+  const fade = { value: 0 }
+  const material = new THREE.ShaderMaterial({
     vertexShader: floorVertex, fragmentShader: craterFragment,
-    uniforms: { uAge: { value: 0 }, uFade: { value: 0 } },
+    uniforms: { uAge: age, uFade: fade },
     transparent: true, depthWrite: false,
   })
-  private readonly light = new THREE.PointLight(0xff5b11, 0, 7.0, 2)
+  return { material, age, fade }
+}
+
+export class MeteorImpact {
+  private readonly crater: THREE.Mesh
+  readonly light = new THREE.PointLight(0xff5b11, 0, 7.0, 2)
   private readonly particles: { sprite: THREE.Sprite; material: THREE.SpriteMaterial; seed: number; smoke: boolean }[] = []
   private readonly start = new THREE.Vector3()
   private readonly end = new THREE.Vector3()
@@ -79,8 +85,10 @@ export class MeteorImpact {
   private lifetime = 0
   private radius = 0
 
-  constructor(group: THREE.Group) {
-    this.crater = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material)
+  constructor(group: THREE.Group, private readonly surface: {
+    material: THREE.Material; age: { value: number }; fade: { value: number }
+  } = createCraterMaterial()) {
+    this.crater = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface.material)
     this.crater.rotation.x = -Math.PI / 2
     this.crater.renderOrder = 3
     group.add(this.crater, this.light)
@@ -115,8 +123,8 @@ export class MeteorImpact {
     const after = Math.max(0, this.age - this.flight)
     const fade = saturate((this.lifetime - this.age) / 0.55)
     this.crater.visible = landed
-    this.material.uniforms.uAge.value = after
-    this.material.uniforms.uFade.value = fade
+    this.surface.age.value = after
+    this.surface.fade.value = fade
     this.path(progress, this.tip)
     this.light.position.copy(this.tip)
     this.light.position.y = Math.max(0.8, this.tip.y)

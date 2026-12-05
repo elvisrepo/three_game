@@ -15,6 +15,11 @@ import { Dummies } from './world/Dummies.js'
 import { PlanarReflection } from './world/PlanarReflection.js'
 
 const sky = new URL('./spruit_sunrise.hdr', import.meta.url).href
+const combatModules = {
+  frostLance: () => import('./frost-lance.js'),
+  stormLance: () => import('./storm-lance.js'),
+  cinderFall: () => import('./cinder-fall.js'),
+}
 
 class EncounterDummies extends Dummies {
   bind(game, cast, radius) {
@@ -180,14 +185,14 @@ class LiveRuntime {
 
   async prepareCombat(id, camera, actors, mainScene, drawMain) {
     if (this.combat.has(id)) return
-    const { createCombatEffect } = await (id === 'frostLance' ? import('./frost-lance.js') : import('./storm-lance.js'))
+    const { createCombatEffect } = await combatModules[id]()
     const effect = new LiveCombatEffect(this.primary.scene, createCombatEffect)
     this.combat.set(id, effect)
     try {
       effect.prepare(id, () => {
         this.primary.render(camera, actors, false, [])
         this.primary.render(camera, actors, true, [])
-        if (id === 'stormLance') this.withCombatLights(mainScene, drawMain)
+        if (id !== 'frostLance') this.withCombatLights(mainScene, drawMain)
       })
     } catch (error) {
       this.combat.delete(id)
@@ -196,10 +201,32 @@ class LiveRuntime {
     }
   }
 
+  prepareCombatOverlap(camera, actors, mainScene, drawMain) {
+    const storm = this.combat.get('stormLance')
+    const cinder = this.combat.get('cinderFall')
+    // First use can occur while a player or enemy cast is already active.
+    // Keep its timeline and temporarily draw only the two preview lights.
+    const activeGroups = [...this.combat.values()].flatMap(effect =>
+      Array.from(effect.casts.values(), visual => visual.group)).filter(group => group.visible)
+    for (const group of activeGroups) group.visible = false
+    try {
+      storm.prepare('stormLance', () => {
+        cinder.prepare('cinderFall', () => {
+          this.withCombatLights(mainScene, drawMain)
+          this.primary.render(camera, actors, true, [])
+        }, [0.55, 0.73])
+      }, [0.18])
+    } finally {
+      for (const group of activeGroups) group.visible = true
+    }
+  }
+
   withCombatLights(scene, draw) {
     const lights = []
-    for (const { effect, group } of this.combat.get('stormLance')?.casts.values() ?? []) {
-      if (effect.light.intensity > 0) lights.push({ light: effect.light, group })
+    for (const combat of this.combat.values()) {
+      for (const { effect, group } of combat.casts.values()) {
+        if (group.visible && effect.light && effect.light.intensity > 0) lights.push({ light: effect.light, group })
+      }
     }
     try {
       for (const { light } of lights) scene.add(light)

@@ -2,6 +2,12 @@ import { Group, Vector3 } from 'three/webgpu'
 import { abilities } from '../abilities'
 import { LAYER, setLayerRecursive } from './core/Layers.js'
 
+const previewAges = {
+  frostLance: [0.65],
+  stormLance: [0.1, 0.24, 0.34],
+  cinderFall: [0.22, 0.65, 0.72, 0.93, 1.4],
+}
+
 export class LiveCombatEffect {
   constructor(scene, createEffect) {
     this.scene = scene
@@ -31,10 +37,7 @@ export class LiveCombatEffect {
   update(casts) {
     for (const [cast, visual] of this.casts) {
       if (casts.includes(cast)) continue
-      visual.effect.clear()
-      visual.group.visible = false
-      this.pool.push(visual)
-      this.casts.delete(cast)
+      this.release(cast, visual)
     }
     for (const cast of casts) {
       const visual = this.casts.get(cast) ?? this.begin(cast)
@@ -43,19 +46,26 @@ export class LiveCombatEffect {
     }
   }
 
-  prepare(id, draw) {
+  release(cast, visual) {
+    visual.effect.clear()
+    visual.group.visible = false
+    this.pool.push(visual)
+    this.casts.delete(cast)
+  }
+
+  prepare(id, draw, ages = previewAges[id]) {
     const spell = abilities[id]
-    const cast = { origin: { x: 0, z: 2 }, direction: { x: 0, z: -1 }, length: spell.range,
-      lifetime: spell.duration + spell.range / spell.speed, age: 0 }
+    const cast = { origin: { x: 0, z: 2 }, direction: { x: 0, z: -1 }, end: { x: 0, z: -2 },
+      length: spell.range, lifetime: spell.duration + (spell.shape === 'line' ? spell.range / spell.speed : 0), age: 0 }
+    const visual = this.begin(cast)
     try {
-      // Storm Lance adds impact sparks and smoke after the bolt reaches the far end.
-      for (const age of id === 'stormLance' ? [0.1, 0.24, 0.34] : [0.65]) {
-        cast.age = age
-        this.update([cast])
+      for (const age of ages) {
+        visual.effect.update(age - visual.age)
+        visual.age = age
         draw()
       }
     } finally {
-      this.update([])
+      this.release(cast, visual)
     }
   }
 

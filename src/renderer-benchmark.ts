@@ -1,14 +1,25 @@
 import type { Game } from './game'
+import { abilities, type AbilityId } from './abilities'
 import { ArenaView } from './scene'
 import { regions } from './world'
 
-const scenarios = [
-  { name: 'Frost Lance · legacy', frost: 'legacy' },
-  { name: 'Frost Lance · shared', frost: 'shared' },
-  { name: 'Frost Lance + Storm Lance', frost: 'shared', overlap: 'stormLance' },
-  { name: 'Frost Lance + hostile Prism Cathedral', frost: 'shared', overlap: 'prismCathedral' },
-] as const
-type Scenario = (typeof scenarios)[number]
+type Scenario = {
+  name: string
+  spells: readonly AbilityId[]
+  prepare?: 'frostLance' | 'stormLance' | 'cinderFall'
+  legacy?: true
+  hostile?: 'prismCathedral'
+  meteorLead?: true
+}
+const lances = ['frostLance', 'stormLance'] as const
+const scenarios: Scenario[] = [
+  { name: 'Frost Lance · legacy', spells: ['frostLance'], prepare: 'frostLance', legacy: true },
+  { name: 'Frost Lance · shared', spells: ['frostLance'], prepare: 'frostLance' },
+  { name: 'Frost Lance + Storm Lance', spells: lances, prepare: 'stormLance' },
+  { name: 'Frost Lance + hostile Prism Cathedral', spells: ['frostLance'], hostile: 'prismCathedral' },
+  { name: 'Cinder Fall · shared', spells: ['cinderFall'], prepare: 'cinderFall' },
+  { name: 'Cinder Fall + both lances', spells: lances, meteorLead: true },
+]
 const repetitions = 3
 const tick = 1 / 60
 const sampleSeconds = 0.5
@@ -48,8 +59,7 @@ function setupEncounter(game: Game, hostile: boolean) {
 }
 
 async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signal: AbortSignal) {
-  const overlap = 'overlap' in scenario ? scenario.overlap : undefined
-  const hostile = overlap === 'prismCathedral'
+  const hostile = !!scenario.hostile
   setupEncounter(game, hostile)
   view.resetTracking()
   let now = await nextFrame(signal)
@@ -67,8 +77,18 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
     view.render(game, null, now / 1000, elapsed)
   }
 
+  if (scenario.meteorLead) {
+    if (!game.useAbility('cinderFall', target)) throw new Error('The benchmark could not cast Cinder Fall.')
+    // Start the lances shortly before touchdown so the impact lands while both are visible.
+    const lead = Math.round((abilities.cinderFall.flight - 0.1) / tick)
+    for (let step = 0; step < lead; step++) {
+      now = await nextFrame(signal)
+      game.step(tick)
+      view.render(game, null, now / 1000, tick)
+    }
+  }
   const start = performance.now()
-  if (!game.useAbility('frostLance', target) || overlap === 'stormLance' && !game.useAbility(overlap, target)) {
+  if (scenario.spells.some(id => !game.useAbility(id, target))) {
     throw new Error('The benchmark could not cast a player spell.')
   }
   now = await nextFrame(signal)
@@ -76,15 +96,16 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
   view.render(game, null, now / 1000, tick)
   const firstFrame = performance.now() - start
   const frames = []
+  const duration = sampleSeconds + (scenario.spells.includes('cinderFall') ? abilities.cinderFall.flight : 0)
   let elapsed = tick
   let accumulator = 0
-  while (elapsed < sampleSeconds) {
+  while (elapsed < duration) {
     const previous = now
     now = await nextFrame(signal)
     frames.push(now - previous)
     accumulator += Math.min(0.1, (now - previous) / 1000)
     let delta = 0
-    while (accumulator >= tick && elapsed < sampleSeconds) {
+    while (accumulator >= tick && elapsed < duration) {
       game.step(tick)
       accumulator -= tick
       delta += tick
@@ -157,28 +178,29 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
       for (const { scenario, cells } of measurements) {
         checkDisplay()
         signal.throwIfAborted()
-        const overlap = 'overlap' in scenario ? scenario.overlap : undefined
-        const hostile = overlap === 'prismCathedral'
-        setupEncounter(game, hostile)
+        setupEncounter(game, !!scenario.hostile)
         view.resetTracking()
         view.render(game, null, performance.now() / 1000)
         status.textContent = 'Preparing ' + scenario.name + '…'
         await nextFrame(signal)
         const start = performance.now()
-        if (scenario.frost === 'legacy' || !overlap) {
-          await view.loadCombat(() => {}, ['frostLance'], scenario.frost)
-        } else if (overlap === 'stormLance') {
-          await view.loadCombat(() => {}, [overlap])
-        } else {
-          await view.prepareLabEnemyVfx([overlap], () => {})
+        if (scenario.prepare) {
+          await view.loadCombat(() => {}, [scenario.prepare], scenario.legacy ? 'legacy' : 'shared', false)
+        } else if (scenario.hostile) {
+          await view.prepareLabEnemyVfx([scenario.hostile], () => {})
+        } else if (scenario.meteorLead) {
+          await view.prepareCombatOverlap()
         }
-        const preparation = performance.now() - start
+        const preparation = milliseconds(performance.now() - start)
         const graphics = view.benchmarkGraphics()
-        const backend = scenario.frost === 'legacy' ? 'WebGL 2' : graphics.frostBackend
-        if (!backend) throw new Error('The shared Frost Lance renderer is unavailable in this browser.')
-        if (overlap === 'stormLance' && !graphics.stormBackend) {
-          throw new Error('The shared Storm Lance renderer is unavailable in this browser.')
+        const measured = scenario.meteorLead ? [...scenario.spells, 'cinderFall' as const] : scenario.spells
+        const backend = scenario.legacy ? 'WebGL 2' : view.sharedCombatBackend(measured[0])
+        if (!scenario.legacy) {
+          for (const id of measured) {
+            if (!view.sharedCombatBackend(id)) throw new Error('The shared renderer is unavailable for ' + abilities[id].name + '.')
+          }
         }
+        if (!backend) throw new Error('The benchmark could not identify the renderer.')
         const size = (canvas: HTMLCanvasElement) => canvas.width + ' × ' + canvas.height
         element('benchmark-display').textContent = [
           graphics.device ? 'WebGL device ' + graphics.device : undefined,
@@ -197,7 +219,7 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
           })
         }
         const samples = casts.flatMap(cast => cast.frames)
-        const values = [backend, milliseconds(preparation), milliseconds(casts[0].firstFrame), milliseconds(percentile(samples, 0.5)),
+        const values = [backend, preparation, milliseconds(casts[0].firstFrame), milliseconds(percentile(samples, 0.5)),
           milliseconds(percentile(samples, 0.95)), milliseconds(Math.max(...samples)), String(samples.length)]
         cells.forEach((cell, index) => cell.textContent = values[index])
       }

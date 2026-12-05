@@ -29,6 +29,7 @@ import { type Point } from './navigation'
 
 type ArenaMap = { room: THREE.Group; update(time: number): void }
 
+const sharedCombatIds = new Set<AbilityId>(['frostLance', 'stormLance', 'cinderFall'] satisfies SharedCombatId[])
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
 const dark = material(0x272e27)
 export type AimIndicator = { point: Point; valid: boolean; radius: number; arrowEnd?: Point; attackMove?: boolean }
@@ -253,6 +254,7 @@ export class ArenaView {
   private preparingGen2 = false
   private gen2Prepared = new Set<AbilityId>()
   private sharedCombatSpells = new Set<AbilityId>()
+  private combatOverlapPrepared = false
   private preparingLabEnemyVfx = false
   private gen2Active: Gen2Bank | undefined
   readonly canvas: HTMLCanvasElement
@@ -419,6 +421,10 @@ export class ArenaView {
 
   gen2Backend() { return this.gen2?.backend }
 
+  sharedCombatBackend(id: AbilityId) {
+    return this.sharedCombatSpells.has(id) ? this.gen2?.backend : undefined
+  }
+
   benchmarkGraphics() {
     const gl = this.renderer.getContext()
     const debug = gl.getExtension('WEBGL_debug_renderer_info')
@@ -427,8 +433,6 @@ export class ArenaView {
       device: typeof device === 'string' ? device : undefined,
       main: this.canvas,
       shared: this.gen2?.canvas,
-      frostBackend: this.sharedCombatSpells.has('frostLance') ? this.gen2?.backend : undefined,
-      stormBackend: this.sharedCombatSpells.has('stormLance') ? this.gen2?.backend : undefined,
     }
   }
 
@@ -470,12 +474,12 @@ export class ArenaView {
   }
 
   async prepareLabEnemyVfx(spells: readonly AbilityId[], onProgress: (prepared: number, total: number) => void) {
-    const pending = spells.filter(id => (gen2BankFor(id) || id === 'frostLance' || id === 'stormLance') && !this.gen2Prepared.has(id))
+    const pending = spells.filter(id => (gen2BankFor(id) || sharedCombatIds.has(id)) && !this.gen2Prepared.has(id))
     if (!pending.length) return
     this.preparingLabEnemyVfx = true
     let completed = 0
     try {
-      const combat = pending.filter(id => id === 'frostLance' || id === 'stormLance')
+      const combat = pending.filter(id => sharedCombatIds.has(id))
       if (combat.length) {
         await this.loadCombat(ready => onProgress(ready, pending.length), combat)
         completed += combat.length
@@ -496,7 +500,22 @@ export class ArenaView {
     this.gen2Active = bank
   }
 
-  async loadCombat(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[], renderer: 'shared' | 'legacy' = 'shared') {
+  async prepareCombatOverlap() {
+    if (this.combatOverlapPrepared || !this.sharedCombatSpells.has('stormLance') || !this.sharedCombatSpells.has('cinderFall')) return
+    await this.queueSharedVfx(async (runtime, camera) => {
+      if (this.combatOverlapPrepared) return
+      const actors = [this.player, ...this.enemies]
+      await Promise.all(actors.map(actor => actor.ready))
+      runtime.prepareCombatOverlap(camera, actors.map(actor => actor.group), this.scene,
+        () => this.renderer.render(this.scene, camera))
+      // Charge the main WebGL driver's pending two-light draw work to loading.
+      this.renderer.getContext().finish()
+      this.combatOverlapPrepared = true
+    })
+  }
+
+  async loadCombat(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[],
+    renderer: 'shared' | 'legacy' = 'shared', warmOverlap = true) {
     if (!import.meta.env.DEV) return
     await this.player.ready
     const camera = this.camera.clone()
@@ -504,10 +523,13 @@ export class ArenaView {
     camera.lookAt(0, 0, 0)
     camera.zoom = 1
     camera.updateProjectionMatrix()
-    const shared = renderer === 'shared' ? spells.filter((id): id is SharedCombatId => id === 'frostLance' || id === 'stormLance') : []
+    const shared = renderer === 'shared' ? spells.filter((id): id is SharedCombatId => sharedCombatIds.has(id)) : []
     const legacy = spells.filter(id => !shared.some(spell => spell === id))
     const drawLegacy = () => this.renderer.render(this.scene, camera)
-    onProgress(0, spells.length)
+    const report = (prepared: number) => {
+      if (prepared < spells.length) onProgress(prepared, spells.length)
+    }
+    report(0)
     for (const [index, id] of shared.entries()) {
       if (!this.gen2Prepared.has(id)) {
         try {
@@ -521,11 +543,15 @@ export class ArenaView {
         }
         this.gen2Prepared.add(id)
       }
-      onProgress(index + 1, spells.length)
+      report(index + 1)
     }
     if (legacy.length) {
-      await this.abilityEffects.prepare(drawLegacy, prepared => onProgress(prepared + shared.length, spells.length), legacy)
+      await this.abilityEffects.prepare(drawLegacy, prepared => report(prepared + shared.length), legacy)
     }
+    if (shared.length && warmOverlap) {
+      await this.prepareCombatOverlap().catch(error => console.warn('Combat overlap warm-up could not finish.', error))
+    }
+    onProgress(spells.length, spells.length)
   }
 
   async loadPathCasting(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
@@ -1028,7 +1054,7 @@ export class ArenaView {
     const overlay = !!mainEffects || !!combatOverlay
     const visibleGen2 = runtime && (runtime.hasActiveCasts || (!!this.gen2Active && !overlay))
     if (this.gen2) this.gen2.canvas.hidden = !visibleGen2
-    if (overlay && runtime && this.sharedCombatSpells.has('stormLance')) {
+    if (overlay && runtime) {
       runtime.withCombatLights(this.scene, () => this.renderMainEffects(game, simulationDelta))
     } else if (overlay || !visibleGen2) this.renderMainEffects(game, simulationDelta)
 

@@ -371,13 +371,13 @@ interface RockSlot {
 export class MeteorRocks {
   private readonly slot: RockSlot;
 
-  constructor(scene: THREE.Group) {
+  constructor(scene: THREE.Group, createMaterial: (time: { value: number }) => THREE.Material = createRockMaterial,
+    timeUniform = { value: 0 }) {
     const rockGeo = createAsteroidGeometry(3, 2);
     constAttr(rockGeo, 'aSeed', 3);
     constAttr(rockGeo, 'aHeat', 1);
     const chunkGeo = createAsteroidGeometry(11, 0);
-    const timeUniform = { value: 0 };
-    const mat = createRockMaterial(timeUniform);
+    const mat = createMaterial(timeUniform);
     const uniforms = mat.userData.uniforms as Record<string, THREE.IUniform>;
     const rock = new THREE.Mesh(rockGeo, mat);
     rock.scale.setScalar(0.75);

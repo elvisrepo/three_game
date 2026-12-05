@@ -2,9 +2,9 @@
 
 Open **Lab Tools → Renderer Benchmark** in the development Spell Lab and click **Run benchmark**. The benchmark opens in a separate tab with an independent Training Yard. Keep it visible at a fixed window size.
 
-The four rows cover solo Frost Lance on each render path, Frost Lance with Storm Lance, and Frost Lance with a hostile Prism Cathedral. The two solo rows prepare their respective Frost Lance render paths. The overlap rows reuse the prepared shared Frost Lance and measure the setup for the additional effect.
+The benchmark compares solo Frost Lance on each render path, Frost Lance with Storm Lance, Frost Lance with a hostile Prism Cathedral, and Cinder Fall alone and with both lances. The solo Frost Lance rows prepare their respective render paths. The overlap rows reuse prepared effects. The three-spell row reports the separate two-light warm-up in its Prepare column.
 
-The first-frame metric runs from issuing the cast through submitting the next cast frame. It includes browser scheduling and draw submission. Median, 95th percentile, and maximum frame intervals cover the first half-second of spell playback in each of three repeats. The Per-cast timings panel opens after the run and shows each repeat’s first-frame time, slowest frame, and sample count. These measurements describe page-level rendering behavior. A GPU trace is required to attribute time to a specific pass or shader.
+The first-frame metric runs from issuing the cast through submitting the next cast frame. It includes browser scheduling and draw submission. Median, 95th percentile, and maximum frame intervals cover half a second of spell playback in each of three repeats. Solo Cinder Fall includes its 0.65-second flight before that impact window. In the three-spell row, the lances cast just before the meteor lands and start the measurement. The Per-cast timings panel opens after the run and shows each repeat’s first-frame time, slowest frame, and sample count. These measurements describe page-level rendering behavior. A GPU trace is required to attribute time to a specific pass or shader.
 
 ## Verification
 
