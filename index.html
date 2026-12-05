@@ -13,8 +13,9 @@
           target instanceof HTMLElement && target.isContentEditable)) return;
       event.preventDefault();
     }, { capture: true });
-    const initialSpellBank = new URLSearchParams(location.search).get("spell-lab");
-    if ("%DEV%" === "true" && initialSpellBank !== null) {
+    const initialQuery = new URLSearchParams(location.search);
+    const initialSpellBank = initialQuery.get("spell-lab");
+    if ("%DEV%" === "true" && initialSpellBank !== null && !initialQuery.has("renderer-benchmark")) {
       document.documentElement.dataset.spellLoading = ["gen2", "gen2-vol2", "cinematic", "linear-ext", "path-casting"].includes(initialSpellBank)
         ? initialSpellBank : "combat";
     }
@@ -57,6 +58,7 @@
             <button id="open-test-loadout" class="reset" type="button" aria-haspopup="dialog" hidden>Test Loadout</button>
             <button id="open-lab-catalog" class="reset" type="button" aria-haspopup="dialog" hidden>Lab Catalog</button>
             <button id="open-lab-cooldowns" class="reset" type="button" aria-haspopup="dialog" hidden>Cooldowns</button>
+            <a id="open-renderer-benchmark" class="reset" href="?spell-lab&amp;renderer-benchmark" target="_blank" rel="noopener" hidden>Renderer Benchmark</a>
             <button id="open-vfx-editor" class="reset" type="button" aria-haspopup="dialog" hidden>VFX Editor</button>
           </div>
         </details>
@@ -77,6 +79,17 @@
           <button id="reset" class="reset" type="button"><span id="reset-label">Return to spawn</span> <kbd id="reset-shortcut">R</kbd></button>
         </div>
       </div>
+      <section id="renderer-benchmark" aria-label="Benchmark results" hidden>
+        <p id="benchmark-status" class="dialog-note" role="status">Ready.</p>
+        <p id="benchmark-display" class="dialog-note"></p>
+        <div class="benchmark-results">
+          <table>
+            <thead><tr><th scope="col">Scenario</th><th scope="col">Backend</th><th scope="col">Prepare</th><th scope="col">First frame</th><th scope="col">Median</th><th scope="col">95th percentile</th><th scope="col">Slowest</th><th scope="col">Samples</th></tr></thead>
+            <tbody id="benchmark-rows"></tbody>
+          </table>
+        </div>
+        <p class="dialog-note">Times are in milliseconds. Prepare measures setup for the new spell or renderer in each row. First frame measures submission after casting. Frame times cover the first half-second of spell playback across three repeats.</p>
+      </section>
       <section class="arena" aria-label="Game world">
         <div id="world"></div>
         <div id="fps-counter" class="fps-counter" hidden>— FPS</div>

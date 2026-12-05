@@ -419,6 +419,18 @@ export class ArenaView {
 
   gen2Backend() { return this.gen2?.backend }
 
+  benchmarkGraphics() {
+    const gl = this.renderer.getContext()
+    const debug = gl.getExtension('WEBGL_debug_renderer_info')
+    const device = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : undefined
+    return {
+      device: typeof device === 'string' ? device : undefined,
+      main: this.canvas,
+      shared: this.gen2?.canvas,
+      frostBackend: this.frostLanceShared ? this.gen2?.backend : undefined,
+    }
+  }
+
   loadGen2(bank: Gen2Bank, onSpellsPrepared: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
     return this.queueSharedVfx(async (runtime, camera) => {
       const pending = spells.filter(id => !this.gen2Prepared.has(id))
@@ -482,7 +494,7 @@ export class ArenaView {
     this.gen2Active = bank
   }
 
-  async loadCombat(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
+  async loadCombat(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[], frostRenderer: 'shared' | 'legacy' = 'shared') {
     if (!import.meta.env.DEV) return
     await this.player.ready
     const camera = this.camera.clone()
@@ -490,8 +502,8 @@ export class ArenaView {
     camera.lookAt(0, 0, 0)
     camera.zoom = 1
     camera.updateProjectionMatrix()
-    const hasFrostLance = spells.includes('frostLance')
-    const legacy = spells.filter(id => id !== 'frostLance')
+    const hasFrostLance = frostRenderer === 'shared' && spells.includes('frostLance')
+    const legacy = hasFrostLance ? spells.filter(id => id !== 'frostLance') : spells
     const drawLegacy = () => this.renderer.render(this.scene, camera)
     onProgress(0, spells.length)
     if (hasFrostLance) {

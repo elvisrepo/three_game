@@ -479,6 +479,11 @@ function updateHud(testLoadout = false) {
 }
 
 async function start() {
+  if (import.meta.env.DEV && game.spellLab && labQuery.has('renderer-benchmark')) {
+    const { createRendererBenchmark } = await import('./renderer-benchmark')
+    createRendererBenchmark(game, world)
+    return
+  }
   if (game.spellLab) showSpellLoading(labBank)
   const fullscreen = html('toggle-fullscreen') as HTMLButtonElement
   const fullscreenStatus = html('fullscreen-status')
@@ -883,10 +888,11 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
   const bankTrigger = bankMenu.querySelector('summary')!
   const activeBank = html('active-spell-bank')
   toolsMenu.hidden = false
+  html('open-renderer-benchmark').hidden = false
   for (const menu of [bankMenu, toolsMenu]) {
     const trigger = menu.querySelector('summary')!
     menu.addEventListener('click', event => {
-      if (!(event.target instanceof Element) || !event.target.closest('.lab-toolbar-options button')) return
+      if (!(event.target instanceof Element) || !event.target.closest('.lab-toolbar-options :is(button, a)')) return
       menu.open = false
       trigger.focus({ preventScroll: true })
     }, { capture: true })

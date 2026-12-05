@@ -252,6 +252,13 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 
 .top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .top-actions .reset { white-space: nowrap; }
+.benchmark-layout { overflow-y: auto; scrollbar-gutter: stable; }
+.benchmark-layout .arena { flex: 0 0 clamp(260px, 56dvh, 850px); border-radius: 10px; }
+.benchmark-layout :is(.combat-bar, .controls, .feed, .zoom) { display: none; }
+.benchmark-results { overflow-x: auto; }
+.benchmark-results table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.benchmark-results :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--edge); text-align: right; white-space: nowrap; }
+.benchmark-results tr > :first-child { text-align: left; }
 #lab-character { max-inline-size: min(13rem, 55vw); }
 .game-dialog {
   width: min(540px, calc(100% - 32px)); max-height: min(700px, calc(100% - 40px));
