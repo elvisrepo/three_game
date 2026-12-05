@@ -1,5 +1,6 @@
 import {
   RenderTarget,
+  DepthTexture,
   Vector2,
   Color,
   HalfFloatType,
@@ -50,7 +51,7 @@ const BLOOM_STRENGTH_PARITY = 3.0;
  *                       → renderOutput (ACES + sRGB once) → display-space grade
  */
 export class PostProcessing {
-  constructor(renderer, scene, camera) {
+  constructor(renderer, scene, camera, hardwareDepth = false) {
     this.renderer = renderer;
     this.gl = renderer.gl;
     this.scene = scene;
@@ -72,6 +73,7 @@ export class PostProcessing {
       minFilter: LinearFilter,
       magFilter: LinearFilter,
       depthBuffer: true,
+      depthTexture: hardwareDepth ? new DepthTexture(halfW, halfH) : null,
       stencilBuffer: false
     });
     this.depthTarget.texture.generateMipmaps = false;

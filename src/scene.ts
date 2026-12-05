@@ -10,7 +10,7 @@ import type { PathCastingRuntime } from './path-casting-vfx/runtime.js'
 import { AbilityEffects } from './ability-effects'
 import { abilities, type AbilityId } from './abilities'
 import { gen2BankFor, type Gen2Bank } from './gen2-spells'
-import type { Gen2Runtime } from './gen2-vfx/runtime.js'
+import type { LiveGen2Runtime } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
@@ -248,8 +248,11 @@ export class ArenaView {
   private linearExtActive = false
   private pathCasting: PathCastingRuntime | undefined
   private pathCastingActive = false
-  private gen2 = new Map<Gen2Bank, Gen2Runtime>()
+  private gen2?: LiveGen2Runtime
+  private gen2Loading = Promise.resolve()
+  private preparingGen2 = false
   private gen2Prepared = new Set<AbilityId>()
+  private frostLanceShared = false
   private preparingLabEnemyVfx = false
   private gen2Active: Gen2Bank | undefined
   readonly canvas: HTMLCanvasElement
@@ -389,7 +392,7 @@ export class ArenaView {
     this.pathCasting?.setSize(width, height, ratio)
     this.cinematics?.setSize(width, height, ratio)
     this.linearExt?.setSize(width, height, ratio)
-    for (const runtime of this.gen2.values()) runtime.setSize(width, height)
+    if (!this.preparingGen2) this.gen2?.setSize(width, height)
   }
 
   mountVfxCanvas(stage: HTMLElement) {
@@ -414,38 +417,55 @@ export class ArenaView {
     this.renderer.render(scene, camera)
   }
 
-  gen2Backend(bank: Gen2Bank) { return this.gen2.get(bank)?.backend }
+  gen2Backend() { return this.gen2?.backend }
 
-  async loadGen2(bank: Gen2Bank, onSpellsPrepared: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
+  loadGen2(bank: Gen2Bank, onSpellsPrepared: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
+    return this.queueSharedVfx(async (runtime, camera) => {
+      const pending = spells.filter(id => !this.gen2Prepared.has(id))
+      const cached = spells.length - pending.length
+      if (!pending.length) {
+        onSpellsPrepared(spells.length, spells.length)
+        return
+      }
+      await runtime.prepare(bank, camera, prepared => onSpellsPrepared(cached + prepared, spells.length), pending)
+      for (const id of pending) this.gen2Prepared.add(id)
+    })
+  }
+
+  private queueSharedVfx(prepare: (runtime: LiveGen2Runtime, camera: THREE.OrthographicCamera) => Promise<void>) {
+    const task = this.gen2Loading.catch(() => {}).then(() => this.prepareSharedVfx(prepare))
+    this.gen2Loading = task
+    return task
+  }
+
+  private async prepareSharedVfx(prepare: (runtime: LiveGen2Runtime, camera: THREE.OrthographicCamera) => Promise<void>) {
     if (!import.meta.env.DEV) return
-    const pending = spells.filter(id => !this.gen2Prepared.has(id))
-    const cached = spells.length - pending.length
-    const existing = this.gen2.get(bank)
-    if (existing && !pending.length) {
-      onSpellsPrepared(spells.length, spells.length)
-      return
-    }
-    const onProgress = (prepared: number) => onSpellsPrepared(cached + prepared, spells.length)
     const camera = this.camera.clone()
-    if (existing) {
-      await existing.prepare(camera, onProgress, pending)
-    } else {
-      const { createGen2Runtime } = await import('./gen2-vfx/runtime.js')
-      const runtime = await createGen2Runtime(bank, this.host.clientWidth, this.host.clientHeight, camera, onProgress, pending, true)
-      this.gen2.set(bank, runtime)
-      runtime.canvas.hidden = this.gen2Active !== bank
-      this.host.append(runtime.canvas)
+    this.preparingGen2 = true
+    try {
+      if (!this.gen2) {
+        const { createLiveGen2Runtime } = await import('./gen2-vfx/runtime.js')
+        this.gen2 = await createLiveGen2Runtime(this.host.clientWidth, this.host.clientHeight)
+        this.gen2.canvas.hidden = true
+        this.host.append(this.gen2.canvas)
+      }
+      await prepare(this.gen2, camera)
+    } finally {
+      this.preparingGen2 = false
+      this.resize()
     }
-    for (const id of pending) this.gen2Prepared.add(id)
-    this.resize()
   }
 
   async prepareLabEnemyVfx(spells: readonly AbilityId[], onProgress: (prepared: number, total: number) => void) {
-    const pending = spells.filter(id => gen2BankFor(id) && !this.gen2Prepared.has(id))
+    const pending = spells.filter(id => (gen2BankFor(id) || id === 'frostLance') && !this.gen2Prepared.has(id))
     if (!pending.length) return
     this.preparingLabEnemyVfx = true
     let completed = 0
     try {
+      if (pending.includes('frostLance')) {
+        await this.loadCombat(ready => onProgress(ready, pending.length), ['frostLance'])
+        completed++
+      }
       for (const bank of ['gen2', 'gen2-vol2'] as const) {
         const ids = pending.filter(id => gen2BankFor(id) === bank)
         if (!ids.length) continue
@@ -470,8 +490,28 @@ export class ArenaView {
     camera.lookAt(0, 0, 0)
     camera.zoom = 1
     camera.updateProjectionMatrix()
-    // The loader covers the canvas, so these draws use the live framebuffer's shader variants.
-    await this.abilityEffects.prepare(() => this.renderer.render(this.scene, camera), onProgress, spells)
+    const hasFrostLance = spells.includes('frostLance')
+    const legacy = spells.filter(id => id !== 'frostLance')
+    const drawLegacy = () => this.renderer.render(this.scene, camera)
+    onProgress(0, spells.length)
+    if (hasFrostLance) {
+      if (!this.gen2Prepared.has('frostLance')) {
+        try {
+          const actors = [this.player, ...this.enemies]
+          await Promise.all(actors.map(actor => actor.ready))
+          await this.queueSharedVfx(runtime => runtime.prepareFrostLance(camera, actors.map(actor => actor.group)))
+          this.frostLanceShared = true
+        } catch (error) {
+          console.warn('Frost Lance is using the legacy effect after shared-renderer preparation failed.', error)
+          await this.abilityEffects.prepare(drawLegacy, () => {}, ['frostLance'])
+        }
+        this.gen2Prepared.add('frostLance')
+      }
+      onProgress(1, spells.length)
+    }
+    if (legacy.length) {
+      await this.abilityEffects.prepare(drawLegacy, prepared => onProgress(prepared + Number(hasFrostLance), spells.length), legacy)
+    }
   }
 
   async loadPathCasting(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
@@ -741,7 +781,9 @@ export class ArenaView {
     this.renderArchery(game, time)
     this.mageEffects.update(game, time)
     const hostileCasts = game.spellLab ? game.enemies.flatMap(enemy => enemy.hp ? enemy.labSpells?.book.casts ?? [] : []) : []
-    this.abilityEffects.update(hostileCasts.length ? [...game.abilityBook.casts, ...hostileCasts] : game.abilityBook.casts, time)
+    const playerCasts = game.abilityBook.casts
+    const casts = hostileCasts.length ? [...playerCasts, ...hostileCasts] : playerCasts
+    this.abilityEffects.update(this.frostLanceShared ? casts.filter(cast => cast.id !== 'frostLance') : casts, time)
     this.labEnemySpellView?.update(game.enemies)
     const actors = [game.player, ...game.enemies]
     const models = [this.player, ...this.enemies]
@@ -950,32 +992,32 @@ export class ArenaView {
     })
     this.renderEnemyHitboxes(game)
     const hostileGen2 = game.spellLab ? game.labGen2Casts : []
-    const playerCasts = game.abilityBook.casts
-    const playingBanks = new Set([...playerCasts, ...hostileGen2].map(cast => gen2BankFor(cast.id)))
-    playingBanks.delete(undefined)
-    for (const runtime of this.gen2.values()) runtime.update(game, simulationDelta, hostileGen2)
+    const runtime = this.preparingGen2 ? undefined : this.gen2
+    const hostileShared = this.frostLanceShared
+      ? [...hostileGen2, ...hostileCasts.filter(cast => cast.id === 'frostLance')] : hostileGen2
+    runtime?.update(game, simulationDelta, hostileShared)
+    const usesSharedRenderer = (id: AbilityId) => !!gen2BankFor(id) || (this.frostLanceShared && id === 'frostLance')
 
     const action = game.playerAction
     const mainEffects = game.stormCasts.length > 0 || game.mageFields.length > 0 || game.projectiles.length > 0
       || action?.kind === 'storm-flight' || action?.kind === 'dodge' || action?.kind === 'cleave'
       || action?.kind === 'burst' || action?.kind === 'deadeye'
-      || (action?.kind === 'mage-cast' && !playerCasts.some(cast => gen2BankFor(cast.id)))
+      || (action?.kind === 'mage-cast' && !playerCasts.some(cast => usesSharedRenderer(cast.id)))
       || game.effects.some(effect => effect.kind === 'mage-blink' || effect.kind === 'bolt-impact' || effect.kind === 'blink')
       || !!aim || this.drawnPath.visible
-      || playerCasts.some(cast => !gen2BankFor(cast.id))
+      || playerCasts.some(cast => !usesSharedRenderer(cast.id))
       || this.linearExt?.hasEffects
-      || hostileCasts.some(cast => !gen2BankFor(cast.id))
+      || hostileCasts.some(cast => !usesSharedRenderer(cast.id))
       || (game.usesCustomLabEnemies && (game.enemies.some(enemy => enemy.strike)
         || game.heatLanes.length > 0 || !!game.crucibleSeal))
-    const overlay = mainEffects || playingBanks.size > 1
-    const visibleGen2 = [...this.gen2].filter(([bank]) =>
-      playingBanks.has(bank) || (!playingBanks.size && !overlay && bank === this.gen2Active))
-    for (const [bank, runtime] of this.gen2) {
-      runtime.canvas.hidden = !visibleGen2.some(([visible]) => visible === bank)
-    }
-    if (overlay || !visibleGen2.length) this.renderMainEffects(game, simulationDelta)
+    // A migrated Combat effect alone should keep the current yard presentation.
+    const combatOverlay = !this.gen2Active && runtime?.hasActiveCasts && !runtime.hasActiveBankCasts
+    const overlay = !!mainEffects || !!combatOverlay
+    const visibleGen2 = runtime && (runtime.hasActiveCasts || (!!this.gen2Active && !overlay))
+    if (this.gen2) this.gen2.canvas.hidden = !visibleGen2
+    if (overlay || !visibleGen2) this.renderMainEffects(game, simulationDelta)
 
-    for (const [, runtime] of visibleGen2) {
+    if (visibleGen2) {
       const actors = this.enemies.filter((model, index) => {
         if (!overlay) model.group.visible = true
         return !runtime.hidesEnemy(game.enemies[index].id)

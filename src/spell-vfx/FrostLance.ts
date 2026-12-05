@@ -346,15 +346,15 @@ function spikeHeight(along: number, jitter: number): number {
 export class FrostLance {
   private meshes: THREE.InstancedMesh[] = [];
   private births: THREE.InstancedBufferAttribute[] = [];
-  private timeUniform = { value: 0 };
   private slot: CastSlot = {
     active: false, age: 0, length: 0, width: 0, travel: 0, lifetime: 0,
     origin: new THREE.Vector3(), dir: new THREE.Vector3(), side: new THREE.Vector3(),
     records: [],
   };
 
-  constructor(scene: THREE.Group) {
-    const material = createIceMaterial(this.timeUniform);
+  constructor(scene: THREE.Group, createMaterial: (time: { value: number }) => THREE.Material = createIceMaterial,
+    private timeUniform = { value: 0 }) {
+    const material = createMaterial(this.timeUniform);
     for (let v = 0; v < VARIANTS; v++) {
       const geometry = createCrystalGeometry(7.3 + v * 21.7);
       const seeds = new THREE.InstancedBufferAttribute(new Float32Array(SLOTS), 1);

@@ -151,12 +151,25 @@ function setText(element: HTMLElement, value: string) {
 
 function reset() {
   campaignAudio?.stop()
-  cancelPathDrawing()
   game.returnToSpawn()
+  resetEncounterInput()
+}
+
+function resetEncounterInput() {
+  cancelPathDrawing()
   labCursor = undefined
   labTarget = undefined
   aiming = null
   view.resetTracking()
+}
+
+function configureLabCharacter(character: string, roster: LabRoster) {
+  const saved = roster.find(entry => entry.id === character)
+  if (saved) game.configureLabCharacter(saved.snapshot)
+  else if (character === 'storm-dragon') game.configureLabCharacter({
+    className: 'Mage', xp: 0, specialization: null, equipment: {}, appearance: 'storm-dragon',
+  })
+  else game.configureLabCharacter(labClasses.find(name => name === character) ?? 'Mage')
 }
 
 function cancelPathDrawing() {
@@ -490,14 +503,10 @@ async function start() {
     view?.resetTracking()
   })
   const roster = game.spellLab ? await menu.readLabCharacters().catch(() => []) : []
-  const requestedCharacter = labQuery.get('test-character')
-  const saved = roster.find(character => character.id === requestedCharacter)
-  const preset = labClasses.find(name => name === requestedCharacter)
-  const dragonPreset = game.spellLab && requestedCharacter === 'storm-dragon'
-  const testCharacter = saved?.id ?? (dragonPreset ? 'storm-dragon' : preset ?? 'Mage')
-  if (saved) game.configureLabCharacter(saved.snapshot)
-  else if (dragonPreset) game.configureLabCharacter({ className: 'Mage', xp: 0, specialization: null, equipment: {}, appearance: 'storm-dragon' })
-  else if (preset) game.configureLabCharacter(preset)
+  const requestedCharacter = labQuery.get('test-character') ?? 'Mage'
+  const testCharacter = requestedCharacter === 'storm-dragon' || labClasses.some(name => name === requestedCharacter)
+    || roster.some(character => character.id === requestedCharacter) ? requestedCharacter : 'Mage'
+  if (game.spellLab && testCharacter !== 'Mage') configureLabCharacter(testCharacter, roster)
   const inventory = createInventory(game, menu.keepProgress)
   const vault = createVault(game, menu)
   view = new ArenaView(world, game)
@@ -647,7 +656,7 @@ async function start() {
   specializationDialog.addEventListener('close', () => game.closeSpecialization())
   window.addEventListener('keydown', event => {
     if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || specializationDialog.open
-      || event.target instanceof Element && (event.target.closest('.lab-toolbar-menu[open]')
+      || event.target instanceof Element && (event.target.closest('#lab-character, .lab-toolbar-menu[open]')
         || event.key === ' ' && event.target.closest('.lab-toolbar-menu summary'))
       || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || catalog?.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
     if (event.key === ' ') {
@@ -964,11 +973,12 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     castFromBar(id, key)
   }
 
-  function loadoutUrl(character: string, spells: AbilityId[]) {
+  function loadoutUrl(character: string, spells: AbilityId[], useLoadout = true) {
     const url = new URL(location.href)
     url.searchParams.set('spell-lab', labBank)
     url.searchParams.set('test-character', character)
-    url.searchParams.set('test-loadout', '')
+    if (useLoadout) url.searchParams.set('test-loadout', '')
+    else url.searchParams.delete('test-loadout')
     url.searchParams.delete('test-spell')
     for (const id of spells) url.searchParams.append('test-spell', id)
     return url
@@ -1018,7 +1028,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
       : boosted ? 'Active' : abilities[id].aim === 'self' ? 'Self-buff' : abilities[id].aim === 'facing' ? 'Line shot' : abilities[id].aim === 'target' ? 'Enemy target' : 'Ground target')
   }
   function announceReady(bank: LabBank) {
-    const backend = isGen2Bank(bank) ? view.gen2Backend(bank) : undefined
+    const backend = isGen2Bank(bank) ? view.gen2Backend() : undefined
     game.notice = loadingBankNames[bank] + ' spells ready' + (backend ? ' on ' + backend : '') + '.'
   }
 
@@ -1106,6 +1116,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     if (!loadingRequest) bankTrigger.focus()
   })
   const characterSelect = html('test-character') as HTMLSelectElement
+  const labCharacter = html('lab-character') as HTMLSelectElement
   const search = html('test-spell-search') as HTMLInputElement
   const list = html('test-spell-list')
   const form = dialog.querySelector('form')!
@@ -1120,6 +1131,21 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
   if (roster.length) characterSelect.append(group('Saved characters', roster.map(({ id, label, snapshot }) =>
     new Option(label + (snapshot.appearance === 'storm-dragon' ? ' · Storm Dragon' : '') +
       ' · Lv. ' + levelFor(snapshot.xp) + ' ' + (snapshot.specialization ?? snapshot.className), id))))
+  labCharacter.append(...Array.from(characterSelect.children, option => option.cloneNode(true)))
+  labCharacter.value = testCharacter
+  labCharacter.hidden = false
+
+  function swapCharacter(character: string) {
+    if (character === testCharacter) return
+    configureLabCharacter(character, roster)
+    resetEncounterInput()
+    testCharacter = labCharacter.value = character
+  }
+
+  labCharacter.addEventListener('change', () => {
+    swapCharacter(labCharacter.value)
+    history.replaceState(history.state, '', loadoutUrl(testCharacter, loadout ? testSpells : [], loadout))
+  })
   const spellGroups = banks.map(({ bank }) => {
     const section = document.createElement('section')
     const heading = document.createElement('h3')
@@ -1184,12 +1210,8 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     event.preventDefault()
     const selected = readSpells(new FormData(form).getAll('test-spell').map(String))
     const next = [...testSpells.filter(id => selected.includes(id)), ...selected.filter(id => !testSpells.includes(id))]
-    const url = loadoutUrl(characterSelect.value, next)
-    if (characterSelect.value !== testCharacter) {
-      location.assign(url)
-      return
-    }
-    history.replaceState(history.state, '', url)
+    swapCharacter(characterSelect.value)
+    history.replaceState(history.state, '', loadoutUrl(testCharacter, next))
     testSpells = next
     if (!loadout) selectBank('combat', [])
     loadout = true

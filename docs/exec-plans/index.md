@@ -24,6 +24,9 @@ Keep each plan with its baseline, next action, agreed acceptance criteria, and e
 | Status | Plan |
 | --- | --- |
 | Active | [Prepare all Gen 2 first casts](active/gen2-all-spell-warmup.md) |
+| Completed | [Spell Lab character picker](completed/spell-lab-character-picker.md) |
+| Completed | [Frost Lance renderer pilot](completed/frost-lance-shared-renderer.md) |
+| Completed | [Shared live Gen 2 renderer](completed/shared-gen2-renderer.md) |
 | Completed | [Spell Lab enemy builds](completed/lab-enemy-builds.md) |
 | Completed | [Reduce the Gen 2 first-cast hitch](completed/gen2-first-cast-hitch.md) |
 | Completed | [City Vault](completed/city-vault.md) |

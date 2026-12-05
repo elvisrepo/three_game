@@ -21,5 +21,15 @@ export type Gen2Runtime = {
   hidesEnemy(id: string): boolean
 }
 
+export type LiveGen2Runtime = Pick<Gen2Runtime, 'backend' | 'canvas' | 'setSize' | 'update' | 'render' | 'hidesEnemy'> & {
+  readonly hasActiveCasts: boolean
+  readonly hasActiveBankCasts: boolean
+  prepareFrostLance(camera: OrthographicCamera, actors: Object3D[]): Promise<void>
+  prepare(bank: Gen2Bank, camera: OrthographicCamera, onProgress: (prepared: number, total: number) => void,
+    spells: readonly AbilityId[]): Promise<void>
+}
+
+export function createLiveGen2Runtime(width: number, height: number): Promise<LiveGen2Runtime>
+
 export function createGen2Runtime(bank: Gen2Bank, width: number, height: number, camera: OrthographicCamera,
   onSpellsPrepared: (prepared: number, total: number) => void, spells: readonly AbilityId[], normalTerrain: boolean, preview?: boolean): Promise<Gen2Runtime>

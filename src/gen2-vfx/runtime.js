@@ -77,9 +77,9 @@ class EncounterDummies extends Dummies {
   }
 }
 
-export async function createGen2Runtime(bank, width, height, sourceCamera, onSpellsPrepared, ids, normalTerrain, preview = false) {
-  const suite = bank === 'gen2' ? await import('./suite.js') : await import('../gen2-vol2-vfx/suite.js')
-  const { frame, settings } = suite
+const loadBank = bank => bank === 'gen2' ? import('./suite.js') : import('../gen2-vol2-vfx/suite.js')
+
+async function createRenderer(width, height, exposure, initialize) {
   const gpu = navigator.gpu
   let device
   if (gpu) {
@@ -99,27 +99,11 @@ export async function createGen2Runtime(bank, width, height, sourceCamera, onSpe
     const isWebGL = !renderer.backend.isWebGPUBackend
     if (isWebGL) device?.destroy()
     renderer.toneMapping = ACESFilmicToneMapping
-    renderer.toneMappingExposure = settings.post.exposure
+    renderer.toneMappingExposure = exposure
     renderer.shadowMap.enabled = true
     const w = Math.max(1, width), h = Math.max(1, height)
     renderer.setDrawingBufferSize(w, h, worldPixelRatio(w, h, 1.5))
-    const runtime = preview
-      ? withFrame(frame, () => {
-        const isolated = new Runtime(renderer, bank, suite)
-        isolated.previewDepth = frame.uSceneDepth.value
-        return isolated
-      })
-      : new Runtime(renderer, bank, suite)
-    runtime.setNormalTerrain(normalTerrain)
-    const hdr = await new HDRLoader().loadAsync(sky)
-    hdr.mapping = EquirectangularReflectionMapping
-    runtime.scene.environment = hdr
-    if (preview) runtime.previewState = { frame: 0, revision: -1, element: '', seed: 0 }
-    else {
-      frame.uEnvMap.value = hdr
-      await runtime.prepare(sourceCamera, onSpellsPrepared, ids)
-    }
-    return runtime
+    return await initialize(renderer)
   } catch (error) {
     try {
       await renderer.dispose()
@@ -130,6 +114,106 @@ export async function createGen2Runtime(bank, width, height, sourceCamera, onSpe
   }
 }
 
+async function loadEnvironment(scene) {
+  const hdr = await new HDRLoader().loadAsync(sky)
+  hdr.mapping = EquirectangularReflectionMapping
+  scene.environment = hdr
+}
+
+export async function createGen2Runtime(bank, width, height, sourceCamera, onSpellsPrepared, ids, normalTerrain, preview = false) {
+  const suite = await loadBank(bank)
+  const { frame, settings } = suite
+  return createRenderer(width, height, settings.post.exposure, async renderer => {
+    const runtime = preview
+      ? withFrame(frame, () => {
+        const isolated = new Runtime(renderer, bank, suite)
+        isolated.previewDepth = frame.uSceneDepth.value
+        return isolated
+      })
+      : new Runtime(renderer, bank, suite)
+    runtime.setNormalTerrain(normalTerrain)
+    await loadEnvironment(runtime.scene)
+    if (preview) runtime.previewState = { frame: 0, revision: -1, element: '', seed: 0 }
+    else {
+      frame.uEnvMap.value = runtime.scene.environment
+      await runtime.prepare(sourceCamera, onSpellsPrepared, ids)
+    }
+    return runtime
+  })
+}
+
+export async function createLiveGen2Runtime(width, height) {
+  const [{ PostProcessing }, { settings }, { frame }] = await Promise.all([
+    import('../gen2-vol2-vfx/postprocessing/PostProcessing.js'),
+    import('../gen2-vol2-vfx/config/settings.js'),
+    import('../gen2-vol2-vfx/core/FrameUniforms.js'),
+  ])
+  return createRenderer(width, height, settings.post.exposure, renderer => {
+    const primary = new Runtime(renderer, undefined, { frame }, undefined, PostProcessing)
+    primary.syncLiveFrame()
+    return new LiveRuntime(primary)
+  })
+}
+
+class LiveRuntime {
+  constructor(primary) {
+    this.primary = primary
+    this.backend = primary.backend
+    this.canvas = primary.canvas
+    this.banks = new Map()
+    this.elapsed = 0
+  }
+
+  async prepare(bank, camera, onProgress, spells) {
+    if (!this.primary.scene.environment) await loadEnvironment(this.primary.scene)
+    let runtime = this.banks.get(bank)
+    if (!runtime) {
+      const suite = await loadBank(bank)
+      runtime = new Runtime(this.primary.renderer, bank, suite, this.primary)
+      runtime.syncLiveFrame()
+      this.banks.set(bank, runtime)
+    }
+    await runtime.prepare(camera, onProgress, spells, this.hasActiveCasts)
+  }
+
+  async prepareFrostLance(camera, actors) {
+    if (this.frostLance) return
+    const { LiveFrostLance } = await import('./frost-lance.js')
+    const frostLance = new LiveFrostLance(this.primary.scene)
+    frostLance.prepare(() => {
+      this.primary.render(camera, actors, false, [])
+      this.primary.render(camera, actors, true, [])
+    })
+    this.frostLance = frostLance
+  }
+
+  setSize(width, height) {
+    this.primary.setSize(width, height)
+    for (const runtime of this.banks.values()) runtime.syncLiveFrame()
+  }
+
+  update(game, delta, hostileCasts) {
+    this.elapsed += delta
+    for (const runtime of this.banks.values()) runtime.update(game, delta, hostileCasts)
+    this.frostLance?.update([...game.abilityBook.casts, ...hostileCasts].filter(cast => cast.id === 'frostLance'))
+  }
+
+  get hasActiveCasts() {
+    return !!this.frostLance?.casts.size || this.hasActiveBankCasts
+  }
+
+  get hasActiveBankCasts() {
+    return [...this.banks.values()].some(runtime => runtime.casts.size > 0)
+  }
+
+  hidesEnemy(id) {
+    return [...this.banks.values()].some(runtime => runtime.hidesEnemy(id))
+  }
+
+  render(camera, actors, overlay) {
+    this.primary.render(camera, actors, overlay, [...this.banks.values()].filter(runtime => runtime.casts.size), this.elapsed)
+  }
+}
 
 function withFrame(frame, action) {
   const nodes = Object.values(frame).map(node => {
@@ -147,7 +231,7 @@ function withFrame(frame, action) {
 }
 
 class Runtime {
-  constructor(renderer, bank, suite) {
+  constructor(renderer, bank, suite, sharedWorld, SharedPost) {
     const { frame, AbilityManager, Ground, RuneCircle, ParticleEngine, LightPool, DecalSystem,
       FissureSystem, BurstSystem, CameraShake, ScreenFlash, PostProcessing } = suite
     this.bank = bank
@@ -158,40 +242,23 @@ class Runtime {
     this.canvas.className = 'gen2-canvas'
     this.canvas.dataset.backend = this.backend
     this.canvas.setAttribute('aria-hidden', 'true')
-    this.scene = new Scene()
-    this.scene.background = new Color(0x111826)
-    this.scene.environmentIntensity = 0.6
-
-    this.camera = new OrthographicCamera()
-    this.camera.coordinateSystem = renderer.coordinateSystem
-    this.camera.layers.enable(LAYER.VFX)
     this.rig = { shakeOffset: new Vector3(), shakeRoll: 0 }
-    const sun = new DirectionalLight(0xffedda, 2.3)
-    sun.position.set(-8, 20, 10)
-    sun.castShadow = true
-    Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, far: 55 })
-    sun.shadow.mapSize.set(1024, 1024)
-    sun.shadow.normalBias = 0.035
-    this.scene.add(sun, new HemisphereLight(0xe5f1ff, 0x343f44, 1.35))
-    frame.uLightDir.value.copy(sun.position).normalize()
+    if (sharedWorld) {
+      const { scene, camera, yard, tiles, ground, runes, reflection, reflectionExclusions, environment, sunDirection, post } = sharedWorld
+      Object.assign(this, { scene, camera, yard, tiles, ground, runes, reflection, reflectionExclusions, environment, sunDirection, post })
+    } else {
+      this.createWorld(renderer, Ground, RuneCircle, SharedPost)
+    }
+    this.sharedDepth = !!(sharedWorld || SharedPost)
+    this.elapsed = 0
+    frame.uLightDir.value.copy(this.sunDirection)
+    if (!bank) {
+      this.flash = { color: new Color(0xffffff), strength: 0 }
+      return
+    }
 
-    const nativeRenderer = { gl: renderer }
-    const environment = { renderer: nativeRenderer, scene: this.scene, registerShadowCaster: material => material }
-    this.environment = environment
-    const { room, tiles } = buildCourtyard()
-    this.yard = room
-    this.tiles = tiles
-    this.runes = new RuneCircle(renderer.getMaxAnisotropy())
-    this.reflection = new PlanarReflection(nativeRenderer)
-    this.ground = new Ground(environment, this.runes, this.reflection)
-    this.ground.mesh.geometry.dispose()
-    this.ground.mesh.geometry = new PlaneGeometry(26.6, 20.55)
-    this.ground.mesh.position.y = 0.001
-    this.ground.mesh.updateMatrix()
-    this.reflectionExclusions = [this.yard, this.ground.mesh]
-    this.dummies = new EncounterDummies(environment, suite.LETHAL_HIT_STRENGTH)
-    this.scene.add(this.yard, this.ground.mesh, this.dummies.group)
-
+    this.dummies = new EncounterDummies(this.environment, suite.LETHAL_HIT_STRENGTH)
+    this.scene.add(this.dummies.group)
     this.particles = new ParticleEngine(this.scene)
     this.lights = new LightPool(this.scene)
     this.decals = new DecalSystem(this.scene)
@@ -200,14 +267,60 @@ class Runtime {
     this.shake = new CameraShake(this.rig)
     this.flash = new ScreenFlash()
     this.manager = new AbilityManager({
-      scene: this.scene, camera: this.camera, environment, particles: this.particles,
+      scene: this.scene, camera: this.camera, environment: this.environment, particles: this.particles,
       lights: this.lights, decals: this.decals, fissures: this.fissures, bursts: this.bursts,
       shake: this.shake, flash: this.flash, runes: this.runes, dummies: this.dummies,
     })
-    this.post = new PostProcessing(nativeRenderer, this.scene, this.camera)
-    this.elapsed = 0
+    this.post ??= new PostProcessing({ gl: renderer }, this.scene, this.camera)
     this.casts = new Map()
     this.dummyPool = []
+  }
+
+  createWorld(renderer, Ground, RuneCircle, SharedPost) {
+    this.scene = new Scene()
+    this.scene.background = new Color(0x111826)
+    this.scene.environmentIntensity = 0.6
+
+    this.camera = new OrthographicCamera()
+    this.camera.coordinateSystem = renderer.coordinateSystem
+    this.camera.layers.enable(LAYER.VFX)
+    const sun = new DirectionalLight(0xffedda, 2.3)
+    sun.position.set(-8, 20, 10)
+    sun.castShadow = true
+    Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, far: 55 })
+    sun.shadow.mapSize.set(1024, 1024)
+    sun.shadow.normalBias = 0.035
+    this.scene.add(sun, new HemisphereLight(0xe5f1ff, 0x343f44, 1.35))
+    this.sunDirection = sun.position.clone().normalize()
+
+    const nativeRenderer = { gl: renderer }
+    const environment = { renderer: nativeRenderer, scene: this.scene, registerShadowCaster: material => material }
+    this.environment = environment
+    const { room, tiles } = buildCourtyard()
+    this.yard = room
+    this.tiles = tiles
+    this.reflection = new PlanarReflection(nativeRenderer)
+    this.reflectionExclusions = [this.yard]
+    this.scene.add(this.yard)
+    if (Ground && RuneCircle) {
+      this.runes = new RuneCircle(renderer.getMaxAnisotropy())
+      this.ground = new Ground(environment, this.runes, this.reflection)
+      this.ground.mesh.geometry.dispose()
+      this.ground.mesh.geometry = new PlaneGeometry(26.6, 20.55)
+      this.ground.mesh.position.y = 0.001
+      this.ground.mesh.updateMatrix()
+      this.reflectionExclusions.push(this.ground.mesh)
+      this.scene.add(this.ground.mesh)
+    }
+    if (SharedPost) this.post = new SharedPost(nativeRenderer, this.scene, this.camera, true)
+  }
+
+  syncLiveFrame() {
+    const { frame } = this.suite
+    const { depthTarget } = this.post
+    frame.uSceneDepth.value = this.bank === 'gen2' ? depthTarget.depthTexture : depthTarget.texture
+    if (this.scene.environment) frame.uEnvMap.value = this.scene.environment
+    this.renderer.getDrawingBufferSize(frame.uResolution.value)
   }
 
   setNormalTerrain(normal = false) {
@@ -215,10 +328,10 @@ class Runtime {
     this.ground.mesh.visible = !normal
   }
 
-  async prepare(sourceCamera, onProgress, ids) {
+  async prepare(sourceCamera, onProgress, ids, liveCasts = false) {
     const elements = ids ? ids.map(id => abilities[id].element) : this.manager.elements
     await this.suite.preloadModels?.(elements)
-    if (this.casts.size) {
+    if (liveCasts || this.casts.size) {
       onProgress(elements.length, elements.length)
       return
     }
@@ -282,6 +395,7 @@ class Runtime {
     this.renderer.setDrawingBufferSize(width, height, ratio)
     this.reflection.setSize(width, height, ratio)
     this.post.setSize(width, height, ratio)
+    if (this.sharedDepth) this.syncLiveFrame()
   }
 
   async prepareFirstCasts(sourceCamera, onSpellsPrepared, elements) {
@@ -322,7 +436,7 @@ class Runtime {
     } finally {
       this.reset()
       this.elapsed = frame.uTime.value = frame.uDelta.value = 0
-      this.ground.update(0)
+      this.ground?.update(0)
       rng.seed()
     }
     this.updateCamera(sourceCamera)
@@ -337,7 +451,7 @@ class Runtime {
     this.manager.clear()
     for (const cast of this.casts.keys()) this.release(cast)
     this.dummies.bind(null, null, 0)
-    this.runes.reset()
+    this.runes?.reset()
     this.particles.reset()
     this.lights.reset()
     this.decals.clear()
@@ -403,8 +517,8 @@ class Runtime {
     frame.uDelta.value = delta
     frame.uShaderIntensity.value = settings.global.shaderIntensity
     frame.uGlobalGlow.value = settings.global.glow
-    this.runes.update(this.elapsed)
-    this.ground.update(this.elapsed)
+    this.runes?.update(this.elapsed)
+    this.ground?.update(this.elapsed)
     this.manager.update(delta)
     this.particles.flush()
     this.decals.update(delta)
@@ -415,47 +529,67 @@ class Runtime {
     this.flash.update(delta)
   }
 
-  updateCamera(source, overlay = false) {
-    const { frame } = this.suite
+  updateCamera(source, overlay = false, banks = [this]) {
     const { camera } = this
     const { left, right, top, bottom, near, far, zoom } = source
     Object.assign(camera, { left, right, top, bottom, near, far, zoom })
     camera.position.copy(source.position)
     camera.quaternion.copy(source.quaternion)
     if (!overlay) {
-      camera.position.add(this.rig.shakeOffset)
-      camera.rotateZ(this.rig.shakeRoll)
+      for (const bank of banks) {
+        camera.position.add(bank.rig.shakeOffset)
+        camera.rotateZ(bank.rig.shakeRoll)
+      }
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    frame.uCameraNear.value = near
-    frame.uCameraFar.value = far
+    for (const { suite: { frame } } of banks) {
+      frame.uCameraNear.value = near
+      frame.uCameraFar.value = far
+    }
   }
 
-  render(source, actors, overlay = false) {
-    this.updateCamera(source, overlay)
+  render(source, actors, overlay = false, banks = [this], postTime = this.elapsed) {
+    this.updateCamera(source, overlay, banks)
     // Both renderers use the same courtyard coordinates and live character poses.
     const parents = actors.map(actor => actor.parent)
     this.scene.add(...actors)
     try {
-      this.draw(overlay)
+      this.draw(overlay, banks, postTime)
     } finally {
       actors.forEach((actor, index) => parents[index].add(actor))
     }
   }
 
-  draw(overlay = false) {
+  draw(overlay = false, banks = [this], postTime = this.elapsed) {
     const { camera } = this
-    this.reflection.updateCamera(camera)
-    this.post.renderDepth()
-    this.manager.preRender?.(this.renderer, camera, this.reflection.reflectCamera)
-    this.reflection.render(this.scene, camera, this.reflectionExclusions)
-    this.post.sync(this.elapsed, this.flash)
-    if (!overlay) {
-      this.post.render()
+    if (!banks.length) {
+      this.drawDirect(overlay)
       return
     }
-    const { scene, renderer } = this
+    this.post.renderDepth()
+    let flash = this.flash
+    this.reflection.updateCamera(camera)
+    for (const bank of banks) {
+      bank.manager.preRender?.(this.renderer, camera, this.reflection.reflectCamera)
+      if (bank.flash.strength > flash.strength) flash = bank.flash
+    }
+    this.reflection.render(this.scene, camera, this.reflectionExclusions)
+    this.post.sync(postTime, flash)
+    this.composite(overlay, () => this.post.render(overlay))
+  }
+
+  drawDirect(overlay = false) {
+    this.renderer.setRenderTarget(null)
+    this.composite(overlay, () => this.renderer.render(this.scene, this.camera))
+  }
+
+  composite(overlay, draw) {
+    if (!overlay) {
+      draw()
+      return
+    }
+    const { scene, renderer, camera } = this
     const background = scene.background
     const mask = camera.layers.mask
     const color = renderer.getClearColor(new Color())
@@ -466,7 +600,7 @@ class Runtime {
     scene.traverse(object => { if (object.isLight) object.layers.enable(LAYER.VFX) })
     renderer.setClearColor(0, 0)
     try {
-      this.post.render(true)
+      draw()
     } finally {
       renderer.setClearColor(color, alpha)
       scene.background = background
