@@ -6,7 +6,7 @@ import type { AbilityCast, AbilityId } from '../abilities'
 export type PreviewValue = number | string | boolean
 export type PreviewSettings = Record<string, Record<string, PreviewValue>>
 export type PreviewChange = [section: string, key: string, value: PreviewValue]
-export type SharedCombatId = 'frostLance' | 'stormLance' | 'cinderFall'
+export type SharedCombatId = 'frostLance' | 'stormLance' | 'cinderFall' | 'novaBeam'
 
 export type Gen2Runtime = {
   backend: 'WebGPU' | 'WebGL 2'

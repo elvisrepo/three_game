@@ -29,7 +29,7 @@ import { type Point } from './navigation'
 
 type ArenaMap = { room: THREE.Group; update(time: number): void }
 
-const sharedCombatIds = new Set<AbilityId>(['frostLance', 'stormLance', 'cinderFall'] satisfies SharedCombatId[])
+const sharedCombatIds = new Set<AbilityId>(['frostLance', 'stormLance', 'cinderFall', 'novaBeam'] satisfies SharedCombatId[])
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
 const dark = material(0x272e27)
 export type AimIndicator = { point: Point; valid: boolean; radius: number; arrowEnd?: Point; attackMove?: boolean }

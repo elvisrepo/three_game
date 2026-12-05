@@ -6,6 +6,7 @@ const previewAges = {
   frostLance: [0.65],
   stormLance: [0.1, 0.24, 0.34],
   cinderFall: [0.22, 0.65, 0.72, 0.93, 1.4],
+  novaBeam: [0.09, 0.33],
 }
 
 export class LiveCombatEffect {

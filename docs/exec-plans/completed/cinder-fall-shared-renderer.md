@@ -15,6 +15,6 @@ Checked the working tree based on `0885799` in headless Chrome on Linux.
 
 ## Two-light warm-up
 
-The Combat loader warms the shared Storm Lance and Cinder Fall lights together once after both spells are available. It draws the flight and impact phases using preview casts and waits for the main WebGL draw work during loading. The three-spell benchmark row measures this warm-up separately so it can be compared against the earlier hardware run. Repeat hardware measurements are pending.
+The Combat loader warms the shared Storm Lance and Cinder Fall lights together once after both spells are available. It draws the flight and impact phases using preview casts and waits for the main WebGL draw work during loading. The three-spell benchmark row measures this warm-up separately so it can be compared against the earlier hardware run. On the owner’s Radeon 780M at 1635 × 682, the warm-up took 59.7 ms. The first overlap submitted in 34.1 ms and every overlap stayed at or below 16.8 ms per playback frame.
 
 Checked the working tree based on `0885799` in headless Chrome on Linux. The six benchmark rows completed on SwiftShader WebGL 2 and both warm-up draws had two active lights. The crater appeared in the impact draw. Direct Combat entry on software WebGL 2 and WebGPU left no active preview casts, spent cooldowns, or extra enemies. First use through Test Loadout warmed the combination once while preserving an existing Storm Lance instance and its age. All 32 tests, the TypeScript check, the production build, and the diff check passed.

@@ -538,7 +538,7 @@ function makeBeamUniforms(timeUniform: { value: number }): Record<string, THREE.
   };
 }
 
-function createBeamMaterial(pass: number, timeUniform: { value: number }): THREE.ShaderMaterial {
+export function createBeamUniforms(pass: number, timeUniform: { value: number }) {
   const uniforms = makeBeamUniforms(timeUniform);
   // Per-pass tube radius + draw weight (the core/sheath/halo volume trick).
   if (pass === 0) {
@@ -557,6 +557,10 @@ function createBeamMaterial(pass: number, timeUniform: { value: number }): THREE
   } else {
     (uniforms.uPassOpacity as { value: number }).value = 1;
   }
+  return uniforms;
+}
+
+function createBeamMaterial(pass: number, timeUniform: { value: number }): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     defines: { BEAM_PASS: pass },
     transparent: true,
@@ -564,7 +568,7 @@ function createBeamMaterial(pass: number, timeUniform: { value: number }): THREE
     depthTest: true,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    uniforms,
+    uniforms: createBeamUniforms(pass, timeUniform),
     vertexShader: BEAM_VERTEX,
     fragmentShader: BEAM_FRAGMENT,
   });
@@ -574,9 +578,11 @@ function createBeamMaterial(pass: number, timeUniform: { value: number }): THREE
 /* Firing driver (single pooled cast)                                  */
 /* ------------------------------------------------------------------ */
 
+type BeamMaterial = THREE.Material & { uniforms: Record<string, THREE.IUniform> };
+
 interface BeamPass {
   mesh: THREE.Object3D;
-  mat: THREE.ShaderMaterial;
+  mat: BeamMaterial;
 }
 
 const furnaceColors = {
@@ -590,20 +596,21 @@ const furnaceColors = {
 export class NovaBeam {
   private passes: BeamPass[] = [];
   private orb!: THREE.Mesh;
-  private orbMat!: THREE.ShaderMaterial;
-  private timeUniform = { value: 0 };
+  private orbMat!: BeamMaterial;
   private active = false;
   private age = 0;
   private lifetime = 1;
   private origin = new THREE.Vector3();
   private target = new THREE.Vector3();
 
-  constructor(scene: THREE.Group, private readonly palette: 'ice' | 'furnace' = 'ice') {
+  constructor(scene: THREE.Group, private readonly palette: 'ice' | 'furnace' = 'ice',
+    createMaterial: (pass: number, time: { value: number }) => BeamMaterial = createBeamMaterial,
+    private readonly timeUniform = { value: 0 }) {
     const tube = createBeamTube();
     const coils = createCoilRibbon();
     const rings = createBeamRings();
     for (let pass = 0; pass < 5; pass++) {
-      const mat = createBeamMaterial(pass, this.timeUniform);
+      const mat = createMaterial(pass, this.timeUniform);
       const mesh = pass === 4
         ? new THREE.Mesh(rings, mat)
         : pass === 3
@@ -615,7 +622,7 @@ export class NovaBeam {
       scene.add(mesh);
       this.passes.push({ mesh, mat });
     }
-    this.orbMat = createBeamMaterial(5, this.timeUniform);
+    this.orbMat = createMaterial(5, this.timeUniform);
     if (palette === 'furnace') {
       for (const material of [...this.passes.map(pass => pass.mat), this.orbMat]) {
         for (const [key, rgb] of Object.entries(furnaceColors)) {

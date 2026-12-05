@@ -19,6 +19,7 @@ const combatModules = {
   frostLance: () => import('./frost-lance.js'),
   stormLance: () => import('./storm-lance.js'),
   cinderFall: () => import('./cinder-fall.js'),
+  novaBeam: () => import('./nova-beam.js'),
 }
 
 class EncounterDummies extends Dummies {
@@ -192,7 +193,7 @@ class LiveRuntime {
       effect.prepare(id, () => {
         this.primary.render(camera, actors, false, [])
         this.primary.render(camera, actors, true, [])
-        if (id !== 'frostLance') this.withCombatLights(mainScene, drawMain)
+        if (id === 'stormLance' || id === 'cinderFall') this.withCombatLights(mainScene, drawMain)
       })
     } catch (error) {
       this.combat.delete(id)

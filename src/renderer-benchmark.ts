@@ -2,14 +2,16 @@ import type { Game } from './game'
 import { abilities, type AbilityId } from './abilities'
 import { ArenaView } from './scene'
 import { regions } from './world'
+import type { SharedCombatId } from './gen2-vfx/runtime.js'
 
 type Scenario = {
   name: string
   spells: readonly AbilityId[]
-  prepare?: 'frostLance' | 'stormLance' | 'cinderFall'
+  prepare?: SharedCombatId
   legacy?: true
   hostile?: 'prismCathedral'
-  meteorLead?: true
+  meteorLead?: number
+  warmOverlap?: true
 }
 const lances = ['frostLance', 'stormLance'] as const
 const scenarios: Scenario[] = [
@@ -18,7 +20,9 @@ const scenarios: Scenario[] = [
   { name: 'Frost Lance + Storm Lance', spells: lances, prepare: 'stormLance' },
   { name: 'Frost Lance + hostile Prism Cathedral', spells: ['frostLance'], hostile: 'prismCathedral' },
   { name: 'Cinder Fall · shared', spells: ['cinderFall'], prepare: 'cinderFall' },
-  { name: 'Cinder Fall + both lances', spells: lances, meteorLead: true },
+  { name: 'Cinder Fall + both lances', spells: lances, meteorLead: abilities.cinderFall.flight - 0.1, warmOverlap: true },
+  { name: 'Nova Beam · shared', spells: ['novaBeam'], prepare: 'novaBeam' },
+  { name: 'Nova Beam + Cinder Fall crater', spells: ['novaBeam'], meteorLead: abilities.cinderFall.flight + 0.15 },
 ]
 const repetitions = 3
 const tick = 1 / 60
@@ -79,8 +83,7 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
 
   if (scenario.meteorLead) {
     if (!game.useAbility('cinderFall', target)) throw new Error('The benchmark could not cast Cinder Fall.')
-    // Start the lances shortly before touchdown so the impact lands while both are visible.
-    const lead = Math.round((abilities.cinderFall.flight - 0.1) / tick)
+    const lead = Math.round(scenario.meteorLead / tick)
     for (let step = 0; step < lead; step++) {
       now = await nextFrame(signal)
       game.step(tick)
@@ -96,7 +99,8 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
   view.render(game, null, now / 1000, tick)
   const firstFrame = performance.now() - start
   const frames = []
-  const duration = sampleSeconds + (scenario.spells.includes('cinderFall') ? abilities.cinderFall.flight : 0)
+  const duration = scenario.spells.includes('novaBeam') ? abilities.novaBeam.duration
+    : sampleSeconds + (scenario.spells.includes('cinderFall') ? abilities.cinderFall.flight : 0)
   let elapsed = tick
   let accumulator = 0
   while (elapsed < duration) {
@@ -188,10 +192,10 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
           await view.loadCombat(() => {}, [scenario.prepare], scenario.legacy ? 'legacy' : 'shared', false)
         } else if (scenario.hostile) {
           await view.prepareLabEnemyVfx([scenario.hostile], () => {})
-        } else if (scenario.meteorLead) {
+        } else if (scenario.warmOverlap) {
           await view.prepareCombatOverlap()
         }
-        const preparation = milliseconds(performance.now() - start)
+        const preparation = scenario.prepare || scenario.hostile || scenario.warmOverlap ? milliseconds(performance.now() - start) : '—'
         const graphics = view.benchmarkGraphics()
         const measured = scenario.meteorLead ? [...scenario.spells, 'cinderFall' as const] : scenario.spells
         const backend = scenario.legacy ? 'WebGL 2' : view.sharedCombatBackend(measured[0])
