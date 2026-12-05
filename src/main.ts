@@ -957,10 +957,10 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     const bank = bankFor(id)
     if (!preparedSpells.has(id)) {
       if (pointer) rememberLabAim(pointer, abilities[id].aim === 'target')
-      selectBank(bank, [id], isDrawnSpell(id) && key ? undefined : () => castFromBar(id))
+      selectBank(bank, [id], isDrawnSpell(id) && key ? undefined : () => castFromBar(id), true)
       return
     }
-    if (bank !== labBank) selectBank(bank, [])
+    if (bank !== labBank) selectBank(bank, [], undefined, true)
     castFromBar(id, key)
   }
 
@@ -979,7 +979,6 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     testBar.hidden = showBanks.hidden = !loadout
     html('test-loadout-empty').hidden = testSpells.length > 0
     backFromLoading.textContent = loadout ? 'Back to Test Loadout' : 'Back to Combat'
-    view.setNormalLabTerrain(loadout)
     slots = []
     testSlots.replaceChildren(...testSpells.map((id, index) => {
       const slot = makeControl(id, testShortcuts[index], () => castTestSpell(id))
@@ -1023,12 +1022,12 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     game.notice = loadingBankNames[bank] + ' spells ready' + (backend ? ' on ' + backend : '') + '.'
   }
 
-  function selectBank(bank: LabBank, spells = labSpells[bank], onReveal?: () => void) {
+  function selectBank(bank: LabBank, spells = labSpells[bank], onReveal?: () => void, preserveCasts = false) {
     const pending = spells.filter(id => !preparedSpells.has(id))
     const changedBank = bank !== labBank
     if (changedBank) cancelPathDrawing()
     const usesSeparateEffects = (value: LabBank) => isGen2Bank(value) || value === 'linear-ext' || value === 'path-casting'
-    if (pending.length || changedBank && (usesSeparateEffects(bank) || usesSeparateEffects(labBank))) {
+    if (!preserveCasts && (pending.length || changedBank && (usesSeparateEffects(bank) || usesSeparateEffects(labBank)))) {
       for (const cast of game.abilityBook.casts) game.abilityBook.finish(cast)
     }
     labBank = bank
@@ -1037,8 +1036,8 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     bar.classList.toggle('extended', bank !== 'combat')
     for (const { id, control } of controls) control.hidden = bankFor(id) !== bank
     view.setGen2Active(isGen2Bank(bank) ? bank : undefined)
-    view.setLinearExtActive(bank === 'linear-ext')
-    view.setPathCastingActive(bank === 'path-casting')
+    view.setLinearExtActive(bank === 'linear-ext', preserveCasts)
+    view.setPathCastingActive(bank === 'path-casting', preserveCasts)
     loadingRequest = undefined
     afterReveal = undefined
     retryPreparation = undefined
@@ -1048,7 +1047,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     }
     const request = {}
     loadingRequest = request
-    if (loadout) retryPreparation = () => selectBank(bank, spells, onReveal)
+    if (loadout) retryPreparation = () => selectBank(bank, spells, onReveal, preserveCasts)
     delete bankProgress[bank]
     showSpellLoading(bank)
     const onProgress = (loaded: number, total: number, stage: 'models' | 'spells' = 'spells') => {

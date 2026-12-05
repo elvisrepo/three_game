@@ -50,19 +50,19 @@ const VIRTUAL_RIM_DUMMIES = {
  */
 export const LETHAL_HIT_STRENGTH = 0.55;
 
-function createDummiesProxy(realDummies, castState) {
+function createDummiesProxy(castState) {
   return {
     get names() {
-      return realDummies?.names ?? ['back', 'left', 'right'];
+      return castState.dummies?.names ?? ['back', 'left', 'right'];
     },
     get(name) {
-      if (castState.showcaseCast) return realDummies?.get?.(name) ?? null;
+      if (castState.showcaseCast) return castState.dummies?.get?.(name) ?? null;
       // In caster mode, return null so shots fall back to their local DEFAULT_DUMMIES
       // ring centered on `ability.centre` instead of targeting hidden origin dummies.
       return null;
     },
     getWorldPosition(name, out = new Vector3(), localY = 1.1) {
-      if (castState.showcaseCast) return realDummies?.getWorldPosition?.(name, out, localY) ?? null;
+      if (castState.showcaseCast) return castState.dummies?.getWorldPosition?.(name, out, localY) ?? null;
       const spec = VIRTUAL_RIM_DUMMIES[name];
       if (!spec || !castState.ability) return null;
       const c = castState.ability.centre;
@@ -70,7 +70,7 @@ function createDummiesProxy(realDummies, castState) {
       return out.set(c.x + spec.x, y, c.z + spec.z);
     },
     hit(name, opts = {}) {
-      realDummies?.hit?.(name, opts);
+      castState.dummies?.hit?.(name, opts);
       if (!castState.showcaseCast && castState.ability) {
         const time = Number.isFinite(opts?.time) ? Number(opts.time) : (castState.ability.t ?? 0);
         const strength = Number.isFinite(opts?.strength) ? Number(opts.strength) : 0.7;
@@ -84,31 +84,31 @@ function createDummiesProxy(realDummies, castState) {
       }
     },
     setVisible(nameOrVisible, visible) {
-      realDummies?.setVisible?.(nameOrVisible, visible);
+      castState.dummies?.setVisible?.(nameOrVisible, visible);
     },
     setTint(name, colorHex, amount) {
-      realDummies?.setTint?.(name, colorHex, amount);
+      castState.dummies?.setTint?.(name, colorHex, amount);
     },
     setRim(name, colorHex, intensity) {
-      realDummies?.setRim?.(name, colorHex, intensity);
+      castState.dummies?.setRim?.(name, colorHex, intensity);
     },
     clearHits(name) {
-      realDummies?.clearHits?.(name);
+      castState.dummies?.clearHits?.(name);
     },
     setFreeze(name, amount, freezeTime) {
-      realDummies?.setFreeze?.(name, amount, freezeTime);
+      castState.dummies?.setFreeze?.(name, amount, freezeTime);
     },
     setSag(name, amount) {
-      realDummies?.setSag?.(name, amount);
+      castState.dummies?.setSag?.(name, amount);
     },
     setStatus(name, key, amount, opts) {
-      realDummies?.setStatus?.(name, key, amount, opts);
+      castState.dummies?.setStatus?.(name, key, amount, opts);
     },
     update(now) {
-      realDummies?.update?.(now);
+      castState.dummies?.update?.(now);
     },
     resetAll() {
-      realDummies?.resetAll?.();
+      castState.dummies?.resetAll?.();
     }
   };
 }
@@ -158,11 +158,12 @@ export class AbilityManager {
           const castState = {
             ability: null,
             showcaseCast: true,
+            dummies: this.ctx.dummies,
             scheduledHits: []
           };
           const abilityCtx = {
             ...this.ctx,
-            dummies: createDummiesProxy(this.ctx.dummies, castState)
+            dummies: createDummiesProxy(castState)
           };
           const ability = new Type(abilityCtx);
           castState.ability = ability;
@@ -215,29 +216,29 @@ export class AbilityManager {
    * @param {string} [element]
    * @returns {import('./Ability.js').Ability|null}
    */
-  cast(origin, direction, distance, element = this.selected) {
+  cast(origin, direction, distance, element = this.selected, dummies) {
     if (!ABILITY_TYPES[element] || !PORTED_SHOTS.has(element)) return null;
 
-    if (this.active.length >= MAX_CONCURRENT) {
-      const oldest = this.active.shift();
-      oldest.destroy();
-      this.pools.get(oldest.element).release(oldest);
-    }
+    if (!dummies && this.active.length >= MAX_CONCURRENT) this.retire(this.active[0]);
 
     const showcaseCast = this.ctx.isShowcase ? Boolean(this.ctx.isShowcase()) : true;
 
-    this.ctx.dummies?.resetAll();
-    this.ctx.runes?.reset();
+    if (!dummies) {
+      this.ctx.dummies?.resetAll();
+      this.ctx.runes?.reset();
+    }
 
     const ability = this.pools.get(element).acquire();
     if (ability._castState) {
       ability._castState.showcaseCast = showcaseCast;
+      ability._castState.dummies = dummies ?? this.ctx.dummies;
       ability._castState.scheduledHits.length = 0;
     }
+    ability.ctx.runes = dummies ? undefined : this.ctx.runes;
     ability.spawn(origin, direction, distance);
     this.active.push(ability);
     this._processScheduledHits(ability);
-    this.ctx.dummies?.update?.(ability.t ?? 0);
+    ability._castState.dummies?.update?.(ability.t ?? 0);
     return ability;
   }
 
@@ -270,29 +271,32 @@ export class AbilityManager {
       const ability = this.active[i];
       ability.update(dt);
       this._processScheduledHits(ability);
+      if (ability._castState.dummies !== this.ctx.dummies) ability._castState.dummies?.update?.(ability.t ?? ability.age ?? 0);
       if (ability.isFinished) {
-        this.active.splice(i, 1);
-        ability.destroy();
-        this.pools.get(ability.element).release(ability);
+        this.retire(ability);
         retiredAny = true;
       }
     }
 
     const focus = this.focus;
-    if (focus) {
+    if (focus && focus._castState.dummies === this.ctx.dummies) {
       this.ctx.dummies?.update?.(focus.t ?? focus.age ?? 0);
     } else if (retiredAny) {
       this.ctx.dummies?.resetAll?.();
     }
   }
 
+  retire(ability) {
+    const index = this.active.indexOf(ability);
+    if (index < 0) return;
+    this.active.splice(index, 1);
+    ability.destroy();
+    this.pools.get(ability.element).release(ability);
+  }
+
   /** Cancel everything currently in flight. */
   clear() {
-    for (const ability of this.active) {
-      ability.destroy();
-      this.pools.get(ability.element).release(ability);
-    }
-    this.active.length = 0;
+    for (const ability of [...this.active]) this.retire(ability);
     this.ctx.dummies?.resetAll?.();
   }
 

@@ -4,6 +4,8 @@ import type { AbilityId } from '../abilities'
 import type { LinearExtSpellId } from '../linear-ext-spells'
 
 export interface LinearExtRuntime {
+  readonly stage: Group
+  readonly hasEffects: boolean
   prepare(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]): Promise<void>
   update(game: Game, dt: number): void
   isBoostActive(id: LinearExtSpellId): boolean

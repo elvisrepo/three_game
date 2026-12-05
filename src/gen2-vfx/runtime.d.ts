@@ -1,7 +1,7 @@
 import type { Object3D, OrthographicCamera } from 'three'
 import type { Gen2Bank } from '../gen2-spells'
 import type { Game } from '../game'
-import type { AbilityId } from '../abilities'
+import type { AbilityCast, AbilityId } from '../abilities'
 
 export type PreviewValue = number | string | boolean
 export type PreviewSettings = Record<string, Record<string, PreviewValue>>
@@ -13,8 +13,8 @@ export type Gen2Runtime = {
   prepare(camera: OrthographicCamera, onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]): Promise<void>
   setNormalTerrain(normal: boolean): void
   setSize(width: number, height: number): void
-  update(game: Game, delta: number): void
-  render(camera: OrthographicCamera, actors: Object3D[]): void
+  update(game: Game, delta: number, hostileCasts: readonly AbilityCast[]): void
+  render(camera: OrthographicCamera, actors: Object3D[], overlay?: boolean): void
   reset(): void
   previewSettings(): PreviewSettings
   drawPreview(element: string, frame: number, revision: number, camera: OrthographicCamera, changes: readonly PreviewChange[], width: number, height: number): void

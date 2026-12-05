@@ -169,7 +169,15 @@ class Runtime {
     return !!this.boosts.get(linearExtSpells[id].element)?.active
   }
 
+  get hasEffects() {
+    return this.records.size > 0 || [...this.boosts.values()].some(boost => boost.active)
+  }
+
   async prepare(onProgress, spells = linearExtSpellIds) {
+    if (this.hasEffects) {
+      onProgress(spells.length, spells.length)
+      return
+    }
     // Warm the same passes at a smaller size. ArenaView restores the viewport
     // before the first ready frame so full-size targets are allocated under the loader.
     const size = this.renderer.domElement

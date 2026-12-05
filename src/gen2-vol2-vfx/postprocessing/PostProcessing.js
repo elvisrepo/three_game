@@ -19,6 +19,7 @@ import {
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { distortionNode } from './distortionNode.js';
 import { gradeNode } from './gradeNode.js';
+import { compositeOutput } from '../../gen2-vfx/postprocessing/overlay.js';
 import { LAYER } from '../core/Layers.js';
 import { frame } from '../core/FrameUniforms.js';
 import { settings } from '../config/settings.js';
@@ -147,7 +148,9 @@ export class PostProcessing {
       uFlashStrength: uniform(0)
     };
 
-    this.pipeline.outputNode = gradeNode(this._toneMappedTex, this.gradeUniforms);
+    this._overlay = uniform(0);
+    this.pipeline.outputNode = compositeOutput(gradeNode(this._toneMappedTex, this.gradeUniforms),
+      this._toneMappedTex, distorted.a, this._overlay);
 
     this._cssW = size.x;
     this._cssH = size.y;
@@ -261,7 +264,8 @@ export class PostProcessing {
     }
   }
 
-  render() {
+  render(overlay = false) {
+    this._overlay.value = overlay ? 1 : 0;
     this._renderDistortion();
     this.pipeline.render();
     this.gl.setRenderTarget(null);

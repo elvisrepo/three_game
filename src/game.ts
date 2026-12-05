@@ -11,7 +11,7 @@ import { campaignId, canEquipItem, equipmentForInventory, gearStats, isItemId, i
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { contactDistance, deadeyeRange, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
 import { blinkLanding, frostField, heading, wildfire, type MageField } from './mage'
-import { abilities, AbilityBook, type AbilityId } from './abilities'
+import { abilities, AbilityBook, type AbilityCast, type AbilityId } from './abilities'
 import { labEnemyLimits, LabEnemySpells, type LabEnemyBuild } from './lab-enemy-spells'
 import { stormKeys, stormPower, stormRun, stormSkills, type StormCast, type StormSkill } from './storm-dragon'
 import type { Snapshot, XpRate } from './saves'
@@ -245,6 +245,16 @@ export class Game {
   get labLineup() { return this.labEnemies.map(enemy => enemy.name) }
   get labRoster() { return this.labEnemies.map(({ name, maxHp, build }) => ({ name, maxHp, build })) }
   get usesCustomLabEnemies() { return this.spellLab && this.labEnemies !== regions.yard.enemies }
+  get labGen2Casts() {
+    return this.enemies.flatMap(enemy => {
+      const cast = enemy.labSpells?.gen2Cast
+      return cast ? [cast] : []
+    })
+  }
+
+  finishLabGen2(cast: AbilityCast) {
+    this.enemies.find(enemy => enemy.id === cast.casterId)?.labSpells?.finishGen2(cast)
+  }
 
   addLabEnemy(definition: EnemyDefinition, count = 1, stats?: LabEnemyBuild & { hp: number }) {
     if (!this.spellLab) return 'Enemy spawning is available in Spell Lab.'
@@ -1599,7 +1609,7 @@ export class Game {
       if (spells.release(dt, world)) enemy.swing = 0.32
       return true
     }
-    if (spells.book.channeling) return true
+    if (spells.book.channeling || spells.gen2Cast) return true
     if (enemy.strike || enemy.swing > 0 || !spells.begin(enemy.position, player.position, world)) return false
     enemy.active = true
     face(enemy, player.position)

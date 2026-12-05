@@ -20,6 +20,7 @@ import {
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { createDistortionNode } from './DistortionShader.js';
 import { createGradeNode } from './GradeShader.js';
+import { compositeOutput } from './overlay.js';
 import { LAYER } from '../core/Layers.js';
 import { frame } from '../core/FrameUniforms.js';
 import { settings } from '../config/settings.js';
@@ -145,7 +146,9 @@ export class PostProcessing {
       uFlashStrength: uniform(0.0)
     };
 
-    this.pipeline.outputNode = createGradeNode(this._displayTex, this._gradeUniforms);
+    this._overlay = uniform(0);
+    this.pipeline.outputNode = compositeOutput(createGradeNode(this._displayTex, this._gradeUniforms),
+      this._displayTex, distortedHDR.a, this._overlay);
     this.pipeline.needsUpdate = true;
   }
 
@@ -276,7 +279,8 @@ export class PostProcessing {
     this._depthRenderedThisFrame = true;
   }
 
-  render() {
+  render(overlay = false) {
+    this._overlay.value = overlay ? 1 : 0;
     if (!this._depthRenderedThisFrame) {
       this._renderDepth();
     }

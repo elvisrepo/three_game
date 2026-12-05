@@ -155,6 +155,10 @@ class Runtime {
   }
 
   async prepare(onProgress, spells = [...this.abilities.keys()]) {
+    if (this.active.size) {
+      onProgress(spells.length, spells.length)
+      return
+    }
     onProgress(0, spells.length)
     await nextTask()
     const { width, height } = this.renderer.domElement

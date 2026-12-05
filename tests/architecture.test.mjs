@@ -69,6 +69,36 @@ test('G6: enemies can cast every Spell Lab spell with a warning and a hostile ef
   }
 })
 
+test('G6: player and hostile Gen 2 casts run independently and reset together', () => {
+  const lab = new Game(true)
+  lab.setDefaultLabEnemies(false)
+  assert.equal(lab.addLabEnemy(regions.yard.enemies[0], 2, {
+    hp: 100, armor: 0, damagePercent: 50, nativeAttacks: false, spells: ['prismCathedral', 'paperDragon'],
+  }), null)
+  lab.returnToSpawn()
+  lab.player.position = { x: 0, z: 0 }
+  lab.enemies[1].position = { x: 1, z: -4.5 }
+  lab.step(1 / 60)
+  assert.ok(lab.enemies.every(enemy => enemy.labSpells.warning?.id === 'prismCathedral'))
+  const hp = lab.player.hp
+  assert.ok(lab.useAbility('paperDragon', { x: 0, z: -4.5 }))
+  assert.ok(lab.useAbility('prismCathedral', { x: 0, z: -4.5 }))
+  for (let i = 0; i < 60; i++) lab.step(1 / 60)
+  assert.equal(lab.player.hp, hp - 24)
+  assert.deepEqual(lab.labGen2Casts.map(cast => cast.casterId), lab.enemies.map(enemy => enemy.id))
+  assert.ok(lab.labGen2Casts.every(cast => cast.id === 'prismCathedral'))
+  assert.deepEqual(lab.abilityBook.casts.map(cast => cast.id), ['paperDragon', 'prismCathedral'])
+  assert.ok(lab.useAbility('frostLance', { x: 0, z: -4.5 }))
+  const [first, second] = lab.labGen2Casts
+  lab.finishLabGen2(first)
+  assert.deepEqual(lab.labGen2Casts, [second])
+  assert.equal(lab.abilityBook.casts.length, 3)
+  lab.returnToSpawn()
+  assert.deepEqual(lab.labGen2Casts, [])
+  assert.deepEqual(lab.abilityBook.casts, [])
+  assert.ok(lab.enemies.every(enemy => !enemy.labSpells.warning))
+})
+
 test('G3: Stone Guardian drop odds match the weighted roll for each class', () => {
   for (const className of ['Warrior', 'Mage', 'Archer']) {
     const drops = possibleDungeonDrops('floodgate', className)

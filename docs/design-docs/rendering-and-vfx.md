@@ -13,7 +13,7 @@
 
 The separate renderer brings additional GPU resources and render passes while Gen 2 is selected. Changes to that renderer boundary or the visual-quality target belong to the human project owner. The current contracts and browser checks are in [Architecture](../../ARCHITECTURE.md#structural-decisions-and-ownership).
 
-Test Loadout uses the standard courtyard floor in the Gen 2 canvases. The Gen 2 bank showcases use the marble and its rune surface. Both views use the same spell runtimes.
+All live Spell Lab banks and Test Loadout use the standard Training Yard tiles. The VFX Editor can still preview the authored marble presentation. Each live Gen 2 cast has an independent timeline and target binding. When Gen 2 spells overlap with effects on the main renderer or the other Gen 2 bank, the main renderer draws the yard and both Gen 2 renderers can composite transparent effect layers over it. The layers use the same camera and keep their bloom. Screen refraction is scoped to the effects on that layer. A single Gen 2 bank can still draw the full scene with its authored post-processing.
 
 ## Viewport and render resolution
 

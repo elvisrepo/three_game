@@ -169,6 +169,10 @@ class Runtime {
     }))
     Object.assign(models, Object.fromEntries(entries))
     onProgress(pending.length + 1, pending.length + 1, 'models')
+    if (this.records.size) {
+      onProgress(spells.length, spells.length, 'spells')
+      return
+    }
     const parent = this.stage.parent
     try {
       await this.prepareFirstCasts(scene, onProgress, spells)

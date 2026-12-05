@@ -1,4 +1,4 @@
-import { abilities, AbilityBook, type AbilityId } from './abilities'
+import { abilities, AbilityBook, type AbilityCast, type AbilityId } from './abilities'
 import { distance, type Point } from './navigation'
 import { travelDistance } from './archery'
 
@@ -18,9 +18,18 @@ export class LabEnemySpells {
 
   constructor(private casterId: string, private ids: readonly AbilityId[]) {}
 
+  get gen2Cast() { return this.book.casts.find(cast => abilities[cast.id].shape === 'gen2') }
+
+  finishGen2(cast: AbilityCast) {
+    this.book.finish(cast)
+    this.recovery = 0.8
+  }
+
   step(dt: number, world: LabSpellWorld) {
+    const wasCastingGen2 = !!this.gen2Cast
     this.book.step(dt, world)
     this.recovery = Math.max(0, this.recovery - dt)
+    if (wasCastingGen2 && !this.gen2Cast) this.recovery = 0.8
     for (const [id, remaining] of this.cooldowns) {
       if (remaining <= dt) this.cooldowns.delete(id)
       else this.cooldowns.set(id, remaining - dt)
@@ -30,7 +39,7 @@ export class LabEnemySpells {
   }
 
   begin(origin: Point, target: Point, world: LabSpellWorld) {
-    if (this.recovery > 0 || this.book.channeling) return false
+    if (this.recovery > 0 || this.book.channeling || this.gen2Cast) return false
     const gap = distance(origin, target)
     const index = this.ids.findIndex((_, offset) => {
       const id = this.ids[(this.next + offset) % this.ids.length]
@@ -71,7 +80,16 @@ export class LabEnemySpells {
     } else if (spell.aim === 'self') {
       this.buff = { id, remaining: 4 }
     } else {
-      this.impact = { ...warning, remaining: 0.42, duration: 0.42 }
+      if (spell.shape === 'gen2') {
+        const length = distance(from, end)
+        const direction = length ? { x: (end.x - from.x) / length, z: (end.z - from.z) / length } : { x: 0, z: 1 }
+        this.book.casts.push({
+          id, casterId: this.casterId, origin: from, end, direction, length,
+          age: 0, lifetime: spell.duration, nextPulse: 0, touched: new Set(),
+        })
+      } else {
+        this.impact = { ...warning, remaining: 0.42, duration: 0.42 }
+      }
       const [target] = world.enemies()
       if (!target?.hp) return true
       const dx = end.x - from.x, dz = end.z - from.z, length = Math.hypot(dx, dz)

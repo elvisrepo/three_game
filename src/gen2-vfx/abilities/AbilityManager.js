@@ -49,7 +49,7 @@ export class AbilityManager {
       this.pools.set(
         element,
         new ObjectPool(() => {
-          const ability = new Type(this.ctx);
+          const ability = new Type({ ...this.ctx });
           this.ctx.scene.add(ability.group);
           ability.group.visible = false;
           return ability;
@@ -91,22 +91,22 @@ export class AbilityManager {
    * @param {string} [element]
    * @returns {import('./Ability.js').Ability|null}
    */
-  cast(origin, direction, distance, element = this.selected) {
+  cast(origin, direction, distance, element = this.selected, dummies) {
     if (!ABILITY_TYPES[element]) return null;
 
-    if (this.active.length >= MAX_CONCURRENT) {
-      const oldest = this.active.shift();
-      oldest.destroy();
-      this.pools.get(oldest.element).release(oldest);
+    if (!dummies && this.active.length >= MAX_CONCURRENT) this.retire(this.active[0]);
+
+    if (!dummies) {
+      this.ctx.dummies?.resetAll();
+      this.ctx.runes?.reset();
     }
 
-    this.ctx.dummies?.resetAll();
-    this.ctx.runes?.reset();
-
     const ability = this.pools.get(element).acquire();
+    ability.ctx.dummies = dummies ?? this.ctx.dummies;
+    ability.ctx.runes = dummies ? undefined : this.ctx.runes;
     ability.spawn(origin, direction, distance);
     this.active.push(ability);
-    this.ctx.dummies?.update?.(ability.t ?? 0);
+    ability.ctx.dummies?.update?.(ability.t ?? 0);
     return ability;
   }
 
@@ -115,20 +115,27 @@ export class AbilityManager {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const ability = this.active[i];
       ability.update(dt);
+      if (ability.ctx.dummies !== this.ctx.dummies) ability.ctx.dummies?.update?.(ability.t ?? ability.age ?? 0);
       if (ability.isFinished) {
-        this.active.splice(i, 1);
-        ability.destroy();
-        this.pools.get(ability.element).release(ability);
+        this.retire(ability);
         retiredAny = true;
       }
     }
 
     const focus = this.focus;
-    if (focus) {
+    if (focus && focus.ctx.dummies === this.ctx.dummies) {
       this.ctx.dummies?.update?.(focus.t ?? focus.age ?? 0);
     } else if (retiredAny) {
       this.ctx.dummies?.resetAll?.();
     }
+  }
+
+  retire(ability) {
+    const index = this.active.indexOf(ability);
+    if (index < 0) return;
+    this.active.splice(index, 1);
+    ability.destroy();
+    this.pools.get(ability.element).release(ability);
   }
 
   /**
@@ -144,11 +151,7 @@ export class AbilityManager {
 
   /** Cancel everything currently in flight. */
   clear() {
-    for (const ability of this.active) {
-      ability.destroy();
-      this.pools.get(ability.element).release(ability);
-    }
-    this.active.length = 0;
+    for (const ability of [...this.active]) this.retire(ability);
     this.ctx.dummies?.resetAll?.();
   }
 

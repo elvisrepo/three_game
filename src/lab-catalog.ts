@@ -65,6 +65,8 @@ export function createLabCatalog(game: Game, view: ArenaView, restart: () => voi
   const equipped = element('lab-equipped-items')
   const previewHost = element('lab-catalog-preview')
   const preview = new CharacterPreview(previewHost)
+  const close = dialog.querySelector<HTMLButtonElement>('button[data-close]')!
+  let preparing = false
   let showItems = false
 
   enemySelect.replaceChildren(...enemyNames.map(name => new Option(name)))
@@ -213,7 +215,8 @@ export function createLabCatalog(game: Game, view: ArenaView, restart: () => voi
     switchTo(showItems)
     ;(showItems ? search : enemySelect).focus()
   })
-  dialog.querySelector('button[data-close]')!.addEventListener('click', () => dialog.close())
+  close.addEventListener('click', () => dialog.close())
+  dialog.addEventListener('cancel', event => { if (preparing) event.preventDefault() })
   enemyTab.addEventListener('click', () => switchTo(false))
   itemTab.addEventListener('click', () => switchTo(true))
   enemySelect.addEventListener('change', selectEnemy)
@@ -251,18 +254,36 @@ export function createLabCatalog(game: Game, view: ArenaView, restart: () => voi
   search.addEventListener('input', filterItems)
   button('lab-catalog-left').addEventListener('click', () => preview.rotate(-1))
   button('lab-catalog-right').addEventListener('click', () => preview.rotate(1))
-  spawn.addEventListener('click', () => {
+  spawn.addEventListener('click', async () => {
     const enemy = enemies.get(enemySelect.value)
-    if (!enemy || [count, hp, armor, damage].some(field => !field.reportValidity())) return
+    if (preparing || !enemy || [count, hp, armor, damage].some(field => !field.reportValidity())) return
     const quantity = count.valueAsNumber
-    const problem = game.addLabEnemy(enemy, quantity, {
+    const build = {
       hp: hp.valueAsNumber, armor: armor.valueAsNumber, damagePercent: damage.valueAsNumber,
-      nativeAttacks: native.checked, spells,
-    })
+      nativeAttacks: native.checked, spells: [...spells],
+    }
+    preparing = true
+    enemyPanel.inert = true
+    itemTab.disabled = close.disabled = true
+    try {
+      await view.prepareLabEnemyVfx(build.spells, (ready, total) => {
+        status.textContent = 'Preparing enemy spell effects · ' + ready + ' / ' + total
+      })
+    } catch (error) {
+      console.error(error)
+      status.textContent = 'Could not prepare enemy spell effects. Try spawning again.'
+      return
+    } finally {
+      preparing = false
+      enemyPanel.inert = false
+      itemTab.disabled = close.disabled = false
+    }
+    const problem = game.addLabEnemy(enemy, quantity, build)
     status.textContent = problem ?? 'Spawned ' + quantity + ' × ' + enemy.name + ' and restarted the encounter.'
     if (problem) return
     restart()
     renderEnemy()
+    spawn.focus({ preventScroll: true })
   })
   button('lab-clear-enemies').addEventListener('click', () => {
     game.setDefaultLabEnemies(false)

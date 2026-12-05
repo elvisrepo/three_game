@@ -177,6 +177,7 @@ class Runtime {
 
     const nativeRenderer = { gl: renderer }
     const environment = { renderer: nativeRenderer, scene: this.scene, registerShadowCaster: material => material }
+    this.environment = environment
     const { room, tiles } = buildCourtyard()
     this.yard = room
     this.tiles = tiles
@@ -205,7 +206,8 @@ class Runtime {
     })
     this.post = new PostProcessing(nativeRenderer, this.scene, this.camera)
     this.elapsed = 0
-    this.cast = null
+    this.casts = new Map()
+    this.dummyPool = []
   }
 
   setNormalTerrain(normal = false) {
@@ -216,6 +218,10 @@ class Runtime {
   async prepare(sourceCamera, onProgress, ids) {
     const elements = ids ? ids.map(id => abilities[id].element) : this.manager.elements
     await this.suite.preloadModels?.(elements)
+    if (this.casts.size) {
+      onProgress(elements.length, elements.length)
+      return
+    }
     if (this.backend !== 'WebGL 2' && this.bank === 'gen2') return
     const { width, height } = this.canvas
     const scale = this.bank === 'gen2-vol2' ? Math.min(1, 480 / Math.max(1, width), 300 / Math.max(1, height)) : 1
@@ -324,13 +330,13 @@ class Runtime {
   }
 
   hidesEnemy(id) {
-    return this.dummies.hidesEnemy(id)
+    return [...this.casts.values()].some(({ dummies }) => dummies.hidesEnemy(id))
   }
 
   reset() {
-    this.cast = null
-    this.dummies.bind(null, null, 0)
     this.manager.clear()
+    for (const cast of this.casts.keys()) this.release(cast)
+    this.dummies.bind(null, null, 0)
     this.runes.reset()
     this.particles.reset()
     this.lights.reset()
@@ -341,36 +347,53 @@ class Runtime {
     this.flash.reset()
   }
 
-  update(game, delta) {
-    const casts = game.abilityBook.casts.filter(cast => gen2BankFor(cast.id) === this.bank)
-    const next = casts.at(-1)
+  release(cast) {
+    const { ability, dummies } = this.casts.get(cast)
+    this.manager.retire(ability)
+    dummies.bind(null, null, 0)
+    dummies.resetAll()
+    dummies.group.removeFromParent()
+    this.dummyPool.push(dummies)
+    this.casts.delete(cast)
+  }
+
+  update(game, delta, hostileCasts) {
+    const casts = [...game.abilityBook.casts, ...hostileCasts].filter(cast => gen2BankFor(cast.id) === this.bank)
+    const hadCasts = this.casts.size > 0
     if (this.enemies !== game.enemies) {
       this.reset()
       this.enemies = game.enemies
     }
-    if (next && next !== this.cast) {
-      for (const cast of casts.slice(0, -1)) game.abilityBook.finish(cast)
-      this.reset()
-      this.cast = next
-      const { element } = abilities[next.id]
-      this.dummies.bind(game, next, this.suite.zoneRadiusOf(element))
-      this.ground.uniforms.uRuneCentre.value.set(next.end.x, next.end.z)
-      this.manager.cast(new Vector3(next.end.x, 0, next.end.z),
-        new Vector3(next.direction.x, 0, next.direction.z), 0, element)
-    } else if (!next && this.cast) {
-      this.reset()
+    for (const cast of this.casts.keys()) {
+      if (!casts.includes(cast)) this.release(cast)
+    }
+    for (const cast of casts) {
+      if (this.casts.has(cast)) continue
+      const { element } = abilities[cast.id]
+      const dummies = this.dummyPool.pop() ?? new EncounterDummies(this.environment, this.suite.LETHAL_HIT_STRENGTH)
+      // Hostile visuals get their own target points without executing yard enemies.
+      dummies.bind(cast.casterId ? { enemies: [] } : game, cast, this.suite.zoneRadiusOf(element))
+      this.scene.add(dummies.group)
+      const ability = this.manager.cast(new Vector3(cast.end.x, 0, cast.end.z),
+        new Vector3(cast.direction.x, 0, cast.direction.z), 0, element, dummies)
+      this.casts.set(cast, { ability, dummies })
     }
 
-    this.dummies.trackEnemies()
+    for (const { dummies } of this.casts.values()) dummies.trackEnemies()
+    if (!this.casts.size) {
+      if (hadCasts) this.reset()
+      return
+    }
     if (!delta) return
     this.advanceEffects(delta)
-    this.dummies.hideUnused()
-    if (this.cast && !this.manager.focus) {
-      game.abilityBook.finish(this.cast)
-      this.cast = null
-      this.dummies.bind(null, null, 0)
-      this.dummies.resetAll()
+    for (const [cast, { ability, dummies }] of this.casts) {
+      dummies.hideUnused()
+      if (this.manager.active.includes(ability)) continue
+      if (cast.casterId) game.finishLabGen2(cast)
+      else game.abilityBook.finish(cast)
+      this.release(cast)
     }
+    if (!this.casts.size) this.reset()
   }
 
   advanceEffects(delta) {
@@ -392,39 +415,62 @@ class Runtime {
     this.flash.update(delta)
   }
 
-  updateCamera(source) {
+  updateCamera(source, overlay = false) {
     const { frame } = this.suite
     const { camera } = this
     const { left, right, top, bottom, near, far, zoom } = source
     Object.assign(camera, { left, right, top, bottom, near, far, zoom })
-    camera.position.copy(source.position).add(this.rig.shakeOffset)
+    camera.position.copy(source.position)
     camera.quaternion.copy(source.quaternion)
-    camera.rotateZ(this.rig.shakeRoll)
+    if (!overlay) {
+      camera.position.add(this.rig.shakeOffset)
+      camera.rotateZ(this.rig.shakeRoll)
+    }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     frame.uCameraNear.value = near
     frame.uCameraFar.value = far
   }
 
-  render(source, actors) {
-    this.updateCamera(source)
+  render(source, actors, overlay = false) {
+    this.updateCamera(source, overlay)
     // Both renderers use the same courtyard coordinates and live character poses.
     const parents = actors.map(actor => actor.parent)
     this.scene.add(...actors)
     try {
-      this.draw()
+      this.draw(overlay)
     } finally {
       actors.forEach((actor, index) => parents[index].add(actor))
     }
   }
 
-  draw() {
+  draw(overlay = false) {
     const { camera } = this
     this.reflection.updateCamera(camera)
     this.post.renderDepth()
     this.manager.preRender?.(this.renderer, camera, this.reflection.reflectCamera)
     this.reflection.render(this.scene, camera, this.reflectionExclusions)
     this.post.sync(this.elapsed, this.flash)
-    this.post.render()
+    if (!overlay) {
+      this.post.render()
+      return
+    }
+    const { scene, renderer } = this
+    const background = scene.background
+    const mask = camera.layers.mask
+    const color = renderer.getClearColor(new Color())
+    const alpha = renderer.getClearAlpha()
+    scene.background = null
+    // The world still participates in the depth and reflection passes above.
+    camera.layers.set(LAYER.VFX)
+    scene.traverse(object => { if (object.isLight) object.layers.enable(LAYER.VFX) })
+    renderer.setClearColor(0, 0)
+    try {
+      this.post.render(true)
+    } finally {
+      renderer.setClearColor(color, alpha)
+      scene.background = background
+      camera.layers.mask = mask
+    }
   }
 }

@@ -8,7 +8,7 @@ import { isMageEffect, MageEffects } from './mage-effects'
 import { pathSampleLimit } from './path-casting'
 import type { PathCastingRuntime } from './path-casting-vfx/runtime.js'
 import { AbilityEffects } from './ability-effects'
-import type { AbilityId } from './abilities'
+import { abilities, type AbilityId } from './abilities'
 import { gen2BankFor, type Gen2Bank } from './gen2-spells'
 import type { Gen2Runtime } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
@@ -249,7 +249,8 @@ export class ArenaView {
   private pathCasting: PathCastingRuntime | undefined
   private pathCastingActive = false
   private gen2 = new Map<Gen2Bank, Gen2Runtime>()
-  private normalLabTerrain = false
+  private gen2Prepared = new Set<AbilityId>()
+  private preparingLabEnemyVfx = false
   private gen2Active: Gen2Bank | undefined
   readonly canvas: HTMLCanvasElement
 
@@ -388,7 +389,7 @@ export class ArenaView {
     this.pathCasting?.setSize(width, height, ratio)
     this.cinematics?.setSize(width, height, ratio)
     this.linearExt?.setSize(width, height, ratio)
-    if (this.gen2Active) this.gen2.get(this.gen2Active)?.setSize(width, height)
+    for (const runtime of this.gen2.values()) runtime.setSize(width, height)
   }
 
   mountVfxCanvas(stage: HTMLElement) {
@@ -417,39 +418,48 @@ export class ArenaView {
 
   async loadGen2(bank: Gen2Bank, onSpellsPrepared: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
     if (!import.meta.env.DEV) return
+    const pending = spells.filter(id => !this.gen2Prepared.has(id))
+    const cached = spells.length - pending.length
     const existing = this.gen2.get(bank)
+    if (existing && !pending.length) {
+      onSpellsPrepared(spells.length, spells.length)
+      return
+    }
+    const onProgress = (prepared: number) => onSpellsPrepared(cached + prepared, spells.length)
     const camera = this.camera.clone()
     if (existing) {
-      await existing.prepare(camera, onSpellsPrepared, spells)
+      await existing.prepare(camera, onProgress, pending)
     } else {
       const { createGen2Runtime } = await import('./gen2-vfx/runtime.js')
-      const runtime = await createGen2Runtime(bank, this.host.clientWidth, this.host.clientHeight, camera, onSpellsPrepared, spells, this.normalLabTerrain)
+      const runtime = await createGen2Runtime(bank, this.host.clientWidth, this.host.clientHeight, camera, onProgress, pending, true)
       this.gen2.set(bank, runtime)
-      runtime.setNormalTerrain(this.normalLabTerrain)
       runtime.canvas.hidden = this.gen2Active !== bank
       this.host.append(runtime.canvas)
     }
+    for (const id of pending) this.gen2Prepared.add(id)
     this.resize()
   }
 
-  setNormalLabTerrain(normal: boolean) {
-    this.normalLabTerrain = normal
-    for (const runtime of this.gen2.values()) runtime.setNormalTerrain(normal)
+  async prepareLabEnemyVfx(spells: readonly AbilityId[], onProgress: (prepared: number, total: number) => void) {
+    const pending = spells.filter(id => gen2BankFor(id) && !this.gen2Prepared.has(id))
+    if (!pending.length) return
+    this.preparingLabEnemyVfx = true
+    let completed = 0
+    try {
+      for (const bank of ['gen2', 'gen2-vol2'] as const) {
+        const ids = pending.filter(id => gen2BankFor(id) === bank)
+        if (!ids.length) continue
+        onProgress(completed, pending.length)
+        await this.loadGen2(bank, prepared => onProgress(completed + prepared, pending.length), ids)
+        completed += ids.length
+      }
+    } finally {
+      this.preparingLabEnemyVfx = false
+    }
   }
 
   setGen2Active(bank: Gen2Bank | undefined) {
-    if (this.gen2Active === bank) return
-    const previous = this.gen2Active && this.gen2.get(this.gen2Active)
-    if (previous) {
-      previous.canvas.hidden = true
-      previous.reset()
-    }
     this.gen2Active = bank
-    const runtime = bank && this.gen2.get(bank)
-    if (runtime) {
-      runtime.canvas.hidden = false
-      this.resize()
-    }
   }
 
   async loadCombat(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
@@ -476,10 +486,10 @@ export class ArenaView {
     this.resize()
   }
 
-  setPathCastingActive(active: boolean) {
+  setPathCastingActive(active: boolean, preserveCasts = false) {
     if (this.pathCastingActive === active) return
     this.pathCastingActive = active
-    if (!active) this.pathCasting?.reset()
+    if (!active && !preserveCasts) this.pathCasting?.reset()
   }
 
   setDrawnPath(path: readonly Point[], color = 0xffa76b, radius = 0) {
@@ -524,10 +534,10 @@ export class ArenaView {
     this.resize()
   }
 
-  setLinearExtActive(active: boolean) {
+  setLinearExtActive(active: boolean, preserveCasts = false) {
     if (this.linearExtActive === active) return
     this.linearExtActive = active
-    if (!active) this.linearExt?.reset()
+    if (!active && !preserveCasts) this.linearExt?.reset()
   }
 
   isLinearExtBoostActive(id: LinearExtSpellId) { return this.linearExt?.isBoostActive(id) ?? false }
@@ -695,6 +705,7 @@ export class ArenaView {
   }
 
   render(game: Game, aim: AimIndicator | null, time: number, simulationDelta = 0) {
+    if (this.preparingLabEnemyVfx) return
     if (this.displayPixelRatio !== window.devicePixelRatio) this.resize()
     this.syncWorld(game)
     const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
@@ -938,44 +949,66 @@ export class ArenaView {
       })
     })
     this.renderEnemyHitboxes(game)
-    const gen2 = this.gen2Active && this.gen2.get(this.gen2Active)
-    if (gen2) {
-      gen2.update(game, simulationDelta)
-      const action = game.playerAction
-      const classVisuals = game.stormCasts.length > 0 || game.mageFields.length > 0 || game.projectiles.length > 0
-        || action?.kind === 'storm-flight' || action?.kind === 'dodge' || action?.kind === 'cleave'
-        || action?.kind === 'burst' || action?.kind === 'deadeye'
-      const bankCasting = game.abilityBook.casts.some(cast => gen2BankFor(cast.id) === this.gen2Active)
-      const enemyVisuals = hostileCasts.length > 0 || game.usesCustomLabEnemies
-        && (game.enemies.some(enemy => enemy.strike) || game.heatLanes.length > 0 || !!game.crucibleSeal)
-      gen2.canvas.hidden = (classVisuals || enemyVisuals) && !bankCasting
-      if (gen2.canvas.hidden) {
-        this.renderer.render(this.scene, this.camera)
-        return
-      }
-      const actors = this.enemies.filter((model, index) => {
-        model.group.visible = true
-        return !gen2.hidesEnemy(game.enemies[index].id)
-      }).map(model => model.group)
-      gen2.render(this.camera, [this.player.group, this.feet.group, this.destination.group,
-        this.facing, this.selection.group, ...actors, ...(this.enemyHitboxes?.visible ? [this.enemyHitboxes] : []),
-        ...(this.labEnemySpellView ? [this.labEnemySpellView.group] : [])])
-      // Picking and HUD projection continue to use the WebGL camera.
-      this.camera.updateMatrixWorld()
-      return
+    const hostileGen2 = game.spellLab ? game.labGen2Casts : []
+    const playerCasts = game.abilityBook.casts
+    const playingBanks = new Set([...playerCasts, ...hostileGen2].map(cast => gen2BankFor(cast.id)))
+    playingBanks.delete(undefined)
+    for (const runtime of this.gen2.values()) runtime.update(game, simulationDelta, hostileGen2)
+
+    const action = game.playerAction
+    const mainEffects = game.stormCasts.length > 0 || game.mageFields.length > 0 || game.projectiles.length > 0
+      || action?.kind === 'storm-flight' || action?.kind === 'dodge' || action?.kind === 'cleave'
+      || action?.kind === 'burst' || action?.kind === 'deadeye'
+      || (action?.kind === 'mage-cast' && !playerCasts.some(cast => gen2BankFor(cast.id)))
+      || game.effects.some(effect => effect.kind === 'mage-blink' || effect.kind === 'bolt-impact' || effect.kind === 'blink')
+      || !!aim || this.drawnPath.visible
+      || playerCasts.some(cast => !gen2BankFor(cast.id))
+      || this.linearExt?.hasEffects
+      || hostileCasts.some(cast => !gen2BankFor(cast.id))
+      || (game.usesCustomLabEnemies && (game.enemies.some(enemy => enemy.strike)
+        || game.heatLanes.length > 0 || !!game.crucibleSeal))
+    const overlay = mainEffects || playingBanks.size > 1
+    const visibleGen2 = [...this.gen2].filter(([bank]) =>
+      playingBanks.has(bank) || (!playingBanks.size && !overlay && bank === this.gen2Active))
+    for (const [bank, runtime] of this.gen2) {
+      runtime.canvas.hidden = !visibleGen2.some(([visible]) => visible === bank)
     }
+    if (overlay || !visibleGen2.length) this.renderMainEffects(game, simulationDelta)
+
+    for (const [, runtime] of visibleGen2) {
+      const actors = this.enemies.filter((model, index) => {
+        if (!overlay) model.group.visible = true
+        return !runtime.hidesEnemy(game.enemies[index].id)
+      }).map(model => model.group)
+      runtime.render(this.camera, [this.player.group, this.feet.group, this.destination.group,
+        this.facing, this.selection.group, ...actors, ...(this.enemyHitboxes?.visible ? [this.enemyHitboxes] : []),
+        ...(this.labEnemySpellView ? [this.labEnemySpellView.group] : [])], overlay)
+    }
+    this.camera.updateMatrixWorld()
+  }
+
+  private renderMainEffects(game: Game, simulationDelta: number) {
     if (this.cinematics) {
       this.cinematics.update(game, simulationDelta)
       this.enemies.forEach((view, index) => {
         view.group.visible = !this.cinematics!.hidesEnemy(game.enemies[index].id)
       })
     }
-    if (this.pathCastingActive && this.pathCasting) {
+    const paths = this.pathCasting && (this.pathCastingActive || game.abilityBook.casts.some(cast => cast.path))
+    const linear = this.linearExt && (this.linearExtActive || this.linearExt.hasEffects
+      || game.abilityBook.casts.some(cast => abilities[cast.id].shape === 'linear-ext'))
+    if (this.linearExt && linear) this.linearExt.update(game, simulationDelta)
+    if (paths && this.pathCasting) {
       this.pathCasting.update(game, simulationDelta)
-      if (this.pathCasting.render()) return
+      const stage = linear ? this.linearExt?.stage : undefined
+      if (stage) this.scene.add(stage)
+      try {
+        if (this.pathCasting.render()) return
+      } finally {
+        stage?.removeFromParent()
+      }
     }
-    if (this.linearExtActive && this.linearExt) {
-      this.linearExt.update(game, simulationDelta)
+    if (linear && this.linearExt) {
       this.linearExt.render()
     } else if (!this.cinematics?.render()) this.renderer.render(this.scene, this.camera)
   }
