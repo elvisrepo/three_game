@@ -39,6 +39,10 @@ const makeEnemy = (definition: EnemyDefinition): Enemy => ({
   flash: 0, swing: 0, moving: false, active: false, strike: null, cooldown: 0.4, path: [],
   repath: 0, slowed: 0, stagger: 0, burn: 0, burnTicks: 0, burnClock: 0, rooted: 0,
 })
+const labSpawnPoints: Point[] = [
+  { x: 0, z: -4.5 }, { x: -7.5, z: -4.5 }, { x: 7.5, z: -4.5 }, { x: 0, z: -7.7 },
+  { x: -9, z: 0 }, { x: 8.5, z: 1 }, { x: -7, z: 3 }, { x: 5, z: -7.5 },
+]
 export const playerMoves = {
   attack: { clip: 'Attack', impact: 0.20, duration: 0.44 },
   cleave: { clip: 'Cleave', impact: 0.25, duration: 0.55 },
@@ -138,6 +142,8 @@ export class Game {
   characterId = campaignId()
   pendingLootClaims: Loot[] = []
   equipment: Equipment = {}
+  private labStartingEquipment: Equipment = {}
+  private labEnemies: EnemyDefinition[] = regions.yard.enemies
   unclaimedLoot: Loot[] = []
   gearRevision = 0
   trinketCooldown = 0
@@ -220,13 +226,45 @@ export class Game {
     this.appearance = build?.appearance
     this.xp = build?.xp ?? 0
     this.specialization = build?.specialization ?? null
-    this.equipment = { ...build?.equipment }
+    this.labStartingEquipment = { ...build?.equipment }
+    this.equipment = { ...this.labStartingEquipment }
     this.gearRevision++
     this.player.maxHp = this.kit.maxHp
     this.enter('yard')
   }
 
   get usesCampaignSaves() { return !this.spellLab && !this.crucibleClass }
+
+  get labLineup() { return this.labEnemies.map(enemy => enemy.name) }
+  get usesCustomLabEnemies() { return this.spellLab && this.labEnemies !== regions.yard.enemies }
+
+  addLabEnemy(definition: EnemyDefinition) {
+    if (!this.spellLab) return 'Enemy spawning is available in Spell Lab.'
+    if (this.labEnemies.length >= labSpawnPoints.length) return 'The yard holds up to eight selected enemies.'
+    if (isBossEnemy(definition.kind) && this.labEnemies.some(enemy => isBossEnemy(enemy.kind))) {
+      return 'Clear the yard or restore the default roster before adding another boss.'
+    }
+    const position = labSpawnPoints.map(point => this.region.navigation.walkablePoint(point))
+      .find(point => this.labEnemies.every(enemy => distance(point, enemy.position) > 1.2))
+    if (!position) return 'There is no open spawn point.'
+    this.labEnemies = [...this.labEnemies, { ...definition, id: 'lab-' + this.labEnemies.length, position, xp: 0 }]
+    return null
+  }
+
+  setDefaultLabEnemies(useDefaults: boolean) {
+    if (this.spellLab) this.labEnemies = useDefaults ? regions.yard.enemies : []
+  }
+
+  equipLabItem(item: ItemId) {
+    if (this.spellLab) this.wearItem(item)
+  }
+
+  restoreLabGear() {
+    if (!this.spellLab) return
+    if (this.equipment.trinket !== this.labStartingEquipment.trinket) this.unequip('trinket')
+    this.equipment = { ...this.labStartingEquipment }
+    this.gearRevision++
+  }
 
   canUseAbility(id: AbilityId) {
     return !this.dodging && !this.stormAnchored && this.zone !== 'city' && (this.phase === 'fighting' || this.spellLab && this.phase === 'cleared')
@@ -317,6 +355,7 @@ export class Game {
   }
 
   get encounterSize() {
+    if (this.spellLab) return this.enemies.length
     return this.zone === 'field' ? this.region.enemies.length + 1 : Math.max(this.region.enemies.length, this.enemies.length)
   }
 
@@ -385,8 +424,12 @@ export class Game {
   }
 
   equip(id: ItemId) {
+    if (this.inventory[id]) this.wearItem(id)
+  }
+
+  private wearItem(id: ItemId) {
     const { slot } = itemDefinition(id)
-    if (!this.inventory[id] || this.equipment[slot] === id || !canEquipItem(this.className, id)) return
+    if (this.equipment[slot] === id || !canEquipItem(this.className, id)) return
     if (slot === 'trinket') this.wardHealth = this.wardRemaining = 0
     this.equipment[slot] = id
     this.gearRevision++
@@ -626,7 +669,7 @@ export class Game {
     this.mana = manaRules.maximum
     this.dodgeCooldown = 0
     const resumeFirstFieldClear = zone === 'field' && !this.fieldClearedBefore
-    this.enemies = this.region.enemies
+    this.enemies = (this.spellLab && zone === 'yard' ? this.labEnemies : this.region.enemies)
       .filter(enemy => !roomCleared && (!resumeFirstFieldClear || !this.defeatedField.has(enemy.id)))
       .map(makeEnemy)
     this.phase = roomCleared ? 'cleared' : 'fighting'
@@ -1149,7 +1192,7 @@ export class Game {
       this.path = []
     }
     this.notice = enemy.name + ' defeated.'
-    if (enemy.kind === 'demon' && !this.crucibleGateClosed) {
+    if (this.zone === 'crucible' && enemy.kind === 'demon' && !this.crucibleGateClosed) {
       this.notice = 'The bridge gate is open. Cross the lava channel to reach Veyr.'
       this.playCue?.('passage-open')
     }

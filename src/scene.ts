@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Game, playerMoves, type Effect, type MageEffectKind } from './game'
-import { loadCharacter, type Character } from './characters'
+import { loadCharacter, loadEnemyCharacter, type Character } from './characters'
 import { buildCourtyard } from './courtyard'
 import { buildCity, buildCrucible, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
@@ -162,9 +162,7 @@ function fighter(kind: 'player' | 'mage' | 'archer' | 'storm-dragon' | EnemyKind
       console.warn('Could not load Mixamo warrior', error)
       return loadCharacter('novice')
     })
-    : loadCharacter(kind === 'storm-dragon' || kind === 'archer' || kind === 'mage' ? kind : kind === 'caster' ? 'rune-caster'
-      : kind === 'guardian' ? 'stone-guardian' : kind === 'warden' ? 'furnace-warden' : kind === 'dragon' ? 'ashwing'
-        : kind === 'veyr' ? 'veyr' : kind === 'demon' ? 'cinder-demon' : 'gate-guard', kind === 'scout')
+    : kind === 'storm-dragon' || kind === 'archer' || kind === 'mage' ? loadCharacter(kind) : loadEnemyCharacter(kind)
   const ready = load.then(character => {
     group.remove(rig)
     group.add(character.root)
@@ -311,8 +309,7 @@ export class ArenaView {
         this.crucibleEntranceMarker = entranceMarker.group
         this.crucibleExitPortal = buildPortal(crucibleReturnPortal, 'Crucible return portal')
         this.crucibleExitPortal.group.visible = false
-        this.crucibleEffects = new CrucibleEffects()
-        map.room.add(entranceMarker.group, this.crucibleExitPortal.group, this.crucibleEffects.group)
+        map.room.add(entranceMarker.group, this.crucibleExitPortal.group)
         this.scene.add(map.room)
       }
       this.zone = game.zone
@@ -336,11 +333,22 @@ export class ArenaView {
     if (this.priorEnemies === game.enemies) return
     const prior = this.priorEnemies
     this.priorEnemies = game.enemies
+    if (!this.crucibleEffects && game.enemies.some(enemy => enemy.kind === 'veyr')) {
+      this.crucibleEffects = new CrucibleEffects()
+      this.scene.add(this.crucibleEffects.group)
+    }
+    while (this.strikes.length < game.enemies.length) {
+      const strike = marker(0xff7548)
+      const charge = runeCharge()
+      this.strikes.push(strike)
+      this.charges.push(charge)
+      this.scene.add(strike.group, charge)
+    }
     for (const model of this.enemies) this.scene.remove(model.group)
     for (const item of this.strikes) item.group.visible = false
     for (const charge of this.charges) if (charge) charge.visible = false
     this.enemies = game.enemies.map((enemy, index) => {
-      const key = game.zone + '/' + enemy.id
+      const key = game.zone + '/' + enemy.id + '/' + enemy.kind
       const model = this.enemyModels.get(key) ?? fighter(enemy.kind)
       this.enemyModels.set(key, model)
       if (!prior?.includes(enemy)) model.fellAt = null
@@ -649,9 +657,12 @@ export class ArenaView {
     this.camera.lookAt(this.cameraFocus.x, 0, this.cameraFocus.z)
     this.maps[game.zone]?.update(time)
     if (game.zone === 'city') this.portal.update(time)
+    if (this.crucibleEffects) {
+      this.crucibleEffects.group.visible = crucible || game.spellLab
+      if (this.crucibleEffects.group.visible) this.crucibleEffects.update(game, this.camera)
+    }
     if (crucible) {
       if (this.crucibleGate) this.crucibleGate.position.y = game.crucibleGateClosed ? 0 : 3.25
-      this.crucibleEffects?.update(game, this.camera)
       if (this.crucibleEntranceMarker) this.crucibleEntranceMarker.visible = game.phase !== 'cleared'
       if (this.crucibleExitPortal) {
         this.crucibleExitPortal.group.visible = game.phase === 'cleared'
@@ -872,7 +883,9 @@ export class ArenaView {
         || action?.kind === 'storm-flight' || action?.kind === 'dodge' || action?.kind === 'cleave'
         || action?.kind === 'burst' || action?.kind === 'deadeye'
       const bankCasting = game.abilityBook.casts.some(cast => gen2BankFor(cast.id) === this.gen2Active)
-      gen2.canvas.hidden = classVisuals && !bankCasting
+      const enemyVisuals = game.usesCustomLabEnemies
+        && (game.enemies.some(enemy => enemy.strike) || game.heatLanes.length > 0 || !!game.crucibleSeal)
+      gen2.canvas.hidden = (classVisuals || enemyVisuals) && !bankCasting
       if (gen2.canvas.hidden) {
         this.renderer.render(this.scene, this.camera)
         return

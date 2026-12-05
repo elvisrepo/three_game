@@ -15,7 +15,7 @@ const { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds } = await vite.ssrLoadModule
 const { readSnapshot } = await vite.ssrLoadModule('/src/saves.ts')
 const { possibleDungeonDrops, rollDungeonLoot } = await vite.ssrLoadModule('/src/items.ts')
 const { kits, maxXp, firstDungeonXp } = await vite.ssrLoadModule('/src/progression.ts')
-const { fieldCamps } = await vite.ssrLoadModule('/src/world.ts')
+const { fieldCamps, regions } = await vite.ssrLoadModule('/src/world.ts')
 
 function restore(overrides, game = new Game()) {
   const snapshot = readSnapshot({ ...game.snapshot(), ...overrides })
@@ -37,6 +37,49 @@ test('G3: Stone Guardian drop odds match the weighted roll for each class', () =
     assert.equal(drops.length, className === 'Archer' ? 5 : 6)
     if (className === 'Archer') assert.deepEqual(drops[0], { item: 'sluice-longbow', chance: 0.4 })
   }
+})
+
+test('G6: Lab enemy setups repeat and temporary items respect class equipment rules', () => {
+  const campaign = new Game()
+  const campaignSnapshot = campaign.snapshot()
+  const { enemies } = regions.crucible
+  const [veyr, sentry] = enemies
+  assert.ok(campaign.addLabEnemy(veyr))
+  campaign.equipLabItem('cinder-prism')
+  campaign.setDefaultLabEnemies(false)
+  assert.deepEqual(campaign.snapshot(), campaignSnapshot)
+
+  const lab = new Game(true)
+  const startingGear = { weapon: 'runecarved-focus' }
+  lab.configureLabCharacter({ ...campaignSnapshot, className: 'Mage', equipment: startingGear })
+  lab.setDefaultLabEnemies(false)
+  assert.equal(lab.addLabEnemy(veyr), null)
+  assert.ok(lab.addLabEnemy(veyr), 'The yard supports one boss at a time')
+  for (let index = 0; index < 7; index++) assert.equal(lab.addLabEnemy(sentry), null)
+  assert.ok(lab.addLabEnemy(sentry), 'The selected lineup has a spawn limit')
+  lab.returnToSpawn()
+  assert.equal(lab.usesCampaignSaves, false)
+  assert.equal(lab.encounterSize, 8)
+  const lineup = lab.enemies.map(({ id, position }) => ({ id, position }))
+  assert.equal(new Set(lineup.map(enemy => enemy.id)).size, 8)
+  assert.ok(lab.enemies.every(enemy => enemy.xp === 0))
+  lab.hurtEnemy(lab.enemies[0], 10)
+  lab.equipLabItem('sluice-longbow')
+  assert.equal(lab.equipment.weapon, 'runecarved-focus')
+  lab.equipLabItem('emberglass-focus')
+  lab.equipLabItem('floodgate-sigil')
+  lab.returnToSpawn()
+  assert.deepEqual(lab.enemies.map(({ id, position }) => ({ id, position })), lineup)
+  assert.equal(lab.enemies[0].hp, veyr.maxHp)
+  assert.equal(lab.equipment.weapon, 'emberglass-focus')
+  assert.equal(lab.canUseTrinket, true)
+  assert.deepEqual(lab.inventory, {})
+  assert.deepEqual(startingGear, { weapon: 'runecarved-focus' })
+  lab.restoreLabGear()
+  assert.deepEqual(lab.equipment, startingGear)
+  lab.setDefaultLabEnemies(true)
+  lab.returnToSpawn()
+  assert.equal(lab.encounterSize, 4)
 })
 
 test('G15: Storm Dragon is an optional appearance across campaign saves and Lab builds', () => {

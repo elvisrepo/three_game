@@ -48,6 +48,7 @@
         </div>
         <button id="show-spell-banks" class="reset" type="button" hidden>Spell Banks</button>
         <button id="open-test-loadout" class="reset" type="button" aria-haspopup="dialog" hidden>Test Loadout</button>
+        <button id="open-lab-catalog" class="reset" type="button" aria-haspopup="dialog" hidden>Lab Catalog</button>
         <button id="open-lab-cooldowns" class="reset" type="button" aria-haspopup="dialog" hidden>Cooldowns</button>
         <button id="open-vfx-editor" class="reset" type="button" aria-haspopup="dialog" hidden>VFX Editor</button>
         <button id="open-inventory" class="reset" type="button">Inventory</button>
@@ -176,6 +177,50 @@
         <button class="reset" type="submit">Apply loadout</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="lab-catalog" class="game-dialog lab-catalog" aria-labelledby="lab-catalog-title">
+    <div class="dialog-header">
+      <h2 id="lab-catalog-title">Lab Catalog</h2>
+      <button class="reset" type="button" data-close aria-label="Close Lab Catalog">✕</button>
+    </div>
+    <div class="lab-catalog-actions" role="group" aria-label="Catalog view">
+      <button class="reset" type="button" id="lab-catalog-enemies" aria-pressed="true">Enemies</button>
+      <button class="reset" type="button" id="lab-catalog-items" aria-pressed="false">Items</button>
+    </div>
+    <div class="lab-catalog-layout">
+      <div>
+        <section id="lab-enemy-panel" aria-label="Enemy controls">
+          <label>Enemy <select id="lab-enemy-select"></select></label>
+          <p id="lab-enemy-details" class="dialog-note"></p>
+          <div class="lab-catalog-actions">
+            <button class="reset" type="button" id="lab-spawn-enemy">Spawn enemy</button>
+            <button class="reset" type="button" id="lab-clear-enemies">Clear yard</button>
+            <button class="reset" type="button" id="lab-restore-enemies">Restore defaults</button>
+          </div>
+          <h3>Yard lineup</h3>
+          <p id="lab-enemy-roster" class="dialog-note"></p>
+        </section>
+        <section id="lab-item-panel" aria-label="Gear controls" hidden>
+          <label>Find gear <input id="lab-item-search" type="search" placeholder="Name, slot, or stat"></label>
+          <label>Item <select id="lab-item-select"></select></label>
+          <p id="lab-item-details" class="dialog-note"></p>
+          <div class="lab-catalog-actions">
+            <button class="reset" type="button" id="lab-equip-item">Equip</button>
+            <button class="reset" type="button" id="lab-restore-gear">Restore starting gear</button>
+          </div>
+          <h3>Equipped for testing</h3>
+          <ul id="lab-equipped-items" class="gear-list"></ul>
+        </section>
+        <p id="lab-catalog-status" class="dialog-note" role="status"></p>
+      </div>
+      <div>
+        <div id="lab-catalog-preview" class="gear-preview" role="img"></div>
+        <div class="preview-controls">
+          <button class="reset" type="button" id="lab-catalog-left" aria-label="Rotate model left">←</button>
+          <button class="reset" type="button" id="lab-catalog-right" aria-label="Rotate model right">→</button>
+        </div>
+      </div>
+    </div>
   </dialog>
   <dialog id="lab-cooldowns" class="game-dialog" aria-labelledby="lab-cooldowns-title">
     <div class="dialog-header">

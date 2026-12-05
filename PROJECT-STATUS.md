@@ -46,6 +46,12 @@ Open **Test Loadout** in Spell Lab to search all six banks and select any combin
 
 The picker has recorded Training Yard previews for Storm Lance, Fire Trail, Dragonfire Circle, and Thousand Blades. Hover their rows with a mouse or use the **Preview** buttons. With reduced motion enabled, previews play on request. Search, character selection, and **Apply loadout** stay visible while the spell list scrolls.
 
+Open **Lab Catalog → Enemies** to rotate a model, check its health, and add it to the yard. Use **Clear yard** to build a lineup or **Restore defaults** to bring back the four practice targets. The lineup supports up to eight selected enemies, including one boss. Bosses fight on Training Yard terrain. **Restart encounter** restores the same lineup at full health.
+
+Open **Lab Catalog → Items** to search gear by name, slot, or stat and rotate its 3D model. Compatible gear applies immediately to the test character. Remove items individually or use **Restore starting gear** to recover the preset or copied character’s original equipment. Lineups and gear last for the current Lab session. Campaign saves stay separate.
+
+The working tree based on `5d2600c` passed 29 tests, TypeScript, and the production build with Node 24.19.0. A disposable Chrome profile verified the Veyr and Cinder Sentry lineup across reset, item previews and class restrictions, Tide Ward in combat, restoration of test gear and defaults, unchanged campaign records, and catalog visibility in the production preview.
+
 | Lab tab | What is implemented |
 | --- | --- |
 | **Combat** | Six combat abilities, including Frost Lance, Cinder Fall, and Nova Beam. The ability definitions specify range, cooldown, shape, damage, and statuses. The simulation resolves hits from line, impact, beam, and area geometry, with adapted GLSL effects for the visuals. The loader prepares all six effect timelines on first opening Combat. |

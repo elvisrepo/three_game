@@ -161,7 +161,7 @@ export class CrucibleEffects {
   }
 
   update(game: Game, camera: THREE.Camera) {
-    const veyr = game.enemies[0]
+    const veyr = game.enemies.find(enemy => enemy.kind === 'veyr')
     const strike = veyr?.hp ? veyr.strike : null
     const impact = game.effects.find(effect => effect.kind === 'crucible-beam')
     const from = impact?.from ?? strike?.beam?.origin

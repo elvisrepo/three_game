@@ -6,12 +6,12 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 const titleCase = (name: string) => name[0].toUpperCase() + name.slice(1)
 const dropChance = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })
 
-function itemEffect(item: ReturnType<typeof itemDefinition>) {
+export function itemEffect(item: ReturnType<typeof itemDefinition>) {
   if (item.skill) return ward.name + ' · Absorbs up to ' + ward.capacity + ' damage for ' + ward.duration + ' s'
   return item.passive ? passiveText[item.passive] : undefined
 }
 
-function statsText(stats: Partial<Stats>) {
+export function statsText(stats: Partial<Stats>) {
   return statNames.filter(stat => stats[stat])
     .map(stat => (stats[stat]! > 0 ? '+' + stats[stat] : '−' + Math.abs(stats[stat]!)) + ' ' + stat).join(' · ')
 }

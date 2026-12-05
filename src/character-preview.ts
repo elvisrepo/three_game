@@ -1,19 +1,23 @@
 import * as THREE from 'three'
-import { loadCharacter, type Character } from './characters'
-import type { Equipment } from './items'
+import { loadCharacter, loadEnemyCharacter, type Character } from './characters'
+import { createGearPreview } from './gear-view'
+import type { Equipment, ItemId } from './items'
 import type { ClassName } from './progression'
 import type { Snapshot } from './saves'
+import type { EnemyKind } from './world'
 
-type PreviewModel = 'warrior' | 'mage' | 'archer' | 'storm-dragon'
+type PreviewModel = 'warrior' | 'mage' | 'archer' | 'storm-dragon' | EnemyKind | ItemId
+type PreviewActor = Pick<Character, 'root'> & Partial<Pick<Character, 'pose' | 'equip'>>
 
 export class CharacterPreview {
   private renderer: THREE.WebGLRenderer | null = null
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-1.4, 1.4, 1.4, -1.4, 0.1, 30)
-  private wearer: Character | null = null
-  private models = new Map<PreviewModel, Promise<Character>>()
+  private wearer: PreviewActor | null = null
+  private models = new Map<PreviewModel, Promise<PreviewActor>>()
   private model: PreviewModel | null = null
   private equipment: Equipment = {}
+  private modelBounds: THREE.Sphere | null = null
   private angle = -0.25
   private unavailable = false
 
@@ -45,26 +49,55 @@ export class CharacterPreview {
 
   update(className: ClassName, equipment: Equipment, appearance: Snapshot['appearance']) {
     this.equipment = { ...equipment }
+    const next = appearance === 'storm-dragon' ? appearance : className === 'Mage' ? 'mage' : className === 'Archer' ? 'archer' : 'warrior'
+    this.showModel(next, false, () => next === 'warrior'
+      ? loadCharacter('mixamo-warrior').catch(() => loadCharacter('novice')) : loadCharacter(next))
+  }
+
+  updateEnemy(kind: EnemyKind) {
+    this.equipment = {}
+    this.showModel(kind, true, () => loadEnemyCharacter(kind))
+  }
+
+  updateItem(id: ItemId) {
+    this.equipment = {}
+    this.showModel(id, true, async () => {
+      const item = createGearPreview(id)
+      item.position.y -= new THREE.Box3().setFromObject(item).min.y
+      const root = new THREE.Group()
+      root.add(item)
+      return { root }
+    })
+  }
+
+  private showModel(next: PreviewModel, fitModel: boolean, load: () => Promise<PreviewActor>) {
     this.initialize()
     if (!this.renderer) return
-    const next = appearance === 'storm-dragon' ? appearance : className === 'Mage' ? 'mage' : className === 'Archer' ? 'archer' : 'warrior'
     if (this.model !== next) {
       this.model = next
+      this.modelBounds = null
+      if (this.wearer) this.scene.remove(this.wearer.root)
+      this.wearer = null
+      this.host.dataset.previewState = 'loading'
       let request = this.models.get(next)
       if (!request) {
-        request = next === 'warrior' ? loadCharacter('mixamo-warrior').catch(() => loadCharacter('novice')) : loadCharacter(next)
+        request = load()
         this.models.set(next, request)
       }
       request.then(character => {
         if (this.model !== next) return
-        if (this.wearer) this.scene.remove(this.wearer.root)
         this.wearer = character
+        if (fitModel) {
+          character.pose?.({ clip: 'Idle', time: 0 }, false)
+          character.root.rotation.y = 0
+          this.modelBounds = new THREE.Box3().setFromObject(character.root).getBoundingSphere(new THREE.Sphere())
+        }
         this.scene.add(character.root)
+        delete this.host.dataset.previewState
         this.draw()
       }).catch(() => {
         if (this.model !== next) return
-        this.host.textContent = 'Character model unavailable.'
-        this.unavailable = true
+        this.host.dataset.previewState = 'unavailable'
       })
     }
     this.draw()
@@ -81,15 +114,17 @@ export class CharacterPreview {
     if (!this.renderer || !width || !height || this.unavailable) return
     this.renderer.setSize(width, height, false)
     const dragon = this.model === 'storm-dragon'
-    const horizontal = Math.max(dragon ? 2.25 : 1.02, (dragon ? 1.9 : 1.45) * width / height)
+    const bounds = this.modelBounds
+    const horizontal = bounds ? Math.max(bounds.radius, 0.38) * 1.16 * Math.max(1, width / height)
+      : Math.max(dragon ? 2.25 : 1.02, (dragon ? 1.9 : 1.45) * width / height)
     const vertical = horizontal * height / width
     Object.assign(this.camera, { left: -horizontal, right: horizontal, top: vertical, bottom: -vertical })
-    this.camera.position.set(0, dragon ? 2.85 : 1.65, dragon ? 6 : 5)
-    this.camera.lookAt(0, dragon ? 0.83 : 1.13, dragon ? -0.55 : 0)
+    this.camera.position.set(0, bounds ? bounds.center.y + 0.6 : dragon ? 2.85 : 1.65, bounds ? 9 : dragon ? 6 : 5)
+    this.camera.lookAt(0, bounds ? bounds.center.y : dragon ? 0.83 : 1.13, dragon ? -0.55 : 0)
     this.camera.updateProjectionMatrix()
     if (this.wearer) {
       this.wearer.root.rotation.y = this.angle + (dragon ? 1.25 : 0)
-      this.wearer.pose({ clip: 'Idle', time: 0 }, false)
+      this.wearer.pose?.({ clip: 'Idle', time: 0 }, false)
       this.wearer.equip?.(this.equipment)
     }
     this.renderer.render(this.scene, this.camera)

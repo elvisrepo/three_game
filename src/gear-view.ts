@@ -104,6 +104,10 @@ function modelFor(id: ItemId) {
   return group
 }
 
+export function createGearPreview(id: ItemId) {
+  return modelFor(id).clone(true)
+}
+
 export function attachGear(root: THREE.Object3D) {
   const anchors: Partial<Record<GearSlot, THREE.Group>> = {}
   const applied: Equipment = {}

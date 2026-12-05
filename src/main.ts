@@ -508,6 +508,8 @@ async function start() {
   labLink.hidden = !labAvailable
   const lab = game.spellLab ? createSpellLab(labLink, testCharacter, roster) : null
   const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
+  const catalog = import.meta.env.DEV && game.spellLab
+    ? (await import('./lab-catalog')).createLabCatalog(game, reset) : null
   const editorTrigger = button('open-vfx-editor')
   const vfxEditor = import.meta.env.DEV && game.spellLab
     ? (await import('./vfx-editor')).createVfxEditor(view, editorTrigger) : null
@@ -588,7 +590,7 @@ async function start() {
       && event.type === 'contextmenu' && event.button === -1 && event.clientX <= 1 && event.clientY <= 1
     const click = lostPosition ? pointer : event
     if (!click || (!lostPosition && event.button !== 2) || spellLoadingVisible() || specializationDialog.open
-      || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
+      || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || catalog?.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
     if (click.target instanceof Element && click.target.closest('button, a, dialog, input, select, textarea')) return
     const { clientX, clientY } = click
     const { timeStamp } = event
@@ -646,7 +648,7 @@ async function start() {
   specializationDialog.addEventListener('close', () => game.closeSpecialization())
   window.addEventListener('keydown', event => {
     if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || specializationDialog.open
-      || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
+      || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || catalog?.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
     if (event.key === ' ') {
       event.preventDefault()
       if (!event.repeat) dodge()
@@ -707,7 +709,7 @@ async function start() {
   window.addEventListener('keyup', event => {
     if (pathDrawing?.mode !== 'key' || (event.code || event.key) !== pathDrawing.key) return
     event.preventDefault()
-    if (spellLoadingVisible() || specializationDialog.open || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || cooldownDialog?.open) {
+    if (spellLoadingVisible() || specializationDialog.open || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || catalog?.open || cooldownDialog?.open) {
       cancelPathDrawing()
     } else finishPathDrawing()
   })
@@ -732,7 +734,7 @@ async function start() {
       requestAnimationFrame(frame)
       return
     }
-    const paused = loading || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || cooldownDialog?.open || vfxEditor?.dialog.open
+    const paused = loading || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || catalog?.open || cooldownDialog?.open || vfxEditor?.dialog.open
     if (paused) aiming = null
     if (pathDrawing && (paused || game.phase === 'defeated')) cancelPathDrawing()
     accumulator = paused ? 0 : accumulator + Math.min(0.1, (now - last) / 1000)

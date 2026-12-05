@@ -38,7 +38,7 @@ Use the camps, trail, rock cover, and old stone markers to connect the three les
 | **Item codex and loot filter** | Open **Inventory → Possible Drops** for the Stone Guardian’s items, stats, effects, and odds for the active character. Revisit filtering when drop volume makes sorting a recurring chore. |
 | **Quests** | Guide the player from the Briarfields camps to the Stone Guardian, then back to the City Portal to enter Sunken Crucible. Inside, defeat the five Cinder Sentries to open the lava bridge, cross to Veyr, defeat him, claim his loot, and return through the victory portal. [Sunken Crucible](sunken-crucible.md) |
 | **Camera and spell range** | Keep the fixed-angle camera and zoom. Use the Spell Lab to test range rings and distance markers. Keep Normal Cast previews available in combat. |
-| **Enemy and item testing** | Extend the developer Lab with an enemy and model catalog for spawns, plus an item catalog to inspect and equip test gear. Use these tools to repeat the same encounter or equipment check. |
+| **Enemy and item testing** | In Spell Lab, open **Lab Catalog** to preview enemy and gear models, assemble a yard lineup, and equip gear on the current test character. Restart the encounter to repeat the lineup with the same test gear. [Spell Lab](../../PROJECT-STATUS.md#skill-effects-and-the-spell-lab) |
 | **Browser performance** | Set a baseline desktop or laptop and measure cold load, first-cast warm-up, and the heaviest encounter. Keep the initial payload light by loading encounter assets as needed. |
 
 ## First-chapter playtest

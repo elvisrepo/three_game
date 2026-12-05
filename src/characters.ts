@@ -4,9 +4,18 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { attachGear } from './gear-view'
 import type { Equipment } from './items'
+import type { EnemyKind } from './world'
 
 type Pose = { clip: string; time: number }
 type Kind = 'novice' | 'gate-guard' | 'mixamo-warrior' | 'rune-caster' | 'mage' | 'archer' | 'stone-guardian' | 'furnace-warden' | 'ashwing' | 'veyr' | 'cinder-demon' | 'storm-dragon'
+const enemyModels: Record<EnemyKind, Kind> = {
+  guard: 'gate-guard', scout: 'gate-guard', caster: 'rune-caster', guardian: 'stone-guardian',
+  warden: 'furnace-warden', dragon: 'ashwing', veyr: 'veyr', demon: 'cinder-demon',
+}
+
+export function loadEnemyCharacter(kind: EnemyKind) {
+  return loadCharacter(enemyModels[kind], kind === 'scout')
+}
 
 const dragonPoses: Record<string, readonly [source: string, speed: number]> = {
   Idle: ['Idle1_Base', 1],
