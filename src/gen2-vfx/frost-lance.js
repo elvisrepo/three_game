@@ -1,11 +1,10 @@
-import { Color, DoubleSide, Group, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu'
+import { Color, DoubleSide, MeshStandardNodeMaterial } from 'three/webgpu'
 import {
   attribute, clamp, dot, float, floor, mix, normalView, positionLocal, positionViewDirection, positionWorld,
   smoothstep, uniform,
 } from 'three/tsl'
 import { abilities } from '../abilities'
 import { FrostLance } from '../spell-vfx/FrostLance'
-import { LAYER, setLayerRecursive } from './core/Layers.js'
 import { hash13, ridged, snoise3 } from './shaders/tsl/noise.js'
 
 // Port the original ice surface to TSL. FrostLance still owns the crystal
@@ -40,56 +39,12 @@ function iceMaterial(time) {
 
 const frost = abilities.frostLance
 
-export class LiveFrostLance {
-  constructor(scene) {
-    this.scene = scene
-    this.casts = new Map()
-    this.pool = []
-  }
-
-  begin(cast) {
-    let visual = this.pool.pop()
-    if (!visual) {
-      const group = new Group()
-      const time = uniform(0)
-      const effect = new FrostLance(group, () => iceMaterial(time), time)
-      setLayerRecursive(group, LAYER.VFX)
-      this.scene.add(group)
-      visual = { effect, group, age: 0 }
-    }
-    visual.group.visible = true
-    visual.age = 0
-    visual.effect.cast(new Vector3(cast.origin.x, 0, cast.origin.z),
-      new Vector3(cast.direction.x, 0, cast.direction.z), cast.length, frost.width, frost.speed, cast.lifetime)
-    this.casts.set(cast, visual)
-    return visual
-  }
-
-  release(cast, visual) {
-    visual.effect.clear()
-    visual.group.visible = false
-    this.pool.push(visual)
-    this.casts.delete(cast)
-  }
-
-  update(casts) {
-    for (const [cast, visual] of this.casts) if (!casts.includes(cast)) this.release(cast, visual)
-    for (const cast of casts) {
-      const visual = this.casts.get(cast) ?? this.begin(cast)
-      visual.effect.update(cast.age - visual.age)
-      visual.age = cast.age
-    }
-  }
-
-  prepare(draw) {
-    // Exercise the same instanced material and post passes as a live cast.
-    const cast = { origin: { x: 0, z: 2 }, direction: { x: 0, z: -1 }, length: frost.range,
-      lifetime: frost.duration + frost.range / frost.speed, age: 0.65 }
-    try {
-      this.update([cast])
-      draw()
-    } finally {
-      this.update([])
-    }
+export function createCombatEffect(group) {
+  const time = uniform(0)
+  const effect = new FrostLance(group, () => iceMaterial(time), time)
+  return {
+    cast: (cast, origin, direction) => effect.cast(origin, direction, cast.length, frost.width, frost.speed, cast.lifetime),
+    update: dt => effect.update(dt),
+    clear: () => effect.clear(),
   }
 }

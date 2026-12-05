@@ -1,4 +1,4 @@
-import type { Object3D, OrthographicCamera } from 'three'
+import type { Object3D, OrthographicCamera, Scene } from 'three'
 import type { Gen2Bank } from '../gen2-spells'
 import type { Game } from '../game'
 import type { AbilityCast, AbilityId } from '../abilities'
@@ -6,6 +6,7 @@ import type { AbilityCast, AbilityId } from '../abilities'
 export type PreviewValue = number | string | boolean
 export type PreviewSettings = Record<string, Record<string, PreviewValue>>
 export type PreviewChange = [section: string, key: string, value: PreviewValue]
+export type SharedCombatId = 'frostLance' | 'stormLance'
 
 export type Gen2Runtime = {
   backend: 'WebGPU' | 'WebGL 2'
@@ -24,7 +25,8 @@ export type Gen2Runtime = {
 export type LiveGen2Runtime = Pick<Gen2Runtime, 'backend' | 'canvas' | 'setSize' | 'update' | 'render' | 'hidesEnemy'> & {
   readonly hasActiveCasts: boolean
   readonly hasActiveBankCasts: boolean
-  prepareFrostLance(camera: OrthographicCamera, actors: Object3D[]): Promise<void>
+  prepareCombat(id: SharedCombatId, camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): Promise<void>
+  withCombatLights(scene: Scene, draw: () => void): void
   prepare(bank: Gen2Bank, camera: OrthographicCamera, onProgress: (prepared: number, total: number) => void,
     spells: readonly AbilityId[]): Promise<void>
 }

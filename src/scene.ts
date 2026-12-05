@@ -10,7 +10,7 @@ import type { PathCastingRuntime } from './path-casting-vfx/runtime.js'
 import { AbilityEffects } from './ability-effects'
 import { abilities, type AbilityId } from './abilities'
 import { gen2BankFor, type Gen2Bank } from './gen2-spells'
-import type { LiveGen2Runtime } from './gen2-vfx/runtime.js'
+import type { LiveGen2Runtime, SharedCombatId } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
@@ -252,7 +252,7 @@ export class ArenaView {
   private gen2Loading = Promise.resolve()
   private preparingGen2 = false
   private gen2Prepared = new Set<AbilityId>()
-  private frostLanceShared = false
+  private sharedCombatSpells = new Set<AbilityId>()
   private preparingLabEnemyVfx = false
   private gen2Active: Gen2Bank | undefined
   readonly canvas: HTMLCanvasElement
@@ -427,7 +427,8 @@ export class ArenaView {
       device: typeof device === 'string' ? device : undefined,
       main: this.canvas,
       shared: this.gen2?.canvas,
-      frostBackend: this.frostLanceShared ? this.gen2?.backend : undefined,
+      frostBackend: this.sharedCombatSpells.has('frostLance') ? this.gen2?.backend : undefined,
+      stormBackend: this.sharedCombatSpells.has('stormLance') ? this.gen2?.backend : undefined,
     }
   }
 
@@ -469,14 +470,15 @@ export class ArenaView {
   }
 
   async prepareLabEnemyVfx(spells: readonly AbilityId[], onProgress: (prepared: number, total: number) => void) {
-    const pending = spells.filter(id => (gen2BankFor(id) || id === 'frostLance') && !this.gen2Prepared.has(id))
+    const pending = spells.filter(id => (gen2BankFor(id) || id === 'frostLance' || id === 'stormLance') && !this.gen2Prepared.has(id))
     if (!pending.length) return
     this.preparingLabEnemyVfx = true
     let completed = 0
     try {
-      if (pending.includes('frostLance')) {
-        await this.loadCombat(ready => onProgress(ready, pending.length), ['frostLance'])
-        completed++
+      const combat = pending.filter(id => id === 'frostLance' || id === 'stormLance')
+      if (combat.length) {
+        await this.loadCombat(ready => onProgress(ready, pending.length), combat)
+        completed += combat.length
       }
       for (const bank of ['gen2', 'gen2-vol2'] as const) {
         const ids = pending.filter(id => gen2BankFor(id) === bank)
@@ -494,7 +496,7 @@ export class ArenaView {
     this.gen2Active = bank
   }
 
-  async loadCombat(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[], frostRenderer: 'shared' | 'legacy' = 'shared') {
+  async loadCombat(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[], renderer: 'shared' | 'legacy' = 'shared') {
     if (!import.meta.env.DEV) return
     await this.player.ready
     const camera = this.camera.clone()
@@ -502,27 +504,27 @@ export class ArenaView {
     camera.lookAt(0, 0, 0)
     camera.zoom = 1
     camera.updateProjectionMatrix()
-    const hasFrostLance = frostRenderer === 'shared' && spells.includes('frostLance')
-    const legacy = hasFrostLance ? spells.filter(id => id !== 'frostLance') : spells
+    const shared = renderer === 'shared' ? spells.filter((id): id is SharedCombatId => id === 'frostLance' || id === 'stormLance') : []
+    const legacy = spells.filter(id => !shared.some(spell => spell === id))
     const drawLegacy = () => this.renderer.render(this.scene, camera)
     onProgress(0, spells.length)
-    if (hasFrostLance) {
-      if (!this.gen2Prepared.has('frostLance')) {
+    for (const [index, id] of shared.entries()) {
+      if (!this.gen2Prepared.has(id)) {
         try {
           const actors = [this.player, ...this.enemies]
           await Promise.all(actors.map(actor => actor.ready))
-          await this.queueSharedVfx(runtime => runtime.prepareFrostLance(camera, actors.map(actor => actor.group)))
-          this.frostLanceShared = true
+          await this.queueSharedVfx(runtime => runtime.prepareCombat(id, camera, actors.map(actor => actor.group), this.scene, drawLegacy))
+          this.sharedCombatSpells.add(id)
         } catch (error) {
-          console.warn('Frost Lance is using the legacy effect after shared-renderer preparation failed.', error)
-          await this.abilityEffects.prepare(drawLegacy, () => {}, ['frostLance'])
+          console.warn(abilities[id].name + ' is using the legacy effect after shared-renderer preparation failed.', error)
+          await this.abilityEffects.prepare(drawLegacy, () => {}, [id])
         }
-        this.gen2Prepared.add('frostLance')
+        this.gen2Prepared.add(id)
       }
-      onProgress(1, spells.length)
+      onProgress(index + 1, spells.length)
     }
     if (legacy.length) {
-      await this.abilityEffects.prepare(drawLegacy, prepared => onProgress(prepared + Number(hasFrostLance), spells.length), legacy)
+      await this.abilityEffects.prepare(drawLegacy, prepared => onProgress(prepared + shared.length, spells.length), legacy)
     }
   }
 
@@ -795,7 +797,7 @@ export class ArenaView {
     const hostileCasts = game.spellLab ? game.enemies.flatMap(enemy => enemy.hp ? enemy.labSpells?.book.casts ?? [] : []) : []
     const playerCasts = game.abilityBook.casts
     const casts = hostileCasts.length ? [...playerCasts, ...hostileCasts] : playerCasts
-    this.abilityEffects.update(this.frostLanceShared ? casts.filter(cast => cast.id !== 'frostLance') : casts, time)
+    this.abilityEffects.update(casts.filter(cast => !this.sharedCombatSpells.has(cast.id)), time)
     this.labEnemySpellView?.update(game.enemies)
     const actors = [game.player, ...game.enemies]
     const models = [this.player, ...this.enemies]
@@ -1005,10 +1007,9 @@ export class ArenaView {
     this.renderEnemyHitboxes(game)
     const hostileGen2 = game.spellLab ? game.labGen2Casts : []
     const runtime = this.preparingGen2 ? undefined : this.gen2
-    const hostileShared = this.frostLanceShared
-      ? [...hostileGen2, ...hostileCasts.filter(cast => cast.id === 'frostLance')] : hostileGen2
+    const hostileShared = [...hostileGen2, ...hostileCasts.filter(cast => this.sharedCombatSpells.has(cast.id))]
     runtime?.update(game, simulationDelta, hostileShared)
-    const usesSharedRenderer = (id: AbilityId) => !!gen2BankFor(id) || (this.frostLanceShared && id === 'frostLance')
+    const usesSharedRenderer = (id: AbilityId) => !!gen2BankFor(id) || this.sharedCombatSpells.has(id)
 
     const action = game.playerAction
     const mainEffects = game.stormCasts.length > 0 || game.mageFields.length > 0 || game.projectiles.length > 0
@@ -1027,7 +1028,9 @@ export class ArenaView {
     const overlay = !!mainEffects || !!combatOverlay
     const visibleGen2 = runtime && (runtime.hasActiveCasts || (!!this.gen2Active && !overlay))
     if (this.gen2) this.gen2.canvas.hidden = !visibleGen2
-    if (overlay || !visibleGen2) this.renderMainEffects(game, simulationDelta)
+    if (overlay && runtime && this.sharedCombatSpells.has('stormLance')) {
+      runtime.withCombatLights(this.scene, () => this.renderMainEffects(game, simulationDelta))
+    } else if (overlay || !visibleGen2) this.renderMainEffects(game, simulationDelta)
 
     if (visibleGen2) {
       const actors = this.enemies.filter((model, index) => {

@@ -99,6 +99,8 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
   const element = (id: string) => document.getElementById(id)!
   const status = element('benchmark-status')
   const rows = element('benchmark-rows')
+  const castDetails = element('benchmark-casts') as HTMLDetailsElement
+  const castRows = element('benchmark-cast-rows') as HTMLTableSectionElement
   const run = element('reset') as HTMLButtonElement
   element('game-shell').classList.add('benchmark-layout')
   element('renderer-benchmark').hidden = false
@@ -147,6 +149,7 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
     }
     document.addEventListener('visibilitychange', checkDisplay)
     window.addEventListener('resize', checkDisplay)
+    const castTimings: { scenario: string; cast: number; firstFrame: number; slowest: number; samples: number }[] = []
     try {
       setupEncounter(game, false)
       view = new ArenaView(world, game)
@@ -173,22 +176,28 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
         const graphics = view.benchmarkGraphics()
         const backend = scenario.frost === 'legacy' ? 'WebGL 2' : graphics.frostBackend
         if (!backend) throw new Error('The shared Frost Lance renderer is unavailable in this browser.')
+        if (overlap === 'stormLance' && !graphics.stormBackend) {
+          throw new Error('The shared Storm Lance renderer is unavailable in this browser.')
+        }
         const size = (canvas: HTMLCanvasElement) => canvas.width + ' × ' + canvas.height
         element('benchmark-display').textContent = [
           graphics.device ? 'WebGL device ' + graphics.device : undefined,
           'Main buffer ' + size(graphics.main),
           graphics.shared ? 'Shared buffer ' + size(graphics.shared) : undefined,
         ].filter(Boolean).join(' · ')
-        const samples: number[] = []
-        let castFrame = 0
+        const casts: Awaited<ReturnType<typeof sampleCast>>[] = []
         for (let repeat = 0; repeat < repetitions; repeat++) {
           checkDisplay()
           status.textContent = scenario.name + ' · Cast ' + (repeat + 1) + ' of ' + repetitions
           const sample = await sampleCast(game, view, scenario, signal)
-          if (repeat === 0) castFrame = sample.firstFrame
-          samples.push(...sample.frames)
+          casts.push(sample)
+          castTimings.push({
+            scenario: scenario.name, cast: repeat + 1, firstFrame: sample.firstFrame,
+            slowest: Math.max(...sample.frames), samples: sample.frames.length,
+          })
         }
-        const values = [backend, milliseconds(preparation), milliseconds(castFrame), milliseconds(percentile(samples, 0.5)),
+        const samples = casts.flatMap(cast => cast.frames)
+        const values = [backend, milliseconds(preparation), milliseconds(casts[0].firstFrame), milliseconds(percentile(samples, 0.5)),
           milliseconds(percentile(samples, 0.95)), milliseconds(Math.max(...samples)), String(samples.length)]
         cells.forEach((cell, index) => cell.textContent = values[index])
       }
@@ -200,6 +209,20 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
     } finally {
       document.removeEventListener('visibilitychange', checkDisplay)
       window.removeEventListener('resize', checkDisplay)
+      for (const timing of castTimings) {
+        const row = castRows.insertRow()
+        const label = document.createElement('th')
+        label.scope = 'row'
+        label.textContent = timing.scenario
+        row.append(label)
+        for (const value of [String(timing.cast), milliseconds(timing.firstFrame), milliseconds(timing.slowest), String(timing.samples)]) {
+          row.insertCell().textContent = value
+        }
+      }
+      if (castTimings.length) {
+        castDetails.hidden = false
+        castDetails.open = true
+      }
       element('reset-label').textContent = view ? 'Reset benchmark' : 'Run benchmark'
       run.disabled = false
     }

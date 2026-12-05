@@ -53,6 +53,36 @@ export interface StormPalette {
 
 const STORM_BLUE: StormPalette = { core: 0xffffff, inner: 0xc7ebff, outer: 0x389eff, halo: 0x0a3dc7 };
 
+export interface StormBoltState {
+  origin: THREE.Vector3;
+  target: THREE.Vector3;
+  side: THREE.Vector3;
+  progress: number;
+  fade: number;
+  seed: number;
+  strands: number;
+  age: number;
+}
+
+interface StormBoltPass {
+  material: THREE.Material;
+  sync(state: StormBoltState, palette: StormPalette): void;
+}
+
+function legacyBoltPass(pass: number): StormBoltPass {
+  const material = createLightningMaterial(pass);
+  return {
+    material,
+    sync(state, palette) {
+      material.userData.sync(state);
+      (material.uniforms.uColorCore.value as THREE.Color).setHex(palette.core);
+      (material.uniforms.uColorInner.value as THREE.Color).setHex(palette.inner);
+      (material.uniforms.uColorOuter.value as THREE.Color).setHex(palette.outer);
+      (material.uniforms.uColorHalo.value as THREE.Color).setHex(palette.halo);
+    },
+  };
+}
+
 const NODES = 72;
 const MAX_STRANDS = 24;
 /** Particle garnish thinning vs the sandbox. */
@@ -62,7 +92,7 @@ const ALPHA_POOL = 48;
 
 interface Slot {
   meshes: THREE.Mesh[];
-  materials: THREE.ShaderMaterial[];
+  passes: StormBoltPass[];
   active: boolean;
   age: number;
   front: number;
@@ -126,25 +156,25 @@ export class StormLance {
   private alphaPuffs: Puff[] = [];
   private alphaCursor = 0;
 
-  constructor(scene: THREE.Group) {
+  constructor(scene: THREE.Group, createPass: (pass: number) => StormBoltPass = legacyBoltPass) {
     const geometry = createBoltRibbonGeometry(NODES, MAX_STRANDS);
     geometry.instanceCount = Math.max(1, Math.min(MAX_STRANDS, Math.round(THUNDER.strands)));
     const meshes: THREE.Mesh[] = [];
-    const materials: THREE.ShaderMaterial[] = [];
+    const passes: StormBoltPass[] = [];
     for (const pass of [BoltPass.GLOW, BoltPass.CORE]) {
-      const mat = createLightningMaterial(pass);
-      const mesh = new THREE.Mesh(geometry, mat);
+      const boltPass = createPass(pass);
+      const mesh = new THREE.Mesh(geometry, boltPass.material);
       mesh.frustumCulled = false;
       mesh.visible = false;
       mesh.renderOrder = pass === BoltPass.GLOW ? 11 : 13;
       scene.add(mesh);
       meshes.push(mesh);
-      materials.push(mat);
+      passes.push(boltPass);
     }
     const light = new THREE.PointLight(getColor(THUNDER.lightColor).clone(), 0, THUNDER.lightRadius, 2);
     scene.add(light);
     this.slot = {
-      meshes, materials, active: false, age: 0, front: 0, len: 1, travel: 0, lifetime: 0, boost: 0,
+      meshes, passes, active: false, age: 0, front: 0, len: 1, travel: 0, lifetime: 0, boost: 0,
       seed: 0, impacted: false, palette: STORM_BLUE,
       from: new THREE.Vector3(), to: new THREE.Vector3(), side: new THREE.Vector3(1, 0, 0),
       sparkAcc: 0, moteAcc: 0, smokeAcc: 0, debrisAcc: 0, light,
@@ -171,6 +201,8 @@ export class StormLance {
     this.addPuffs = mkPool(ADD_POOL, true);
     this.alphaPuffs = mkPool(ALPHA_POOL, false);
   }
+
+  get light() { return this.slot.light; }
 
   /** Match the clipped end point and the simulation's strike front. */
   cast(origin: THREE.Vector3, dir: THREE.Vector3, length: number, speed: number, lifetime: number): void {
@@ -274,14 +306,9 @@ export class StormLance {
       fade,
       seed: slot.seed,
       strands,
+      age: slot.age,
     };
-    for (const mat of slot.materials) {
-      mat.userData.sync(state);
-      (mat.uniforms.uColorCore.value as THREE.Color).setHex(slot.palette.core);
-      (mat.uniforms.uColorInner.value as THREE.Color).setHex(slot.palette.inner);
-      (mat.uniforms.uColorOuter.value as THREE.Color).setHex(slot.palette.outer);
-      (mat.uniforms.uColorHalo.value as THREE.Color).setHex(slot.palette.halo);
-    }
+    for (const pass of slot.passes) pass.sync(state, slot.palette);
   }
 
   /** Sparks, motes, smoke and debris shed along the drawn bolt. */

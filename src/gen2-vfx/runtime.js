@@ -10,6 +10,7 @@ import { buildCourtyard } from '../courtyard'
 import { gen2BankFor } from '../gen2-spells'
 import { worldPixelRatio } from '../render-resolution'
 import { LAYER } from './core/Layers.js'
+import { LiveCombatEffect } from './live-combat-effect.js'
 import { Dummies } from './world/Dummies.js'
 import { PlanarReflection } from './world/PlanarReflection.js'
 
@@ -161,6 +162,7 @@ class LiveRuntime {
     this.backend = primary.backend
     this.canvas = primary.canvas
     this.banks = new Map()
+    this.combat = new Map()
     this.elapsed = 0
   }
 
@@ -176,15 +178,35 @@ class LiveRuntime {
     await runtime.prepare(camera, onProgress, spells, this.hasActiveCasts)
   }
 
-  async prepareFrostLance(camera, actors) {
-    if (this.frostLance) return
-    const { LiveFrostLance } = await import('./frost-lance.js')
-    const frostLance = new LiveFrostLance(this.primary.scene)
-    frostLance.prepare(() => {
-      this.primary.render(camera, actors, false, [])
-      this.primary.render(camera, actors, true, [])
-    })
-    this.frostLance = frostLance
+  async prepareCombat(id, camera, actors, mainScene, drawMain) {
+    if (this.combat.has(id)) return
+    const { createCombatEffect } = await (id === 'frostLance' ? import('./frost-lance.js') : import('./storm-lance.js'))
+    const effect = new LiveCombatEffect(this.primary.scene, createCombatEffect)
+    this.combat.set(id, effect)
+    try {
+      effect.prepare(id, () => {
+        this.primary.render(camera, actors, false, [])
+        this.primary.render(camera, actors, true, [])
+        if (id === 'stormLance') this.withCombatLights(mainScene, drawMain)
+      })
+    } catch (error) {
+      this.combat.delete(id)
+      effect.dispose()
+      throw error
+    }
+  }
+
+  withCombatLights(scene, draw) {
+    const lights = []
+    for (const { effect, group } of this.combat.get('stormLance')?.casts.values() ?? []) {
+      if (effect.light.intensity > 0) lights.push({ light: effect.light, group })
+    }
+    try {
+      for (const { light } of lights) scene.add(light)
+      draw()
+    } finally {
+      for (const { light, group } of lights) group.add(light)
+    }
   }
 
   setSize(width, height) {
@@ -195,11 +217,12 @@ class LiveRuntime {
   update(game, delta, hostileCasts) {
     this.elapsed += delta
     for (const runtime of this.banks.values()) runtime.update(game, delta, hostileCasts)
-    this.frostLance?.update([...game.abilityBook.casts, ...hostileCasts].filter(cast => cast.id === 'frostLance'))
+    const casts = [...game.abilityBook.casts, ...hostileCasts]
+    for (const [id, effect] of this.combat) effect.update(casts.filter(cast => cast.id === id))
   }
 
   get hasActiveCasts() {
-    return !!this.frostLance?.casts.size || this.hasActiveBankCasts
+    return [...this.combat.values()].some(effect => effect.casts.size > 0) || this.hasActiveBankCasts
   }
 
   get hasActiveBankCasts() {

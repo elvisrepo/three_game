@@ -259,6 +259,8 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .benchmark-results table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .benchmark-results :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--edge); text-align: right; white-space: nowrap; }
 .benchmark-results tr > :first-child { text-align: left; }
+#benchmark-casts { margin-block: 8px 14px; }
+#benchmark-casts summary { cursor: pointer; padding-block: 5px; }
 #lab-character { max-inline-size: min(13rem, 55vw); }
 .game-dialog {
   width: min(540px, calc(100% - 32px)); max-height: min(700px, calc(100% - 40px));

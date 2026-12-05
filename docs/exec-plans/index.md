@@ -24,6 +24,7 @@ Keep each plan with its baseline, next action, agreed acceptance criteria, and e
 | Status | Plan |
 | --- | --- |
 | Active | [Prepare all Gen 2 first casts](active/gen2-all-spell-warmup.md) |
+| Completed | [Storm Lance renderer migration](completed/storm-lance-shared-renderer.md) |
 | Completed | [Renderer benchmark](completed/renderer-benchmark.md) |
 | Completed | [Spell Lab character picker](completed/spell-lab-character-picker.md) |
 | Completed | [Frost Lance renderer pilot](completed/frost-lance-shared-renderer.md) |
