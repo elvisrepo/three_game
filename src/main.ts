@@ -539,7 +539,7 @@ async function start() {
       return
     }
     const touch = event instanceof PointerEvent && event.pointerType === 'touch'
-    const { point, enemyIndex } = view.pick(event, game, rightClick || touch || !!aiming)
+    const { point, enemyIndex } = view.pick(event, game, rightClick || touch || !!aiming, rightClick)
     const enemy = game.enemies[enemyIndex]
     if (rightClick) {
       event.preventDefault()
@@ -583,7 +583,7 @@ async function start() {
     cancelPathDrawing()
     aiming = null
   })
-  let secondaryPress: { x: number; y: number; at: number } | undefined
+  let secondaryPress: number | undefined
   function handleSecondaryClick(event: MouseEvent) {
     // Chrome can send a mouse context-menu event with placeholder coordinates.
     const lostPosition = event instanceof PointerEvent && event.pointerType === 'mouse'
@@ -599,13 +599,12 @@ async function start() {
     if (event.type === 'contextmenu') {
       const press = secondaryPress
       secondaryPress = undefined
-      // Chrome can dispatch both events for a single secondary click.
-      if (press && timeStamp - press.at < 750
-        && Math.abs(clientX - press.x) <= 1 && Math.abs(clientY - press.y) <= 1) return
+      // A context-menu event can follow the mouse press with different coordinates.
+      event.preventDefault()
+      if (press !== undefined && timeStamp - press < 750) return
     } else {
-      secondaryPress = { x: clientX, y: clientY, at: timeStamp }
+      secondaryPress = timeStamp
     }
-    if (lostPosition) event.preventDefault()
     if (pathDrawing) cancelPathDrawing()
     else handleWorldClick(click, true)
   }

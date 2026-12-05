@@ -14,7 +14,7 @@ import type { Gen2Runtime } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
-import { crucibleReturnPortal, regions, type EnemyKind, type Zone } from './world'
+import { crucibleReturnPortal, isBossEnemy, regions, type EnemyKind, type Zone } from './world'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
 import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
@@ -566,7 +566,7 @@ export class ArenaView {
     return this.ray.intersectObject(portal.hit, true).length > 0
   }
 
-  pick(event: MouseEvent, game: Game, targetEnemies = true) {
+  pick(event: MouseEvent, game: Game, targetEnemies = true, attackAssist = false) {
     this.aimRay(event)
     const hit = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3())
     const actors = targetEnemies ? this.enemies.map(enemy => enemy.group) : []
@@ -574,24 +574,31 @@ export class ArenaView {
     const [enemyHit] = this.ray.intersectObjects(living, true)
     let root: THREE.Object3D | null = enemyHit?.object ?? null
     while (root && root.parent !== this.scene) root = root.parent
-    if (!root && living.length) root = this.pickEnemyNearRay(living)
-    return { point: hit ? { x: hit.x, z: hit.z } : null, enemyIndex: root ? actors.indexOf(root as THREE.Group) : -1 }
+    const enemyIndex = root ? actors.indexOf(root as THREE.Group)
+      : living.length ? this.pickEnemyNearRay(actors, game, attackAssist) : -1
+    return { point: hit ? { x: hit.x, z: hit.z } : null, enemyIndex }
   }
 
-  private pickEnemyNearRay(actors: THREE.Group[]) {
-    // A body-sized hit area covers gaps between animated limbs and equipment.
+  private pickEnemyNearRay(actors: THREE.Group[], game: Game, attackAssist: boolean) {
+    // Use a small screen-space margin for basic attacks so zoom does not change click tolerance.
+    const padding = attackAssist && this.canvas.clientHeight
+      ? 7 * (this.camera.top - this.camera.bottom) / (this.camera.zoom * this.canvas.clientHeight) : 0
     const feet = new THREE.Vector3()
     const head = new THREE.Vector3()
-    let closest: THREE.Group | null = null
-    let nearestDistanceSquared = 0.5 ** 2
-    for (const actor of actors) {
+    let closest = -1
+    let nearestDistanceSquared = Infinity
+    for (const [index, actor] of actors.entries()) {
+      const enemy = game.enemies[index]
+      if (!actor.visible || !enemy?.hp) continue
+      const large = attackAssist && isBossEnemy(enemy.kind)
+      const radius = (large ? 0.72 : 0.5) + padding
       actor.getWorldPosition(feet)
-      head.copy(feet).y += 1.5
+      head.copy(feet).y += large ? 2.4 : 1.5
       feet.y += 0.15
       const distanceSquared = this.ray.ray.distanceSqToSegment(feet, head)
-      if (distanceSquared >= nearestDistanceSquared) continue
+      if (distanceSquared >= radius ** 2 || distanceSquared >= nearestDistanceSquared) continue
       nearestDistanceSquared = distanceSquared
-      closest = actor
+      closest = index
     }
     return closest
   }
