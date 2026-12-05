@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { isBossEnemy, type EnemyKind } from './world'
 
 export type TargetHitbox = { radius: number; bottom: number; top: number }
+export type TargetHitboxScale = Readonly<{ width: number; height: number }>
 
 export function enemyTargetHitbox(kind: EnemyKind, attackAssist: boolean, worldPerPixel: number): TargetHitbox {
   const large = attackAssist && isBossEnemy(kind)

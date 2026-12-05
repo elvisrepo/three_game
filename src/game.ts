@@ -12,15 +12,18 @@ import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { contactDistance, deadeyeRange, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
 import { blinkLanding, frostField, heading, wildfire, type MageField } from './mage'
 import { abilities, AbilityBook, type AbilityId } from './abilities'
+import { labEnemyLimits, LabEnemySpells, type LabEnemyBuild } from './lab-enemy-spells'
 import { stormKeys, stormPower, stormRun, stormSkills, type StormCast, type StormSkill } from './storm-dragon'
 import type { Snapshot, XpRate } from './saves'
 
 type Actor = { position: Point; hp: number; maxHp: number; facing: number; flash: number; swing: number; moving: boolean }
-type Enemy = Actor & EnemyDefinition & {
+type LabEnemyDefinition = EnemyDefinition & { build?: LabEnemyBuild }
+type Enemy = Actor & LabEnemyDefinition & {
   active: boolean
   cooldown: number; strike: Strike | null; path: Point[]; repath: number; slowed: number; stagger: number
   lastPattern?: Strike['pattern']
   burn: number; burnTicks: number; burnClock: number; rooted: number
+  labSpells?: LabEnemySpells
 }
 export type MageEffectKind = 'arcane-cast' | 'bolt-impact' | 'mage-blink'
 type StandardEffectKind = 'attack' | 'cleave' | 'burst' | 'enemy' | 'rune' | 'frost' | 'rush' | 'arcane' | 'sweep' | 'slam'
@@ -34,10 +37,11 @@ export type Effect = ({ kind: MageEffectKind } | { kind: StandardEffectKind | 'c
 const fieldClearXp = 50
 export const manaRules = { maximum: 100, regeneration: 6, cost: { cleave: 15, burst: 25, mastery: 30, specialization: 35 } } as const
 export const dodgeRules = { range: 3.4, duration: 0.24, cooldown: 2.5 } as const
-const makeEnemy = (definition: EnemyDefinition): Enemy => ({
+const makeEnemy = (definition: LabEnemyDefinition): Enemy => ({
   ...definition, position: { ...definition.position }, hp: definition.maxHp, facing: 0,
   flash: 0, swing: 0, moving: false, active: false, strike: null, cooldown: 0.4, path: [],
   repath: 0, slowed: 0, stagger: 0, burn: 0, burnTicks: 0, burnClock: 0, rooted: 0,
+  labSpells: definition.build?.spells.length ? new LabEnemySpells(definition.id, definition.build.spells) : undefined,
 })
 const labSpawnPoints: Point[] = [
   { x: 0, z: -4.5 }, { x: -7.5, z: -4.5 }, { x: 7.5, z: -4.5 }, { x: 0, z: -7.7 },
@@ -133,17 +137,20 @@ export class Game {
   private counterReady = false
   heatLanes: HeatLane[] = []
   heatRemaining = 0
-  crucibleSeal: { center: Point; remaining: number; nextPulse: number } | null = null
+  crucibleSeal: { center: Point; remaining: number; nextPulse: number; source?: Enemy } | null = null
   private crucibleArenaEntered = false
   masteryCooldown = 0
   private heatTick = 0
+  private heatSource?: Enemy
   private wardenWaves = 0
   inventory: Inventory = {}
   characterId = campaignId()
   pendingLootClaims: Loot[] = []
   equipment: Equipment = {}
   private labStartingEquipment: Equipment = {}
-  private labEnemies: EnemyDefinition[] = regions.yard.enemies
+  private labEnemies: LabEnemyDefinition[] = regions.yard.enemies
+  private labSlow = 0
+  private labRoot = 0
   unclaimedLoot: Loot[] = []
   gearRevision = 0
   trinketCooldown = 0
@@ -236,18 +243,31 @@ export class Game {
   get usesCampaignSaves() { return !this.spellLab && !this.crucibleClass }
 
   get labLineup() { return this.labEnemies.map(enemy => enemy.name) }
+  get labRoster() { return this.labEnemies.map(({ name, maxHp, build }) => ({ name, maxHp, build })) }
   get usesCustomLabEnemies() { return this.spellLab && this.labEnemies !== regions.yard.enemies }
 
-  addLabEnemy(definition: EnemyDefinition) {
+  addLabEnemy(definition: EnemyDefinition, count = 1, stats?: LabEnemyBuild & { hp: number }) {
     if (!this.spellLab) return 'Enemy spawning is available in Spell Lab.'
-    if (this.labEnemies.length >= labSpawnPoints.length) return 'The yard holds up to eight selected enemies.'
-    if (isBossEnemy(definition.kind) && this.labEnemies.some(enemy => isBossEnemy(enemy.kind))) {
-      return 'Clear the yard or restore the default roster before adding another boss.'
+    if (!Number.isInteger(count) || count < 1 || count + this.labEnemies.length > labSpawnPoints.length) {
+      return 'The yard holds up to eight enemies. Choose a smaller group or clear the yard.'
     }
-    const position = labSpawnPoints.map(point => this.region.navigation.walkablePoint(point))
-      .find(point => this.labEnemies.every(enemy => distance(point, enemy.position) > 1.2))
-    if (!position) return 'There is no open spawn point.'
-    this.labEnemies = [...this.labEnemies, { ...definition, id: 'lab-' + this.labEnemies.length, position, xp: 0 }]
+    if (isBossEnemy(definition.kind) && (count > 1 || this.labEnemies.some(enemy => isBossEnemy(enemy.kind)))) {
+      return 'The yard supports one boss at a time.'
+    }
+    const valid = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max
+    if (stats && (!valid(stats.hp, 1, labEnemyLimits.hp) || !valid(stats.armor, 0, labEnemyLimits.armor)
+      || !valid(stats.damagePercent, 0, labEnemyLimits.damagePercent) || stats.spells.length > labEnemyLimits.spells
+      || stats.spells.some(id => !Object.hasOwn(abilities, id)))) return 'Enter valid stats and spells before spawning.'
+    const build = stats && { armor: stats.armor, damagePercent: stats.damagePercent,
+      nativeAttacks: stats.nativeAttacks, spells: [...new Set(stats.spells)] }
+    const lineup = [...this.labEnemies]
+    const points = labSpawnPoints.map(point => this.region.navigation.walkablePoint(point))
+    for (let i = 0; i < count; i++) {
+      const position = points.find(point => lineup.every(enemy => distance(point, enemy.position) > 1.2))
+      if (!position) return 'There are too few open spawn points for that group.'
+      lineup.push({ ...definition, id: 'lab-' + lineup.length, position, xp: 0, maxHp: stats?.hp ?? definition.maxHp, build })
+    }
+    this.labEnemies = lineup
     return null
   }
 
@@ -317,7 +337,7 @@ export class Game {
   }
 
   hitCinematicTarget(enemy: Game['enemies'][number]) {
-    if (this.spellLab && this.enemies.includes(enemy) && enemy.hp) this.hurtEnemy(enemy, enemy.hp, false)
+    if (this.spellLab && this.enemies.includes(enemy) && enemy.hp) this.hurtEnemy(enemy, enemy.hp, false, true)
   }
 
   private stopChannel() {
@@ -668,6 +688,7 @@ export class Game {
     Object.assign(this.player, { position: { ...spawn }, hp: this.player.maxHp, facing: Math.PI, flash: 0, swing: 0, moving: false })
     this.mana = manaRules.maximum
     this.dodgeCooldown = 0
+    this.labSlow = this.labRoot = 0
     const resumeFirstFieldClear = zone === 'field' && !this.fieldClearedBefore
     this.enemies = (this.spellLab && zone === 'yard' ? this.labEnemies : this.region.enemies)
       .filter(enemy => !roomCleared && (!resumeFirstFieldClear || !this.defeatedField.has(enemy.id)))
@@ -676,6 +697,7 @@ export class Game {
     this.guardianSequence = 0
     this.wardenWaves = 0
     this.heatLanes = []
+    this.heatSource = undefined
     this.crucibleSeal = null
     this.crucibleArenaEntered = false
     this.heatRemaining = this.heatTick = this.masteryCooldown = 0
@@ -1171,12 +1193,13 @@ export class Game {
     return this.gearBonuses[spell ? 'Intelligence' : 'Strength']
   }
 
-  private hurtEnemy(enemy: Enemy, damage: number, direct = true) {
+  private hurtEnemy(enemy: Enemy, damage: number, direct = true, ignoresArmor = false) {
     if (!enemy.hp) return
     enemy.active = true
     enemy.flash = 0.17
     const extra = direct && this.passive === 'Chill damage' && enemy.slowed > 0 ? 7 : 0
-    enemy.hp = Math.max(0, enemy.hp - damage - extra)
+    const armor = (enemy.build?.armor ?? 0) + (enemy.labSpells?.buff?.id === 'magicBoost' ? 12 : 0)
+    enemy.hp = Math.max(0, enemy.hp - (armor && !ignoresArmor && damage > 0 ? Math.max(1, damage - armor) : damage) - extra)
     if (enemy.kind === 'warden') {
       if (enemy.hp) this.summonCinderlings(enemy)
       else {
@@ -1186,6 +1209,7 @@ export class Game {
     }
     if (enemy.hp) return
     enemy.strike = null
+    if (enemy.labSpells) enemy.labSpells.warning = null
     enemy.moving = false
     if (this.target === enemy) {
       this.target = null
@@ -1284,11 +1308,17 @@ export class Game {
     if (this.heatTick > 0) return
     this.heatTick = heat.interval
     if (this.heatLanes.some(lane => laneContains(lane, this.player.position))) {
-      this.injurePlayer(heat.damage, 'The heated floor')
+      this.injurePlayer(heat.damage, 'The heated floor', this.heatSource)
     }
   }
 
   private injurePlayer(rawDamage: number, source: string, attacker?: Enemy) {
+    if (attacker?.build) {
+      const boost = attacker.labSpells?.buff?.id === 'fireBoost' ? 1.3 : 1
+      rawDamage *= attacker.build.damagePercent / 100 * boost
+      if (rawDamage <= 0) return
+      rawDamage = Math.max(1, Math.round(rawDamage))
+    }
     const action = this.playerAction
     if (action?.kind === 'dodge') {
       if (!action.evadedHit) this.playCue?.('dodge-evade')
@@ -1347,6 +1377,8 @@ export class Game {
     this.mana = Math.min(manaRules.maximum, this.mana + manaRules.regeneration * dt)
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt)
     this.abilityBook.step(dt, this.abilityWorld)
+    this.labSlow = Math.max(0, this.labSlow - dt)
+    this.labRoot = Math.max(0, this.labRoot - dt)
     this.retreatHold = Math.max(0, this.retreatHold - dt)
     this.specializationCooldown = Math.max(0, this.specializationCooldown - dt)
     this.riposteTime = Math.max(0, this.riposteTime - dt)
@@ -1377,7 +1409,7 @@ export class Game {
         this.chaseRefresh = 0.2
       }
     }
-    walk(player, this.path, 6.1 * dt)
+    if (!this.labRoot) walk(player, this.path, 6.1 * (this.labSlow ? 0.6 : 1) * dt)
     if (this.zone === 'crucible' && this.phase === 'fighting' && !this.crucibleArenaEntered && !this.crucibleGateClosed
       && player.position.z < crucibleBridge.far) {
       this.crucibleArenaEntered = true
@@ -1397,7 +1429,7 @@ export class Game {
       if (seal.remaining <= 0) this.crucibleSeal = null
       else if (seal.nextPulse <= 0) {
         seal.nextPulse += crucibleTiming.pulse
-        if (distance(player.position, seal.center) <= crucibleMarkRadius) this.injurePlayer(crucibleDamage.pulse, 'The burning seal')
+        if (distance(player.position, seal.center) <= crucibleMarkRadius) this.injurePlayer(crucibleDamage.pulse, 'The burning seal', seal.source)
       }
     }
     if (!player.hp) return
@@ -1443,8 +1475,10 @@ export class Game {
     enemy.slowed = Math.max(0, enemy.slowed - dt)
     enemy.rooted = Math.max(0, enemy.rooted - dt)
     enemy.stagger = Math.max(0, enemy.stagger - dt)
-    if (enemy.stagger > 0) return
-    if (enemy.kind === 'veyr') {
+    if (enemy.labSpells && this.stepLabEnemySpells(enemy, dt)) return
+    if (enemy.stagger > 0 || !player.hp) return
+    const nativeAttacks = enemy.build?.nativeAttacks !== false
+    if (nativeAttacks && enemy.kind === 'veyr') {
       this.stepVeyr(enemy, dt, gap)
       return
     }
@@ -1465,6 +1499,7 @@ export class Game {
       enemy.lastPattern = strike.pattern
       if (strike.pattern === 'heat' && strike.lanes) {
         this.heatLanes = strike.lanes
+        this.heatSource = enemy.build ? enemy : undefined
         this.heatRemaining = heat.duration
         this.heatTick = 0.22
         this.notice = 'The marked lanes are burning.'
@@ -1480,9 +1515,10 @@ export class Game {
       return
     }
     enemy.cooldown = Math.max(0, enemy.cooldown - dt)
-    if (gap <= (dragon ? 9.3 : guardian ? 6.7 : caster ? 7.2 : scout ? 1.6 : 2.15) && clearLine(enemy.position, player.position)) {
+    if (gap <= (nativeAttacks ? (dragon ? 9.3 : guardian ? 6.7 : caster ? 7.2 : scout ? 1.6 : 2.15) : 2.15)
+      && clearLine(enemy.position, player.position)) {
       face(enemy, player.position)
-      if (enemy.cooldown > 0) return
+      if (!nativeAttacks || enemy.cooldown > 0) return
       if (guardian) {
         if (dragon) {
           enemy.strike = dragonStrike(enemy.position, enemy.facing, player.position, this.guardianSequence++, walkablePoint)
@@ -1533,7 +1569,42 @@ export class Game {
       enemy.path = findPath(enemy.position, player.position)
       enemy.repath = 0.25
     }
-    walk(enemy, enemy.path, (guardian ? 1.9 : caster ? 2.25 : scout || demon ? 3.9 : 3.05) * (enemy.slowed > 0 ? 0.45 : 1) * dt)
+    const haste = enemy.labSpells?.buff?.id === 'electricBoost' ? 1.35 : 1
+    walk(enemy, enemy.path, (guardian ? 1.9 : caster ? 2.25 : scout || demon ? 3.9 : 3.05) * (enemy.slowed > 0 ? 0.45 : 1) * haste * dt)
+  }
+
+  private stepLabEnemySpells(enemy: Enemy, dt: number) {
+    const spells = enemy.labSpells!
+    const { player } = this
+    const { clearShot, walkablePoint } = this.region.navigation
+    const world: Parameters<AbilityBook['cast']>[4] = {
+      clearShot, walkablePoint,
+      enemies: () => [{ id: 'player', hp: player.hp, position: player.position, radius: 0 }],
+      hit: (_, damage, status) => {
+        if (!player.hp || enemy.build?.damagePercent === 0) return
+        const dodging = this.dodging
+        this.injurePlayer(damage, enemy.name, enemy)
+        if (!dodging && player.hp) {
+          this.labSlow = Math.max(this.labSlow, status?.slow ?? 0)
+          this.labRoot = Math.max(this.labRoot, status?.root ?? 0)
+        }
+      },
+    }
+    spells.step(dt, world)
+    if (enemy.stagger > 0 || !player.hp) {
+      spells.warning = null
+      return false
+    }
+    if (spells.warning) {
+      if (spells.release(dt, world)) enemy.swing = 0.32
+      return true
+    }
+    if (spells.book.channeling) return true
+    if (enemy.strike || enemy.swing > 0 || !spells.begin(enemy.position, player.position, world)) return false
+    enemy.active = true
+    face(enemy, player.position)
+    this.notice = enemy.name + ' is casting ' + abilities[spells.warning!.id].name + '.'
+    return true
   }
 
   private stepVeyr(enemy: Enemy, dt: number, gap: number) {
@@ -1551,15 +1622,16 @@ export class Game {
       enemy.strike = null
       enemy.lastPattern = strike.pattern
       enemy.swing = crucibleTiming.release
+      const source = enemy.build ? enemy : undefined
       if (strike.beam) {
         enemy.cooldown = crucibleTiming.afterBeam
         this.effect(strike.beam.end, strike.radius, 'crucible-beam', strike.beam.origin)
-        if (beamContains(strike.beam, player) && clearShot(strike.beam.origin, player)) this.injurePlayer(strike.damage, 'Crucible Beam')
+        if (beamContains(strike.beam, player) && clearShot(strike.beam.origin, player)) this.injurePlayer(strike.damage, 'Crucible Beam', source)
       } else {
         enemy.cooldown = crucibleTiming.recovery
-        this.crucibleSeal = { center: strike.center, remaining: crucibleTiming.recovery, nextPulse: crucibleTiming.pulse }
+        this.crucibleSeal = { center: strike.center, remaining: crucibleTiming.recovery, nextPulse: crucibleTiming.pulse, source }
         this.notice = 'Veyr is recovering. The marked pier is still burning.'
-        if (strikeContains(strike, player)) this.injurePlayer(strike.damage, 'Burning Seal')
+        if (strikeContains(strike, player)) this.injurePlayer(strike.damage, 'Burning Seal', source)
       }
       return
     }

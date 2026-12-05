@@ -70,6 +70,8 @@ In the north camp playtest, check whether moving behind the rock makes the Hexer
 
 Quick Cast is the default. A hotkey uses the cursor to aim a projectile, place a ground effect, or pick an enemy. Self-casts fire from the hotkey alone. Select Normal Cast in Settings to preview aimed skills and confirm with left-click. Clicking an aimed skill’s HUD button also opens its preview. Touch can tap the arena to move or attack and tap again to confirm aimed skills.
 
+**Settings → Arena cursor** offers Crosshair, Classic Arrow, Gold Gauntlet, Runic Diamond, and High Contrast with previews. Crosshair is the default. The selected style applies to movement and aiming in Campaign and Spell Lab and is saved on the current browser.
+
 The development Spell Lab shows the selected character’s class skills above the showcase spells. Mastery and specialization appear when the copied build has unlocked them. They use **Z** and **X** in the Lab so the bank can keep its number keys. Class skills use normal mana and cooldown rules, and showcase spells keep their independent shortcuts. A practice retry restores the encounter and resets Storm Dragon’s fragment counter.
 
 ## Camera controls

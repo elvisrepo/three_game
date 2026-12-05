@@ -1,7 +1,10 @@
+import { abilities, abilityIds, type AbilityId } from './abilities'
 import { CharacterPreview } from './character-preview'
 import type { Game } from './game'
+import { gen2BankFor } from './gen2-spells'
 import { itemEffect, statsText } from './inventory'
 import { canEquipItem, gearSlots, isItemId, itemDefinition, items } from './items'
+import { labEnemyLimits } from './lab-enemy-spells'
 import type { ArenaView } from './scene'
 import { fieldGuardian, isBossEnemy, regions } from './world'
 
@@ -9,6 +12,16 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 const enemies = new Map([fieldGuardian, ...Object.values(regions).flatMap(region => region.enemies)]
   .map(enemy => [enemy.name, enemy] as const))
 const enemyNames = [...enemies.keys()].sort((a, b) => a.localeCompare(b))
+const spellGroups = new Map<string, AbilityId[]>()
+for (const id of abilityIds) {
+  const shape = abilities[id].shape
+  const bank = shape === 'cinematic' ? 'Cinematic' : shape === 'linear-ext' ? 'Linear Ext'
+    : shape === 'drawn-path' ? 'Path Casting' : shape === 'gen2' ? gen2BankFor(id) === 'gen2-vol2' ? 'Gen 2 · Vol. 2' : 'Gen 2'
+      : 'Combat'
+  const group = spellGroups.get(bank) ?? []
+  group.push(id)
+  spellGroups.set(bank, group)
+}
 const gear = Object.keys(items).filter(isItemId).map(id => {
   const item = itemDefinition(id)
   const stats = statsText(item.stats)
@@ -23,10 +36,27 @@ export function createLabCatalog(game: Game, view: ArenaView, restart: () => voi
   const enemyTab = button('lab-catalog-enemies')
   const itemTab = button('lab-catalog-items')
   const enemyPanel = element('lab-enemy-panel')
+  const hitboxPanel = element('lab-hitbox-panel')
   const itemPanel = element('lab-item-panel')
   const enemySelect = element<HTMLSelectElement>('lab-enemy-select')
   const enemyDetails = element('lab-enemy-details')
   const hitboxToggle = element<HTMLInputElement>('lab-show-hitbox')
+  const hitboxWidth = element<HTMLInputElement>('lab-hitbox-width')
+  const hitboxHeight = element<HTMLInputElement>('lab-hitbox-height')
+  const hitboxWidthValue = element<HTMLOutputElement>('lab-hitbox-width-value')
+  const hitboxHeightValue = element<HTMLOutputElement>('lab-hitbox-height-value')
+  const resetHitbox = button('lab-reset-hitbox')
+  const count = element<HTMLInputElement>('lab-enemy-count')
+  const hp = element<HTMLInputElement>('lab-enemy-hp')
+  const armor = element<HTMLInputElement>('lab-enemy-armor')
+  const damage = element<HTMLInputElement>('lab-enemy-damage')
+  const native = element<HTMLInputElement>('lab-enemy-native')
+  const spellSearch = element<HTMLInputElement>('lab-enemy-spell-search')
+  const spellSelect = element<HTMLSelectElement>('lab-enemy-spell')
+  const addSpell = button('lab-add-enemy-spell')
+  const spawn = button('lab-spawn-enemy')
+  const assignedSpells = element('lab-enemy-spells')
+  const spells: AbilityId[] = []
   const itemSelect = element<HTMLSelectElement>('lab-item-select')
   const search = element<HTMLInputElement>('lab-item-search')
   const equip = button('lab-equip-item')
@@ -39,12 +69,78 @@ export function createLabCatalog(game: Game, view: ArenaView, restart: () => voi
 
   enemySelect.replaceChildren(...enemyNames.map(name => new Option(name)))
   enemySelect.value = 'Gate Guard'
+  function selectEnemy() {
+    const enemy = enemies.get(enemySelect.value)
+    if (!enemy) return
+    hp.value = String(enemy.maxHp)
+    count.max = String(isBossEnemy(enemy.kind) ? 1 : labEnemyLimits.count)
+    if (count.valueAsNumber > Number(count.max)) count.value = count.max
+    renderEnemy()
+  }
+  hp.value = String(enemies.get(enemySelect.value)!.maxHp)
+  count.max = String(labEnemyLimits.count)
+
+  function updateSpawnLabel() {
+    spawn.textContent = count.valueAsNumber > 1 ? 'Spawn ' + count.value + ' enemies' : 'Spawn enemy'
+  }
+
+  function renderSpellPicker() {
+    const selected = spellSelect.value
+    const query = spellSearch.value.trim().toLowerCase()
+    spellSelect.replaceChildren(...Array.from(spellGroups, ([bank, ids]) => {
+      const group = document.createElement('optgroup')
+      group.label = bank
+      group.append(...ids.filter(id => !spells.includes(id) && (bank + ' ' + abilities[id].name).toLowerCase().includes(query))
+        .map(id => new Option(abilities[id].icon + ' ' + abilities[id].name, id)))
+      return group
+    }).filter(group => group.children.length))
+    if (Array.from(spellSelect.options).some(option => option.value === selected)) spellSelect.value = selected
+    if (!spellSelect.options.length) spellSelect.add(new Option('No matching spells', ''))
+    spellSelect.disabled = !spellSelect.value
+    addSpell.disabled = !spellSelect.value || spells.length >= labEnemyLimits.spells
+  }
+
+  function renderAssignedSpells() {
+    assignedSpells.replaceChildren(...spells.map(id => {
+      const row = document.createElement('li')
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'reset'
+      remove.textContent = abilities[id].name + ' ×'
+      remove.setAttribute('aria-label', 'Remove ' + abilities[id].name)
+      remove.addEventListener('click', () => {
+        spells.splice(spells.indexOf(id), 1)
+        renderAssignedSpells()
+        spellSearch.focus()
+      })
+      row.append(remove)
+      return row
+    }))
+    renderSpellPicker()
+  }
+  renderSpellPicker()
 
   function renderEnemy() {
     const enemy = enemies.get(enemySelect.value)
     if (!enemy) return
-    enemyDetails.textContent = (isBossEnemy(enemy.kind) ? 'Boss' : 'Enemy') + ' · ' + enemy.maxHp + ' HP'
-    roster.textContent = game.labLineup.join(', ') || 'Empty'
+    enemyDetails.textContent = (isBossEnemy(enemy.kind) ? 'Boss' : 'Enemy') + ' · Base health ' + enemy.maxHp + ' HP'
+    const { width = 1, height = 1 } = view.labHitboxScale(enemy.kind) ?? {}
+    hitboxWidth.value = String(width)
+    hitboxHeight.value = String(height)
+    hitboxWidthValue.value = '×' + width.toFixed(2)
+    hitboxHeightValue.value = '×' + height.toFixed(2)
+    resetHitbox.disabled = width === 1 && height === 1
+    const groups = new Map<string, number>()
+    for (const { name, maxHp, build } of game.labRoster) {
+      const details = build ? [
+        maxHp + ' HP', build.armor + ' armor', build.damagePercent + '% damage',
+        ...build.spells.map(id => abilities[id].name),
+      ] : []
+      const label = details.length ? name + ' (' + details.join(' · ') + ')' : name
+      groups.set(label, (groups.get(label) ?? 0) + 1)
+    }
+    roster.textContent = Array.from(groups, ([label, quantity]) => quantity > 1 ? quantity + ' × ' + label : label).join(', ') || 'Empty'
+    updateSpawnLabel()
     previewHost.hidden = false
     previewHost.setAttribute('aria-label', enemy.name + (hitboxToggle.checked ? ' with right-click targeting hitbox' : ' model preview'))
     preview.updateEnemy(enemy.kind, hitboxToggle.checked ? () => view.attackHitbox(enemy.kind) : undefined)
@@ -105,6 +201,7 @@ export function createLabCatalog(game: Game, view: ArenaView, restart: () => voi
     enemyTab.setAttribute('aria-pressed', String(!items))
     itemTab.setAttribute('aria-pressed', String(items))
     enemyPanel.hidden = items
+    hitboxPanel.hidden = items
     itemPanel.hidden = !items
     if (items) filterItems()
     else renderEnemy()
@@ -119,20 +216,50 @@ export function createLabCatalog(game: Game, view: ArenaView, restart: () => voi
   dialog.querySelector('button[data-close]')!.addEventListener('click', () => dialog.close())
   enemyTab.addEventListener('click', () => switchTo(false))
   itemTab.addEventListener('click', () => switchTo(true))
-  enemySelect.addEventListener('change', renderEnemy)
+  enemySelect.addEventListener('change', selectEnemy)
+  count.addEventListener('input', updateSpawnLabel)
+  spellSearch.addEventListener('input', renderSpellPicker)
+  addSpell.addEventListener('click', () => {
+    const id = spellSelect.value as AbilityId
+    if (!Object.hasOwn(abilities, id) || spells.length >= labEnemyLimits.spells || spells.includes(id)) return
+    spells.push(id)
+    renderAssignedSpells()
+    if (addSpell.disabled) spellSearch.focus()
+  })
   hitboxToggle.addEventListener('change', () => {
     view.showEnemyHitboxes(hitboxToggle.checked)
     renderEnemy()
+  })
+  function resizeHitbox() {
+    const enemy = enemies.get(enemySelect.value)
+    if (!enemy) return
+    view.setLabHitboxScale(enemy.kind, { width: hitboxWidth.valueAsNumber, height: hitboxHeight.valueAsNumber })
+    hitboxToggle.checked = true
+    view.showEnemyHitboxes(true)
+    renderEnemy()
+  }
+  hitboxWidth.addEventListener('input', resizeHitbox)
+  hitboxHeight.addEventListener('input', resizeHitbox)
+  resetHitbox.addEventListener('click', () => {
+    const enemy = enemies.get(enemySelect.value)
+    if (!enemy) return
+    view.setLabHitboxScale(enemy.kind)
+    renderEnemy()
+    hitboxWidth.focus()
   })
   itemSelect.addEventListener('change', renderItems)
   search.addEventListener('input', filterItems)
   button('lab-catalog-left').addEventListener('click', () => preview.rotate(-1))
   button('lab-catalog-right').addEventListener('click', () => preview.rotate(1))
-  button('lab-spawn-enemy').addEventListener('click', () => {
+  spawn.addEventListener('click', () => {
     const enemy = enemies.get(enemySelect.value)
-    if (!enemy) return
-    const problem = game.addLabEnemy(enemy)
-    status.textContent = problem ?? 'Added ' + enemy.name + ' and restarted the encounter.'
+    if (!enemy || [count, hp, armor, damage].some(field => !field.reportValidity())) return
+    const quantity = count.valueAsNumber
+    const problem = game.addLabEnemy(enemy, quantity, {
+      hp: hp.valueAsNumber, armor: armor.valueAsNumber, damagePercent: damage.valueAsNumber,
+      nativeAttacks: native.checked, spells,
+    })
+    status.textContent = problem ?? 'Spawned ' + quantity + ' × ' + enemy.name + ' and restarted the encounter.'
     if (problem) return
     restart()
     renderEnemy()

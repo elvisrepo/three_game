@@ -1,3 +1,4 @@
+import { cursorStyles, type CursorStyle } from './cursors'
 import { Game } from './game'
 import { kits, levelFor, type ClassName } from './progression'
 import { openSaves, readCastMode, readRate, readSnapshot, xpRates, type SaveSlot, type Snapshot, type VaultMove } from './saves'
@@ -14,6 +15,8 @@ export async function createMenu(game: Game, resetView: () => void) {
   const rate = element<HTMLSelectElement>('xp-rate')
   const fps = element<HTMLInputElement>('show-fps')
   const casting = element<HTMLSelectElement>('cast-mode')
+  const cursorOptions = element('cursor-options')
+  const world = element('world')
   const saveStatus = element('save-status')
   const settingsStatus = element('settings-status')
   const list = element('save-list')
@@ -38,13 +41,15 @@ export async function createMenu(game: Game, resetView: () => void) {
   let retryAt = 0
   let savePending = false
   let needsCharacter = game.usesCampaignSaves
+  let cursorStyle: CursorStyle = 'crosshair'
 
   try {
     storage = await openSaves()
-    const { snapshot, xpRate, showFps, castMode } = await storage.readStartup(game.usesCampaignSaves)
+    const { snapshot, xpRate, showFps, castMode, cursorStyle: savedCursorStyle } = await storage.readStartup(game.usesCampaignSaves)
     game.xpRate = xpRate
     fps.checked = showFps
     casting.value = castMode
+    cursorStyle = savedCursorStyle
     if (snapshot) {
       game.restore(snapshot)
       needsCharacter = false
@@ -55,10 +60,36 @@ export async function createMenu(game: Game, resetView: () => void) {
     storage = null
   }
   rate.value = String(game.xpRate)
-  element('xp-settings').hidden = !game.usesCampaignSaves
-  element('cast-settings').hidden = game.spellLab
 
   const store = storage
+  function applyCursor(style: CursorStyle) {
+    const { image, x, y, fallback } = cursorStyles[style]
+    world.style.setProperty('--arena-cursor', `url("${image}") ${x} ${y}, ${fallback}`)
+  }
+
+  for (const style of Object.keys(cursorStyles) as CursorStyle[]) {
+    const { label, image } = cursorStyles[style]
+    const choice = document.createElement('label')
+    choice.className = 'cursor-choice'
+    const radio = document.createElement('input')
+    radio.type = 'radio'
+    radio.name = 'cursor-style'
+    radio.value = style
+    radio.checked = style === cursorStyle
+    radio.addEventListener('change', () => {
+      applyCursor(style)
+      store?.updateSettings({ cursorStyle: style }).catch(() => {
+        settingsStatus.textContent = 'Could not keep this setting after reload.'
+      })
+    })
+    const preview = document.createElement('img')
+    preview.src = image
+    preview.alt = ''
+    choice.append(radio, preview, label)
+    cursorOptions.append(choice)
+  }
+  applyCursor(cursorStyle)
+
   const unavailable = 'Browser storage is unavailable. Named checkpoints cannot be saved here.'
   async function persistProgress() {
     if (!store || !game.usesCampaignSaves || needsCharacter) return
@@ -282,7 +313,7 @@ export async function createMenu(game: Game, resetView: () => void) {
   settings.querySelector('button[data-close]')!.addEventListener('click', () => settings.close())
   rate.addEventListener('change', () => {
     game.xpRate = readRate(Number(rate.value))
-    settingsStatus.textContent = 'New XP is earned at ×' + game.xpRate + '.'
+    settingsStatus.textContent = 'New Campaign XP is earned at ×' + game.xpRate + '.'
     store?.updateSettings({ xpRate: game.xpRate }).catch(() => { settingsStatus.textContent = 'Could not keep this setting after reload.' })
   })
   fps.addEventListener('change', () => {

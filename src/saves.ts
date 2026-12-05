@@ -1,3 +1,4 @@
+import { readCursorStyle, type CursorStyle } from './cursors'
 import { dungeonXp, hasGuardianClear, isSpecialization, masteryLevel, firstDungeonLevel, levelFor, maxXp, firstDungeonXp,
   specializationLevel, specializations, type ClassName, type Specialization } from './progression'
 import { inDungeon, regions, type Zone } from './world'
@@ -30,7 +31,7 @@ type CharacterSave = { kind: 'character'; id: string; label: string; snapshot: S
 type Vault = { kind: 'vault'; id: 'vault'; inventory: Inventory }
 export type VaultMove = { item: ItemId; direction: 'deposit' | 'withdraw' }
 export type CastMode = 'quick' | 'normal'
-type Settings = { xpRate: XpRate; showFps: boolean; castMode: CastMode }
+type Settings = { xpRate: XpRate; showFps: boolean; castMode: CastMode; cursorStyle: CursorStyle }
 type RecordData = SaveSlot
   | CharacterSave | Vault
   | { kind: 'continue'; id: 'continue'; snapshot: Snapshot }
@@ -45,7 +46,12 @@ export function readCastMode(value: unknown): CastMode {
 }
 
 function readSettings(settings?: Partial<Settings>): Settings {
-  return { xpRate: readRate(settings?.xpRate), showFps: settings?.showFps === true, castMode: readCastMode(settings?.castMode) }
+  return {
+    xpRate: readRate(settings?.xpRate),
+    showFps: settings?.showFps === true,
+    castMode: readCastMode(settings?.castMode),
+    cursorStyle: readCursorStyle(settings?.cursorStyle),
+  }
 }
 
 export function readSnapshot(value: unknown): Snapshot | null {

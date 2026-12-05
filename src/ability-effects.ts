@@ -90,7 +90,7 @@ function isCombatAbility(id: AbilityId): id is keyof typeof drivers {
 
 export class AbilityEffects {
   readonly group = new THREE.Group()
-  private readonly models = new Map<AbilityId, EffectModel>()
+  private readonly models = new Map<string, EffectModel>()
   private readonly origin = new THREE.Vector3()
   private readonly direction = new THREE.Vector3()
 
@@ -136,12 +136,13 @@ export class AbilityEffects {
     for (const model of this.models.values()) model.group.visible = false
     for (const cast of casts) {
       if (!isCombatAbility(cast.id)) continue
-      let model = this.models.get(cast.id)
+      const key = cast.casterId ? cast.casterId + ':' + cast.id : cast.id
+      let model = this.models.get(key)
       if (!model) {
         const group = new THREE.Group()
         model = { group, driver: drivers[cast.id](group), cast: null, age: 0 }
         this.group.add(group)
-        this.models.set(cast.id, model)
+        this.models.set(key, model)
       }
       if (model.cast !== cast) {
         if (model.cast) model.driver.clear()

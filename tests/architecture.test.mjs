@@ -11,6 +11,7 @@ const vite = await createServer({
 after(() => vite.close())
 
 const { dodgeRules, Game, manaRules } = await vite.ssrLoadModule('/src/game.ts')
+const { abilities, abilityIds } = await vite.ssrLoadModule('/src/abilities.ts')
 const { gen2BankFor, gen2SpellIds, gen2Vol2SpellIds } = await vite.ssrLoadModule('/src/gen2-spells.ts')
 const { readSnapshot } = await vite.ssrLoadModule('/src/saves.ts')
 const { possibleDungeonDrops, rollDungeonLoot } = await vite.ssrLoadModule('/src/items.ts')
@@ -24,6 +25,49 @@ function restore(overrides, game = new Game()) {
   if (overrides.zone === 'yard') game.enter('yard')
   return game
 }
+
+test('G6: customized Lab groups spawn atomically and keep their builds on restart', () => {
+  const lab = new Game(true)
+  const [guard] = regions.yard.enemies
+  const build = { hp: 240, armor: 13, damagePercent: 50, nativeAttacks: false, spells: ['frostLance', 'inkKraken'] }
+  assert.ok(lab.addLabEnemy(guard, 5, build))
+  assert.equal(lab.labRoster.length, 4)
+  lab.setDefaultLabEnemies(false)
+  assert.ok(lab.addLabEnemy(regions.crucible.enemies[0], 2, build))
+  assert.equal(lab.labRoster.length, 0)
+  assert.equal(lab.addLabEnemy(guard, 3, build), null)
+  build.spells.length = 0
+  lab.returnToSpawn()
+  assert.equal(new Set(lab.enemies.map(enemy => JSON.stringify(enemy.position))).size, 3)
+  assert.ok(lab.enemies.every(enemy => enemy.hp === 240 && enemy.build.spells.length === 2))
+  lab.hurtEnemy(lab.enemies[0], 30)
+  assert.equal(lab.enemies[0].hp, 223)
+  lab.returnToSpawn()
+  assert.ok(lab.enemies.every(enemy => enemy.hp === 240 && !enemy.labSpells.warning))
+})
+
+test('G6: enemies can cast every Spell Lab spell with a warning and a hostile effect', () => {
+  const [guard] = regions.yard.enemies
+  for (const id of abilityIds) {
+    const lab = new Game(true)
+    lab.setDefaultLabEnemies(false)
+    assert.equal(lab.addLabEnemy(guard, 1, { hp: 100, armor: 0, damagePercent: 50, nativeAttacks: false, spells: [id] }), null)
+    lab.returnToSpawn()
+    const [enemy] = lab.enemies
+    lab.player.position = { x: 0, z: 0 }
+    const startHp = lab.player.hp
+    lab.step(1 / 60)
+    assert.equal(enemy.labSpells.warning?.id, id)
+    assert.equal(lab.player.hp, startHp)
+    if (id === 'glacialCrown') lab.player.position.x += 2.2
+    for (let i = 0; i < 101; i++) lab.step(1 / 60)
+    if (abilities[id].aim === 'self') assert.equal(enemy.labSpells.buff?.id, id)
+    else assert.ok(lab.player.hp < startHp, id + ' hits a player who stays in its danger area')
+    if (id === 'frostLance') assert.equal(startHp - lab.player.hp, 14)
+    assert.equal(enemy.strike, null)
+    assert.equal(lab.abilityBook.casts.length, 0)
+  }
+})
 
 test('G3: Stone Guardian drop odds match the weighted roll for each class', () => {
   for (const className of ['Warrior', 'Mage', 'Archer']) {

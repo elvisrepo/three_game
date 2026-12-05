@@ -38,19 +38,27 @@
       <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>FLOODGATE</span></div>
       <div class="top-actions">
         <a id="spell-lab-link" class="reset" href="?spell-lab" hidden>Spell Lab</a>
-        <div id="spell-lab-banks" class="spell-lab-banks" role="group" aria-label="Spell collection" hidden>
-          <button id="spell-lab-combat" class="reset" type="button">Combat</button>
-          <button id="spell-lab-path-casting" class="reset" type="button">Path Casting</button>
-          <button id="spell-lab-cinematic" class="reset" type="button">Cinematic</button>
-          <button id="spell-lab-linear-ext" class="reset" type="button">Linear Ext</button>
-          <button id="spell-lab-gen2" class="reset" type="button">Gen 2</button>
-          <button id="spell-lab-gen2-vol2" class="reset" type="button">Gen 2 · Vol. 2</button>
-        </div>
+        <details id="spell-lab-banks" class="lab-toolbar-menu" hidden>
+          <summary class="reset">Bank<span id="active-spell-bank">Combat</span></summary>
+          <div class="lab-toolbar-options">
+            <button id="spell-lab-combat" class="reset" type="button">Combat</button>
+            <button id="spell-lab-path-casting" class="reset" type="button">Path Casting</button>
+            <button id="spell-lab-cinematic" class="reset" type="button">Cinematic</button>
+            <button id="spell-lab-linear-ext" class="reset" type="button">Linear Ext</button>
+            <button id="spell-lab-gen2" class="reset" type="button">Gen 2</button>
+            <button id="spell-lab-gen2-vol2" class="reset" type="button">Gen 2 · Vol. 2</button>
+          </div>
+        </details>
         <button id="show-spell-banks" class="reset" type="button" hidden>Spell Banks</button>
-        <button id="open-test-loadout" class="reset" type="button" aria-haspopup="dialog" hidden>Test Loadout</button>
-        <button id="open-lab-catalog" class="reset" type="button" aria-haspopup="dialog" hidden>Lab Catalog</button>
-        <button id="open-lab-cooldowns" class="reset" type="button" aria-haspopup="dialog" hidden>Cooldowns</button>
-        <button id="open-vfx-editor" class="reset" type="button" aria-haspopup="dialog" hidden>VFX Editor</button>
+        <details id="spell-lab-tools" class="lab-toolbar-menu" hidden>
+          <summary class="reset">Lab Tools</summary>
+          <div class="lab-toolbar-options">
+            <button id="open-test-loadout" class="reset" type="button" aria-haspopup="dialog" hidden>Test Loadout</button>
+            <button id="open-lab-catalog" class="reset" type="button" aria-haspopup="dialog" hidden>Lab Catalog</button>
+            <button id="open-lab-cooldowns" class="reset" type="button" aria-haspopup="dialog" hidden>Cooldowns</button>
+            <button id="open-vfx-editor" class="reset" type="button" aria-haspopup="dialog" hidden>VFX Editor</button>
+          </div>
+        </details>
         <button id="open-inventory" class="reset" type="button">Inventory</button>
         <button id="open-vault" class="reset" type="button" hidden>City Vault</button>
         <button id="open-specialization" class="reset" type="button" aria-haspopup="dialog" hidden>Specialization</button>
@@ -192,8 +200,23 @@
         <section id="lab-enemy-panel" aria-label="Enemy controls">
           <label>Enemy <select id="lab-enemy-select"></select></label>
           <p id="lab-enemy-details" class="dialog-note"></p>
-          <label class="lab-hitbox-option"><input type="checkbox" id="lab-show-hitbox" aria-describedby="lab-hitbox-note"> Show hitbox</label>
-          <p id="lab-hitbox-note" class="dialog-note">The outline shows right-click targeting assist. Direct clicks on the model also count.</p>
+          <fieldset class="lab-enemy-build">
+            <legend>Spawn setup</legend>
+            <div class="lab-enemy-stats">
+              <label>Count <input id="lab-enemy-count" type="number" min="1" value="1" required></label>
+              <label>Health <input id="lab-enemy-hp" type="number" min="1" max="10000" required></label>
+              <label>Armor <input id="lab-enemy-armor" type="number" min="0" max="500" value="0" required></label>
+              <label>Damage % <input id="lab-enemy-damage" type="number" min="0" max="300" value="100" required></label>
+            </div>
+            <label class="lab-hitbox-option"><input id="lab-enemy-native" type="checkbox" checked> Use native attacks</label>
+            <label>Find a spell <input id="lab-enemy-spell-search" type="search" placeholder="Name or spell bank"></label>
+            <div class="lab-enemy-spell-picker">
+              <select id="lab-enemy-spell" aria-label="Enemy spell"></select>
+              <button class="reset" id="lab-add-enemy-spell" type="button">Add spell</button>
+            </div>
+            <ul class="lab-enemy-spells" id="lab-enemy-spells" aria-label="Assigned spells"></ul>
+            <p class="dialog-note">Assign up to eight spells. Showcase spells use hostile practice effects.</p>
+          </fieldset>
           <div class="lab-catalog-actions">
             <button class="reset" type="button" id="lab-spawn-enemy">Spawn enemy</button>
             <button class="reset" type="button" id="lab-clear-enemies">Clear yard</button>
@@ -221,6 +244,20 @@
           <button class="reset" type="button" id="lab-catalog-left" aria-label="Rotate model left">←</button>
           <button class="reset" type="button" id="lab-catalog-right" aria-label="Rotate model right">→</button>
         </div>
+        <section id="lab-hitbox-panel" aria-label="Targeting hitbox">
+          <label class="lab-hitbox-option"><input type="checkbox" id="lab-show-hitbox" aria-describedby="lab-hitbox-note"> Show hitbox</label>
+          <p id="lab-hitbox-note" class="dialog-note">Right-click targeting assist for this enemy type in the yard. Direct clicks on the model also count.</p>
+          <fieldset class="lab-hitbox-size">
+            <legend>Hitbox size</legend>
+            <label for="lab-hitbox-width">Width</label>
+            <input id="lab-hitbox-width" type="range" min="0.5" max="2" step="0.05" value="1">
+            <output id="lab-hitbox-width-value" for="lab-hitbox-width">×1.00</output>
+            <label for="lab-hitbox-height">Height</label>
+            <input id="lab-hitbox-height" type="range" min="0.5" max="2" step="0.05" value="1">
+            <output id="lab-hitbox-height-value" for="lab-hitbox-height">×1.00</output>
+            <button class="reset" type="button" id="lab-reset-hitbox">Reset size</button>
+          </fieldset>
+        </section>
       </div>
     </div>
   </dialog>
@@ -363,7 +400,7 @@
       <button class="reset" type="button" data-close aria-label="Close settings">✕</button>
     </div>
     <div id="xp-settings">
-      <p class="dialog-note">The XP rate applies to new XP earned across all save slots on this browser.</p>
+      <p class="dialog-note">The XP rate applies to new Campaign XP across all save slots on this browser.</p>
       <label for="xp-rate">Experience rate</label>
       <select id="xp-rate"></select>
     </div>
@@ -373,8 +410,12 @@
         <option value="quick">Quick Cast</option>
         <option value="normal">Normal Cast</option>
       </select>
-      <p id="cast-mode-help" class="dialog-note">Quick Cast aims with your cursor. Normal Cast previews aimed abilities and uses left-click to confirm.</p>
+      <p id="cast-mode-help" class="dialog-note">Quick Cast aims class abilities with your cursor. Normal Cast previews aimed abilities and uses left-click to confirm.</p>
     </div>
+    <fieldset class="cursor-settings">
+      <legend>Arena cursor</legend>
+      <div id="cursor-options" class="cursor-options"></div>
+    </fieldset>
     <label class="checkbox-setting"><input id="show-fps" type="checkbox"> Show FPS counter</label>
     <p id="settings-status" class="dialog-note" role="status"></p>
   </dialog>

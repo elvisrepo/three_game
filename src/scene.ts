@@ -15,7 +15,8 @@ import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
 import { crucibleReturnPortal, regions, type EnemyKind, type Zone } from './world'
-import { enemyTargetHitbox, TargetHitboxView } from './target-hitbox'
+import { enemyTargetHitbox, TargetHitboxView, type TargetHitboxScale } from './target-hitbox'
+import { LabEnemySpellView } from './lab-enemy-spell-view'
 import { snare } from './archery'
 import type { HeatLane } from './pumpworks'
 import { breathHalfAngle, dragonClip, dragonTiming } from './dragon'
@@ -189,6 +190,7 @@ export class ArenaView {
   private enemies: ReturnType<typeof fighter>[] = []
   private priorEnemies: Game['enemies'] | null = null
   private enemyHitboxes?: THREE.Group
+  private labHitboxScales = new Map<EnemyKind, TargetHitboxScale>()
   private zone: Zone | null = null
   private strikes: Marker[]
   private sweep = marker(0xff7548, sweepHalfAngle * 2)
@@ -218,6 +220,7 @@ export class ArenaView {
   private crucibleEffects?: CrucibleEffects
   private mageEffects = new MageEffects()
   private abilityEffects = new AbilityEffects()
+  private labEnemySpellView?: LabEnemySpellView
   private facing = facingMarker()
   private selection = marker(0xf4bb7f)
   private feet = marker(0xb8edaa)
@@ -252,6 +255,10 @@ export class ArenaView {
 
   constructor(private host: HTMLElement, game: Game) {
     this.scene.add(this.mageEffects.group, this.abilityEffects.group, this.facing)
+    if (game.spellLab) {
+      this.labEnemySpellView = new LabEnemySpellView()
+      this.scene.add(this.labEnemySpellView.group)
+    }
     this.scene.background = new THREE.Color(0x182025)
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
     this.renderer.shadowMap.enabled = true
@@ -586,8 +593,20 @@ export class ArenaView {
       ? (this.camera.top - this.camera.bottom) / (this.camera.zoom * this.canvas.clientHeight) : 0
   }
 
-  attackHitbox(kind: EnemyKind) {
-    return enemyTargetHitbox(kind, true, this.worldPerPixel)
+  attackHitbox(kind: EnemyKind, worldPerPixel = this.worldPerPixel) {
+    const { radius, bottom, top } = enemyTargetHitbox(kind, true, worldPerPixel)
+    const scale = this.labHitboxScales.get(kind)
+    return scale ? { radius: radius * scale.width, bottom, top: bottom + (top - bottom) * scale.height }
+      : { radius, bottom, top }
+  }
+
+  labHitboxScale(kind: EnemyKind) {
+    return this.labHitboxScales.get(kind)
+  }
+
+  setLabHitboxScale(kind: EnemyKind, scale?: TargetHitboxScale) {
+    if (scale) this.labHitboxScales.set(kind, scale)
+    else this.labHitboxScales.delete(kind)
   }
 
   showEnemyHitboxes(visible: boolean) {
@@ -622,7 +641,8 @@ export class ArenaView {
     for (const [index, actor] of actors.entries()) {
       const enemy = game.enemies[index]
       if (!actor.visible || !enemy?.hp) continue
-      const { radius, bottom, top } = enemyTargetHitbox(enemy.kind, attackAssist, worldPerPixel)
+      const { radius, bottom, top } = attackAssist ? this.attackHitbox(enemy.kind, worldPerPixel)
+        : enemyTargetHitbox(enemy.kind, false, worldPerPixel)
       actor.getWorldPosition(feet)
       head.copy(feet).y += top
       feet.y += bottom
@@ -709,7 +729,9 @@ export class ArenaView {
     }
     this.renderArchery(game, time)
     this.mageEffects.update(game, time)
-    this.abilityEffects.update(game.abilityBook.casts, time)
+    const hostileCasts = game.spellLab ? game.enemies.flatMap(enemy => enemy.hp ? enemy.labSpells?.book.casts ?? [] : []) : []
+    this.abilityEffects.update(hostileCasts.length ? [...game.abilityBook.casts, ...hostileCasts] : game.abilityBook.casts, time)
+    this.labEnemySpellView?.update(game.enemies)
     const actors = [game.player, ...game.enemies]
     const models = [this.player, ...this.enemies]
     models.forEach((model, index) => {
@@ -724,6 +746,7 @@ export class ArenaView {
       if (character) {
         const enemy = game.enemies[index - 1]
         const strike = enemy?.strike
+        const warning = enemy?.labSpells?.warning
         const action = index === 0 ? game.playerAction : null
         let pose = character.loop(actor.moving ? 'Run' : 'Idle', time + index * 0.17)
         if (model.fellAt !== null) pose = { clip: 'Die', time: time - model.fellAt }
@@ -733,6 +756,7 @@ export class ArenaView {
             : strike.pattern === 'sweep' ? 'SweepWindup' : strike.pattern === 'sigils' || strike.pattern === 'boiler' || strike.pattern === 'crucible-mark' ? 'SigilWindup' : 'Windup')
           pose = { clip, time: sourceTime * (1 - strike.remaining / strike.duration) }
         }
+        else if (warning) pose = { clip: 'Windup', time: warning.duration - warning.remaining }
         else if (action) pose = {
           clip: action.kind === 'dodge' && game.appearance === 'storm-dragon' ? 'Dodge'
             : action.kind === 'mage-cast' && action.clip ? action.clip : playerMoves[action.kind].clip,
@@ -922,7 +946,7 @@ export class ArenaView {
         || action?.kind === 'storm-flight' || action?.kind === 'dodge' || action?.kind === 'cleave'
         || action?.kind === 'burst' || action?.kind === 'deadeye'
       const bankCasting = game.abilityBook.casts.some(cast => gen2BankFor(cast.id) === this.gen2Active)
-      const enemyVisuals = game.usesCustomLabEnemies
+      const enemyVisuals = hostileCasts.length > 0 || game.usesCustomLabEnemies
         && (game.enemies.some(enemy => enemy.strike) || game.heatLanes.length > 0 || !!game.crucibleSeal)
       gen2.canvas.hidden = (classVisuals || enemyVisuals) && !bankCasting
       if (gen2.canvas.hidden) {
@@ -934,7 +958,8 @@ export class ArenaView {
         return !gen2.hidesEnemy(game.enemies[index].id)
       }).map(model => model.group)
       gen2.render(this.camera, [this.player.group, this.feet.group, this.destination.group,
-        this.facing, this.selection.group, ...actors, ...(this.enemyHitboxes?.visible ? [this.enemyHitboxes] : [])])
+        this.facing, this.selection.group, ...actors, ...(this.enemyHitboxes?.visible ? [this.enemyHitboxes] : []),
+        ...(this.labEnemySpellView ? [this.labEnemySpellView.group] : [])])
       // Picking and HUD projection continue to use the WebGL camera.
       this.camera.updateMatrixWorld()
       return

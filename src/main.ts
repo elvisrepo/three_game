@@ -647,6 +647,8 @@ async function start() {
   specializationDialog.addEventListener('close', () => game.closeSpecialization())
   window.addEventListener('keydown', event => {
     if (spellLoadingVisible() || event.ctrlKey || event.altKey || event.metaKey || specializationDialog.open
+      || event.target instanceof Element && (event.target.closest('.lab-toolbar-menu[open]')
+        || event.key === ' ' && event.target.closest('.lab-toolbar-menu summary'))
       || game.portalOpen || menu.paused || inventory.paused || vault.paused || veyrGuide.open || lab?.dialog.open || catalog?.open || cooldownDialog?.open || vfxEditor?.dialog.open) return
     if (event.key === ' ') {
       event.preventDefault()
@@ -867,7 +869,32 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
   for (const id of ['level-label', 'xp-value', 'xp-progress']) html(id).parentElement!.hidden = true
   document.querySelector<HTMLElement>('.controls')!.hidden = true
   const bar = html('spell-lab-bar')
-  const bankBar = html('spell-lab-banks')
+  const bankMenu = html('spell-lab-banks') as HTMLDetailsElement
+  const toolsMenu = html('spell-lab-tools') as HTMLDetailsElement
+  const bankTrigger = bankMenu.querySelector('summary')!
+  const activeBank = html('active-spell-bank')
+  toolsMenu.hidden = false
+  for (const menu of [bankMenu, toolsMenu]) {
+    const trigger = menu.querySelector('summary')!
+    menu.addEventListener('click', event => {
+      if (!(event.target instanceof Element) || !event.target.closest('.lab-toolbar-options button')) return
+      menu.open = false
+      trigger.focus({ preventScroll: true })
+    }, { capture: true })
+    menu.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !menu.open) return
+      event.preventDefault()
+      event.stopPropagation()
+      menu.open = false
+      trigger.focus({ preventScroll: true })
+    })
+    menu.addEventListener('focusout', event => {
+      if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) menu.open = false
+    })
+    document.addEventListener('click', event => {
+      if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false
+    })
+  }
   const showBanks = button('show-spell-banks')
   const backFromLoading = html('spell-loading-back')
   const testBar = html('test-spell-bar')
@@ -948,7 +975,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
   }
 
   function updateSlots() {
-    bar.hidden = bankBar.hidden = loadout
+    bar.hidden = bankMenu.hidden = loadout
     testBar.hidden = showBanks.hidden = !loadout
     html('test-loadout-empty').hidden = testSpells.length > 0
     backFromLoading.textContent = loadout ? 'Back to Test Loadout' : 'Back to Combat'
@@ -1005,6 +1032,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
       for (const cast of game.abilityBook.casts) game.abilityBook.finish(cast)
     }
     labBank = bank
+    setText(activeBank, loadingBankNames[bank])
     for (const { bank: name, control } of banks) control.setAttribute('aria-pressed', String(bank === name))
     bar.classList.toggle('extended', bank !== 'combat')
     for (const { id, control } of controls) control.hidden = bankFor(id) !== bank
@@ -1076,7 +1104,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     history.replaceState(history.state, '', url)
     updateSlots()
     selectBank('combat')
-    if (!loadingRequest) button('spell-lab-combat').focus()
+    if (!loadingRequest) bankTrigger.focus()
   })
   const characterSelect = html('test-character') as HTMLSelectElement
   const search = html('test-spell-search') as HTMLInputElement
@@ -1184,7 +1212,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
       return true
     },
     reveal() {
-      const focus = loadout ? openLoadout : button('spell-lab-' + labBank)
+      const focus = loadout ? showBanks : bankTrigger
       focus.focus({ preventScroll: true })
       const action = afterReveal
       afterReveal = undefined

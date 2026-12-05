@@ -60,10 +60,10 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .reset { display: flex; align-items: center; gap: 10px; padding: 7px 9px 7px 12px; font-size: .82rem; }
 .reset:hover, .zoom:hover { background: #334033; }
 .arena { flex: 1 0 180px; position: relative; isolation: isolate; border: 1px solid #425045; border-radius: 11px 11px 0 0; overflow: hidden; background: #171e18; }
-#world { position: absolute; inset: 0; }
+#world { position: absolute; inset: 0; cursor: var(--arena-cursor, auto); }
 #world canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #world .gen2-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#world.aiming { cursor: crosshair; }
+#world.aiming { cursor: var(--arena-cursor, crosshair); }
 .encounter, .target, .feed, .fps-counter { position: absolute; padding: 10px 12px; border: 1px solid #475346; border-radius: 6px; background: #172019ee; pointer-events: none; font-size: .78rem; }
 .fps-counter { top: 14px; right: 14px; min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; z-index: 1; }
 .encounter { top: 14px; left: 14px; display: flex; align-items: center; gap: 9px; color: #c7d0c2; }
@@ -176,12 +176,28 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
   #test-loadout { padding: 14px; }
   .test-loadout-fields { gap: 8px; }
 }
-.spell-lab-banks { display: flex; flex-wrap: wrap; gap: 3px; }
-@media (max-width: 880px) {
-  .top-actions:has(.spell-lab-banks:not([hidden])) { gap: 4px; }
-  .spell-lab-banks button { padding-inline: 7px; font-size: .78rem; }
+.lab-toolbar-menu { position: relative; }
+.lab-toolbar-menu summary { cursor: pointer; list-style: none; gap: 7px; }
+.lab-toolbar-menu summary::-webkit-details-marker { display: none; }
+.lab-toolbar-menu summary:focus-visible { outline: 2px solid #d8ecbf; outline-offset: 3px; }
+.lab-toolbar-menu summary::after {
+  content: ""; width: 6px; height: 6px; margin: -3px 2px 0 2px;
+  border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg);
 }
-.spell-lab-banks button[aria-pressed="true"] { border-color: #8ab187; color: #d9f3cc; }
+.lab-toolbar-menu[open] summary { border-color: #8ab187; background: #2b3c2e; }
+#active-spell-bank { color: #d9f3cc; }
+.lab-toolbar-options {
+  position: absolute; z-index: 10; top: calc(100% + 6px); inset-inline-start: 0;
+  display: grid; gap: 2px; min-width: 164px; width: max-content; padding: 5px;
+  border: 1px solid #536651; border-radius: 8px; background: var(--panel); box-shadow: 0 10px 22px #0b120d80;
+}
+#spell-lab-tools .lab-toolbar-options { inset-inline: auto 0; }
+@media (max-width: 300px) {
+  #spell-lab-tools .lab-toolbar-options { inset-inline: 0 auto; }
+}
+.lab-toolbar-options .reset { border-color: transparent; background: transparent; padding: 7px 9px; }
+.lab-toolbar-options .reset:hover { background: #334033; }
+.lab-toolbar-options .reset[aria-pressed="true"] { color: #d9f3cc; background: #2b3c2e; border-color: #536651; }
 .spell-lab-bar.extended { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .lab-cooldown-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .lab-cooldown-values input { width: 100%; margin-top: 5px; border: 1px solid #526451; border-radius: 5px;
@@ -247,6 +263,18 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .game-dialog label { display: block; margin-bottom: 6px; font-size: .8rem; color: #c4cdbf; }
 .game-dialog .checkbox-setting { display: flex; align-items: center; gap: 8px; margin-top: 16px; cursor: pointer; }
 #cast-settings { margin-top: 14px; }
+.cursor-settings { border: 0; margin: 16px 0 0; padding: 0; min-inline-size: 0; }
+.cursor-settings legend { padding: 0; margin-bottom: 8px; font-size: .8rem; color: #c4cdbf; }
+.cursor-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 6px; }
+.game-dialog .cursor-choice {
+  display: grid; grid-template-rows: 40px auto; justify-items: center; align-content: start;
+  gap: 4px; margin: 0; padding: 6px 4px; position: relative; text-align: center;
+  background: #131b14; border: 1px solid #536651; border-radius: 5px; cursor: pointer;
+}
+.cursor-choice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.cursor-choice img { display: block; align-self: center; }
+.game-dialog .cursor-choice:has(input:checked) { background: #2b3929; border-color: var(--green); color: #efeade; }
+.cursor-choice:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
 .checkbox-setting input { margin: 0; accent-color: var(--green); }
 .save-form-row, .slot-actions { display: flex; align-items: center; gap: 8px; }
 .save-form-row input { flex: 1; min-width: 0; }
@@ -422,7 +450,7 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .portal-destinations li > div:first-child { display: grid; gap: 4px; }
 .portal-destinations li > div:first-child span { color: #bac9ce; font-size: .76rem; }
 
-.lab-catalog { width: min(790px, calc(100% - 32px)); }
+.lab-catalog { width: min(790px, calc(100% - 32px)); max-height: min(790px, calc(100% - 40px)); }
 .lab-catalog-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
 .lab-catalog-actions button[aria-pressed="true"] { border-color: var(--green); }
 .lab-catalog-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
@@ -430,7 +458,31 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 .lab-catalog-layout select, .lab-catalog-layout input[type="search"] { display: block; width: 100%; margin-top: 5px; }
 .lab-catalog-layout .lab-hitbox-option { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .lab-hitbox-option input { margin: 0; accent-color: var(--green); }
+#lab-hitbox-panel { margin-top: 12px; }
 #lab-hitbox-note { margin-top: 4px; }
+.lab-hitbox-size {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: center;
+  border: 1px solid #405341; border-radius: 5px; margin: 0; padding: 8px 10px; min-inline-size: 0;
+}
+.lab-hitbox-size legend, .lab-hitbox-size output { color: #c4cdbf; font-size: .8rem; }
+.game-dialog .lab-hitbox-size label { margin: 0; }
+.lab-hitbox-size input { width: 100%; min-width: 0; margin: 0; accent-color: var(--green); }
+.lab-hitbox-size output { font-variant-numeric: tabular-nums; }
+.lab-hitbox-size button { grid-column: 1 / -1; justify-self: start; }
+.lab-enemy-build {
+  border: 1px solid #405341; border-radius: 5px; padding: 8px 10px; margin: 0 0 12px; min-inline-size: 0;
+}
+.lab-enemy-build legend { color: #c4cdbf; font-size: .8rem; }
+.lab-enemy-build .dialog-note { margin: 7px 0 0; font-size: .8rem; }
+.lab-enemy-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.lab-enemy-stats input {
+  display: block; width: 100%; margin-top: 4px; padding: 6px 4px; font: inherit;
+  border: 1px solid #536651; border-radius: 5px; color: #ebeadd; background: #131b14;
+}
+.lab-enemy-spell-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.lab-enemy-spell-picker select { margin: 0; }
+.lab-enemy-spells { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 0; padding: 0; list-style: none; }
+.lab-enemy-spells button { padding-block: 4px; }
 .lab-catalog .gear-list li span { align-self: center; font-size: .76rem; }
 .gear-preview[data-preview-state] { position: relative; }
 .gear-preview[data-preview-state]::after { position: absolute; content: 'Loading model…'; }

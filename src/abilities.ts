@@ -63,6 +63,7 @@ type World = {
 }
 export type AbilityCast = {
   id: AbilityId
+  casterId?: string
   origin: Point
   direction: Point
   end: Point
