@@ -252,6 +252,59 @@ kbd { font: 600 .71rem/1 system-ui, sans-serif; border: 1px solid #515e50; borde
 
 .top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .top-actions .reset { white-space: nowrap; }
+.crucible-layout { position: relative; isolation: isolate; overflow: hidden; }
+.crucible-layout .topbar {
+  background: linear-gradient(#121920e8, #121920a0);
+  border-color: #a99b7133;
+  pointer-events: none;
+}
+.crucible-layout main { flex: 1 1 auto; min-height: 0; pointer-events: none; }
+.crucible-layout .heading { margin-bottom: auto; align-items: start; }
+.crucible-layout .heading > :first-child {
+  padding: 8px 12px; border-radius: 7px; background: #141c22e8;
+}
+.crucible-layout .heading h1 { font-size: clamp(1.3rem, 2.4vw, 1.85rem); }
+.crucible-layout .heading p { margin-top: 5px; color: #d1d6cc; }
+.crucible-layout :is(.top-actions, .heading-actions, .abilities) > * { pointer-events: auto; }
+.crucible-layout .arena {
+  position: absolute; inset: 0; z-index: -1; border: 0; border-radius: 0; pointer-events: auto;
+}
+.crucible-layout :is(.encounter, .target, .fps-counter) { top: calc(var(--crucible-status-top, 108px) + 8px); }
+.crucible-layout .target {
+  top: calc(var(--crucible-status-top, 108px) + 52px);
+  left: auto; right: 14px; transform: none;
+}
+.crucible-layout :is(.feed, .zoom) { bottom: calc(var(--crucible-status-bottom, 105px) + 8px); }
+.crucible-layout .combat-bar:has(.spell-lab-panel[hidden]) {
+  display: grid; grid-template-columns: minmax(175px, 240px) minmax(0, max-content);
+  align-self: center; width: max-content; max-width: 100%; gap: 8px 16px;
+  padding: 8px 11px; border: 1px solid #52624d; border-radius: 9px;
+  background: #171f1aeb;
+}
+.crucible-layout .controls {
+  align-self: center; padding: 4px 8px; border-radius: 5px; background: #121a16df;
+}
+@media (max-width: 1100px) {
+  .crucible-layout .abilities { justify-content: center; gap: 5px; }
+  .crucible-layout .ability {
+    display: grid; grid-template-columns: auto auto; justify-items: center;
+    min-width: 0; gap: 2px 4px;
+  }
+  .crucible-layout .ability kbd { grid-area: 1 / 2; }
+  .crucible-layout .ability-text { grid-area: 2 / 1 / 3 / 3; text-align: center; }
+  .crucible-layout .ability-text strong {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .crucible-layout .controls { display: none; }
+}
+@media (max-width: 660px) {
+  .crucible-layout .combat-bar:has(.spell-lab-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .crucible-layout .combat-bar .character { width: 100%; }
+}
+@media (max-width: 480px) {
+  .crucible-layout .heading { flex-wrap: wrap; }
+  .crucible-layout .heading-actions { justify-content: flex-start; }
+}
 .benchmark-layout { overflow-y: auto; scrollbar-gutter: stable; }
 .benchmark-layout .arena { flex: 0 0 clamp(260px, 56dvh, 850px); border-radius: 10px; }
 .benchmark-layout :is(.combat-bar, .controls, .feed, .zoom) { display: none; }

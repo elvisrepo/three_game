@@ -344,8 +344,10 @@ function updateLandmarks() {
     const node = landmarkButtons[index]
     const labelHeight = site.id === 'portal' || site.id === 'return-portal' ? 3.42 : site.id === 'loot' ? 0.86 : 0.55
     const { left, top } = view.project(site.position, labelHeight)
-    node.style.left = Math.max(9, Math.min(91, left)) + '%'
-    node.style.top = Math.max(7, Math.min(86, top)) + '%'
+    const crucible = game.zone === 'crucible'
+    node.hidden = crucible && (left < 0 || left > 100 || top < 0 || top > 100)
+    node.style.left = (crucible ? left : Math.max(9, Math.min(91, left))) + '%'
+    node.style.top = (crucible ? top : Math.max(7, Math.min(86, top))) + '%'
     node.setAttribute('aria-current', String(game.pendingLandmark === site.id))
     const locked = game.landmarkLock(site.id)
     node.setAttribute('aria-disabled', String(!!locked))
@@ -514,6 +516,19 @@ async function start() {
   if (game.spellLab && testCharacter !== 'Mage') configureLabCharacter(testCharacter, roster)
   const inventory = createInventory(game, menu.keepProgress)
   const vault = createVault(game, menu)
+  const shell = html('game-shell')
+  const headingBar = shell.querySelector<HTMLElement>('.heading')!
+  const combatBar = shell.querySelector<HTMLElement>('.combat-bar')!
+  const updateCrucibleHudBounds = () => {
+    if (!shell.classList.contains('crucible-layout')) return
+    const { top, bottom } = shell.getBoundingClientRect()
+    shell.style.setProperty('--crucible-status-top', headingBar.getBoundingClientRect().bottom - top + 'px')
+    shell.style.setProperty('--crucible-status-bottom', bottom - combatBar.getBoundingClientRect().top + 'px')
+  }
+  const hudObserver = new ResizeObserver(updateCrucibleHudBounds)
+  for (const element of [shell, headingBar, combatBar]) hudObserver.observe(element)
+  shell.classList.toggle('crucible-layout', game.zone === 'crucible')
+  updateCrucibleHudBounds()
   view = new ArenaView(world, game)
   const portal = createPortalMenu(game)
   const veyrGuide = createVeyrGuide()
@@ -760,7 +775,11 @@ async function start() {
       accumulator -= tick
       simulationDelta += tick
     }
+    const inCrucible = game.zone === 'crucible'
+    const layoutChanged = inCrucible !== shell.classList.contains('crucible-layout')
+    if (layoutChanged) shell.classList.toggle('crucible-layout', inCrucible)
     updateHud(lab?.loadout)
+    if (layoutChanged) updateCrucibleHudBounds()
     lab?.update()
     portal.update()
     menu.keepProgress()

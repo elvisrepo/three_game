@@ -241,6 +241,7 @@ export class ArenaView {
   private ward = marker(0x81e4e2)
   private effects: ReturnType<typeof impactEffect>[] = []
   private zoomLevel = 1
+  private crucibleZoom = 1.18
   private resetView = true
   private cameraFocus = new THREE.Vector3()
   private priorViewTime: number | undefined
@@ -327,6 +328,8 @@ export class ArenaView {
         this.scene.add(map.room)
       }
       this.zone = game.zone
+      this.camera.zoom = game.zone === 'crucible' ? this.crucibleZoom : this.zoomLevel
+      this.camera.updateProjectionMatrix()
       for (const [zone, map] of Object.entries(this.maps)) map.room.visible = zone === game.zone
       this.scene.background = new THREE.Color(game.zone === 'crucible' ? 0x131a26 : game.zone === 'field' ? 0x252f27 : 0x182025)
       const chestSite = game.region.landmarks.find(landmark => landmark.id === 'loot')
@@ -647,9 +650,12 @@ export class ArenaView {
   }
 
   zoom(delta: number) {
-    const minimumZoom = this.zone === 'crucible' ? 0.72 : 0.85
-    this.zoomLevel = THREE.MathUtils.clamp(this.zoomLevel * Math.exp(-delta * 0.0012), minimumZoom, 1.7)
-    this.camera.zoom = this.zoomLevel
+    const crucible = this.zone === 'crucible'
+    const current = crucible ? this.crucibleZoom : this.zoomLevel
+    const zoom = THREE.MathUtils.clamp(current * Math.exp(-delta * 0.0012), crucible ? 0.72 : 0.85, 1.7)
+    if (crucible) this.crucibleZoom = zoom
+    else this.zoomLevel = zoom
+    this.camera.zoom = zoom
     this.camera.updateProjectionMatrix()
   }
 
@@ -802,13 +808,13 @@ export class ArenaView {
     const sideFollow = game.player.position.z < crucibleBridge.far ? crucibleChamber.halfWidth * 0.34 : 3.2
     const focusX = crucible ? THREE.MathUtils.clamp(game.player.position.x * 0.38, -sideFollow, sideFollow)
       : game.player.position.x * focus
-    const focusZ = crucible ? THREE.MathUtils.clamp(game.player.position.z - 2, crucibleChamber.back + 10, 33.5)
+    const focusZ = crucible ? THREE.MathUtils.clamp(game.player.position.z - 3, crucibleChamber.back + 6, 32.4)
       : game.zone === 'field' ? Math.min(game.player.position.z + 3, game.player.position.z * focus)
       : game.player.position.z * focus
     this.cameraFocus.x += (focusX - this.cameraFocus.x) * blend
     this.cameraFocus.z += (focusZ - this.cameraFocus.z) * blend
     this.resetView = false
-    this.camera.position.set(5 + this.cameraFocus.x, 25, 20 + this.cameraFocus.z)
+    this.camera.position.set((crucible ? 0 : 5) + this.cameraFocus.x, 25, 20 + this.cameraFocus.z)
     this.camera.lookAt(this.cameraFocus.x, 0, this.cameraFocus.z)
     this.maps[game.zone]?.update(time)
     if (game.zone === 'city') this.portal.update(time)
