@@ -7,6 +7,7 @@ export type PreviewValue = number | string | boolean
 export type PreviewSettings = Record<string, Record<string, PreviewValue>>
 export type PreviewChange = [section: string, key: string, value: PreviewValue]
 export type SharedCombatId = 'frostLance' | 'stormLance' | 'cinderFall' | 'novaBeam'
+export type CombatOverlap = 'stormLance' | 'novaBeam'
 
 export type Gen2Runtime = {
   backend: 'WebGPU' | 'WebGL 2'
@@ -26,7 +27,8 @@ export type LiveGen2Runtime = Pick<Gen2Runtime, 'backend' | 'canvas' | 'setSize'
   readonly hasActiveCasts: boolean
   readonly hasActiveBankCasts: boolean
   prepareCombat(id: SharedCombatId, camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): Promise<void>
-  prepareCombatOverlap(camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): void
+  needsCombatOverlap(partner: CombatOverlap): boolean
+  prepareCombatOverlap(partner: CombatOverlap, camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): void
   withCombatLights(scene: Scene, draw: () => void): void
   prepare(bank: Gen2Bank, camera: OrthographicCamera, onProgress: (prepared: number, total: number) => void,
     spells: readonly AbilityId[]): Promise<void>

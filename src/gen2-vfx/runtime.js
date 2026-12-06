@@ -169,6 +169,7 @@ class LiveRuntime {
     this.canvas = primary.canvas
     this.banks = new Map()
     this.combat = new Map()
+    this.warmedCombatOverlaps = new Map()
     this.elapsed = 0
   }
 
@@ -202,21 +203,31 @@ class LiveRuntime {
     }
   }
 
-  prepareCombatOverlap(camera, actors, mainScene, drawMain) {
-    const storm = this.combat.get('stormLance')
+  needsCombatOverlap(partner) {
+    return this.combat.has(partner) && this.combat.has('cinderFall') && (
+      !this.warmedCombatOverlaps.has(partner) ||
+      (partner === 'novaBeam' && this.warmedCombatOverlaps.get(partner) !== this.primary.scene.environment)
+    )
+  }
+
+  prepareCombatOverlap(partner, camera, actors, mainScene, drawMain) {
+    if (!this.needsCombatOverlap(partner)) return
+    const effect = this.combat.get(partner)
     const cinder = this.combat.get('cinderFall')
+    const storm = partner === 'stormLance'
     // First use can occur while a player or enemy cast is already active.
-    // Keep its timeline and temporarily draw only the two preview lights.
+    // Keep its timeline and temporarily draw only the preview effects.
     const activeGroups = [...this.combat.values()].flatMap(effect =>
       Array.from(effect.casts.values(), visual => visual.group)).filter(group => group.visible)
     for (const group of activeGroups) group.visible = false
     try {
-      storm.prepare('stormLance', () => {
+      effect.prepare(partner, () => {
         cinder.prepare('cinderFall', () => {
-          this.withCombatLights(mainScene, drawMain)
+          if (storm) this.withCombatLights(mainScene, drawMain)
           this.primary.render(camera, actors, true, [])
-        }, [0.55, 0.73])
-      }, [0.18])
+        }, storm ? [0.55, 0.73] : [abilities.cinderFall.flight + 0.15])
+      }, [storm ? 0.18 : 0.06])
+      this.warmedCombatOverlaps.set(partner, this.primary.scene.environment)
     } finally {
       for (const group of activeGroups) group.visible = true
     }

@@ -2,7 +2,7 @@ import type { Game } from './game'
 import { abilities, type AbilityId } from './abilities'
 import { ArenaView } from './scene'
 import { regions } from './world'
-import type { SharedCombatId } from './gen2-vfx/runtime.js'
+import type { CombatOverlap, SharedCombatId } from './gen2-vfx/runtime.js'
 
 type Scenario = {
   name: string
@@ -11,7 +11,7 @@ type Scenario = {
   legacy?: true
   hostile?: 'prismCathedral'
   meteorLead?: number
-  warmOverlap?: true
+  warmOverlap?: CombatOverlap
 }
 const lances = ['frostLance', 'stormLance'] as const
 const scenarios: Scenario[] = [
@@ -20,9 +20,9 @@ const scenarios: Scenario[] = [
   { name: 'Frost Lance + Storm Lance', spells: lances, prepare: 'stormLance' },
   { name: 'Frost Lance + hostile Prism Cathedral', spells: ['frostLance'], hostile: 'prismCathedral' },
   { name: 'Cinder Fall · shared', spells: ['cinderFall'], prepare: 'cinderFall' },
-  { name: 'Cinder Fall + both lances', spells: lances, meteorLead: abilities.cinderFall.flight - 0.1, warmOverlap: true },
+  { name: 'Cinder Fall + both lances', spells: lances, meteorLead: abilities.cinderFall.flight - 0.1, warmOverlap: 'stormLance' },
   { name: 'Nova Beam · shared', spells: ['novaBeam'], prepare: 'novaBeam' },
-  { name: 'Nova Beam + Cinder Fall crater', spells: ['novaBeam'], meteorLead: abilities.cinderFall.flight + 0.15 },
+  { name: 'Nova Beam + Cinder Fall crater', spells: ['novaBeam'], meteorLead: abilities.cinderFall.flight + 0.15, warmOverlap: 'novaBeam' },
 ]
 const repetitions = 3
 const tick = 1 / 60
@@ -193,7 +193,7 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
         } else if (scenario.hostile) {
           await view.prepareLabEnemyVfx([scenario.hostile], () => {})
         } else if (scenario.warmOverlap) {
-          await view.prepareCombatOverlap()
+          await view.prepareCombatOverlap(scenario.warmOverlap)
         }
         const preparation = scenario.prepare || scenario.hostile || scenario.warmOverlap ? milliseconds(performance.now() - start) : '—'
         const graphics = view.benchmarkGraphics()
