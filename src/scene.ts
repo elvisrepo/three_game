@@ -5,7 +5,7 @@ import { buildCourtyard } from './courtyard'
 import { buildCity, buildCrucible, buildField } from './regions-view'
 import { buildPortal } from './portal-view'
 import { isMageEffect, MageEffects } from './mage-effects'
-import { pathSampleLimit } from './path-casting'
+import { isDrawnSpell, pathSampleLimit } from './path-casting'
 import type { PathCastingRuntime } from './path-casting-vfx/runtime.js'
 import { AbilityEffects } from './ability-effects'
 import { abilities, type AbilityId } from './abilities'
@@ -256,12 +256,12 @@ export class ArenaView {
   private linearExt: LinearExtRuntime | undefined
   private linearExtActive = false
   private pathCasting: PathCastingRuntime | undefined
-  private pathCastingActive = false
   private gen2?: LiveGen2Runtime
   private gen2Loading = Promise.resolve()
   private preparingGen2 = false
   private gen2Prepared = new Set<AbilityId>()
   private sharedCombatSpells = new Set<AbilityId>()
+  private sharedPathCasting = false
   private preparingLabEnemyVfx = false
   private gen2Active: Gen2Bank | undefined
   readonly canvas: HTMLCanvasElement
@@ -435,6 +435,10 @@ export class ArenaView {
     return this.sharedCombatSpells.has(id) ? this.gen2?.backend : undefined
   }
 
+  sharedPathBackend() {
+    return this.sharedPathCasting ? this.gen2?.backend : undefined
+  }
+
   benchmarkGraphics() {
     const gl = this.renderer.getContext()
     const debug = gl.getExtension('WEBGL_debug_renderer_info')
@@ -455,12 +459,16 @@ export class ArenaView {
         return
       }
       await runtime.prepare(bank, camera, prepared => onSpellsPrepared(cached + prepared, spells.length), pending)
-      // The shared HDR environment changes the overlap shader cache keys.
-      for (const partner of environmentSensitiveOverlaps) {
-        await this.warmCombatOverlap(runtime, camera, partner).catch(error => console.warn('Combat overlap warm-up could not finish.', error))
-      }
+      await this.refreshEnvironmentOverlaps(runtime, camera)
       for (const id of pending) this.gen2Prepared.add(id)
     })
+  }
+
+  private async refreshEnvironmentOverlaps(runtime: LiveGen2Runtime, camera: THREE.OrthographicCamera) {
+    // The shared HDR environment changes the overlap shader cache keys.
+    for (const partner of environmentSensitiveOverlaps) {
+      await this.warmCombatOverlap(runtime, camera, partner).catch(error => console.warn('Combat overlap warm-up could not finish.', error))
+    }
   }
 
   private queueSharedVfx(prepare: (runtime: LiveGen2Runtime, camera: THREE.OrthographicCamera) => Promise<void>) {
@@ -488,7 +496,7 @@ export class ArenaView {
   }
 
   async prepareLabEnemyVfx(spells: readonly AbilityId[], onProgress: (prepared: number, total: number) => void) {
-    const pending = spells.filter(id => (gen2BankFor(id) || sharedCombatIds.has(id)) && !this.gen2Prepared.has(id))
+    const pending = spells.filter(id => (gen2BankFor(id) || sharedCombatIds.has(id) || isDrawnSpell(id)) && !this.gen2Prepared.has(id))
     if (!pending.length) return
     this.preparingLabEnemyVfx = true
     let completed = 0
@@ -497,6 +505,11 @@ export class ArenaView {
       if (combat.length) {
         await this.loadCombat(ready => onProgress(ready, pending.length), combat)
         completed += combat.length
+      }
+      const drawn = pending.filter(isDrawnSpell)
+      if (drawn.length) {
+        await this.loadPathCasting(ready => onProgress(completed + ready, pending.length), drawn)
+        completed += drawn.length
       }
       for (const bank of ['gen2', 'gen2-vol2'] as const) {
         const ids = pending.filter(id => gen2BankFor(id) === bank)
@@ -575,20 +588,39 @@ export class ArenaView {
 
   async loadPathCasting(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
     if (!import.meta.env.DEV) return
-    if (this.pathCasting) await this.pathCasting.prepare(onProgress, spells)
+    const pending = spells.filter(id => !this.gen2Prepared.has(id))
+    const cached = spells.length - pending.length
+    if (!pending.length) {
+      onProgress(spells.length, spells.length)
+      return
+    }
+    const report = (prepared: number) => onProgress(cached + prepared, spells.length)
+    if (!this.pathCasting) {
+      try {
+        await this.queueSharedVfx(async (runtime, camera) => {
+          const actors = [this.player, ...this.enemies]
+          await Promise.all(actors.map(actor => actor.ready))
+          await runtime.preparePathCasting(camera, report, pending, actors.map(actor => actor.group))
+          await this.refreshEnvironmentOverlaps(runtime, camera)
+          this.sharedPathCasting = true
+          for (const id of pending) this.gen2Prepared.add(id)
+        })
+        return
+      } catch (error) {
+        this.gen2?.disablePathCasting()
+        this.sharedPathCasting = false
+        console.warn('Path Casting is using the legacy effect after shared-renderer preparation failed.', error)
+      }
+    }
+    if (this.pathCasting) await this.pathCasting.prepare(report, pending)
     else {
       const { createPathCastingRuntime } = await import('./path-casting-vfx/runtime.js')
       this.pathCasting = await createPathCastingRuntime({
         renderer: this.renderer, scene: this.scene, camera: this.camera,
-      }, onProgress, spells)
+      }, report, pending)
     }
+    for (const id of pending) this.gen2Prepared.add(id)
     this.resize()
-  }
-
-  setPathCastingActive(active: boolean, preserveCasts = false) {
-    if (this.pathCastingActive === active) return
-    this.pathCastingActive = active
-    if (!active && !preserveCasts) this.pathCasting?.reset()
   }
 
   setDrawnPath(path: readonly Point[], color = 0xffa76b, radius = 0) {
@@ -1056,16 +1088,18 @@ export class ArenaView {
     const hostileGen2 = game.spellLab ? game.labGen2Casts : []
     const runtime = this.preparingGen2 ? undefined : this.gen2
     const hostileShared = [...hostileGen2, ...hostileCasts.filter(cast => this.sharedCombatSpells.has(cast.id))]
-    runtime?.update(game, simulationDelta, hostileShared)
-    const usesSharedRenderer = (id: AbilityId) => !!gen2BankFor(id) || this.sharedCombatSpells.has(id)
+    runtime?.update(game, simulationDelta, hostileShared, this.camera)
+    const usesSharedRenderer = (id: AbilityId) =>
+      !!gen2BankFor(id) || this.sharedCombatSpells.has(id) || (this.sharedPathCasting && isDrawnSpell(id))
 
+    const sharedPathActive = runtime?.hasActivePathCasts
     const action = game.playerAction
     const mainEffects = game.stormCasts.length > 0 || game.mageFields.length > 0 || game.projectiles.length > 0
       || action?.kind === 'storm-flight' || action?.kind === 'dodge' || action?.kind === 'cleave'
       || action?.kind === 'burst' || action?.kind === 'deadeye'
       || (action?.kind === 'mage-cast' && !playerCasts.some(cast => usesSharedRenderer(cast.id)))
       || game.effects.some(effect => effect.kind === 'mage-blink' || effect.kind === 'bolt-impact' || effect.kind === 'blink')
-      || !!aim || this.drawnPath.visible
+      || !!aim || (this.drawnPath.visible && !sharedPathActive)
       || playerCasts.some(cast => !usesSharedRenderer(cast.id))
       || this.linearExt?.hasEffects
       || hostileCasts.some(cast => !usesSharedRenderer(cast.id))
@@ -1086,7 +1120,9 @@ export class ArenaView {
         return !runtime.hidesEnemy(game.enemies[index].id)
       }).map(model => model.group)
       runtime.render(this.camera, [this.player.group, this.feet.group, this.destination.group,
-        this.facing, this.selection.group, ...actors, ...(this.enemyHitboxes?.visible ? [this.enemyHitboxes] : []),
+        this.facing, this.selection.group, ...actors,
+        ...(!overlay && this.drawnPath.visible ? [this.drawnPath, this.pathEnd.group] : []),
+        ...(this.enemyHitboxes?.visible ? [this.enemyHitboxes] : []),
         ...(this.labEnemySpellView ? [this.labEnemySpellView.group] : [])], overlay)
     }
     this.camera.updateMatrixWorld()
@@ -1099,16 +1135,16 @@ export class ArenaView {
         view.group.visible = !this.cinematics!.hidesEnemy(game.enemies[index].id)
       })
     }
-    const paths = this.pathCasting && (this.pathCastingActive || game.abilityBook.casts.some(cast => cast.path))
+    const paths = !this.sharedPathCasting && this.pathCasting
     const linear = this.linearExt && (this.linearExtActive || this.linearExt.hasEffects
       || game.abilityBook.casts.some(cast => abilities[cast.id].shape === 'linear-ext'))
     if (this.linearExt && linear) this.linearExt.update(game, simulationDelta)
-    if (paths && this.pathCasting) {
-      this.pathCasting.update(game, simulationDelta)
+    if (paths) {
+      paths.update(game, simulationDelta)
       const stage = linear ? this.linearExt?.stage : undefined
       if (stage) this.scene.add(stage)
       try {
-        if (this.pathCasting.render()) return
+        if (paths.render()) return
       } finally {
         stage?.removeFromParent()
       }

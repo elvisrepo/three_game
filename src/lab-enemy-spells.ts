@@ -1,3 +1,4 @@
+import { isDrawnSpell, pathMinimum } from './path-casting'
 import { abilities, AbilityBook, type AbilityCast, type AbilityId } from './abilities'
 import { distance, type Point } from './navigation'
 import { travelDistance } from './archery'
@@ -45,7 +46,7 @@ export class LabEnemySpells {
       const id = this.ids[(this.next + offset) % this.ids.length]
       const spell = abilities[id]
       return !this.cooldowns.has(id) && (spell.aim === 'self' ? gap <= 7
-        : gap <= spell.range && world.clearShot(origin, target))
+        : gap <= spell.range && (!isDrawnSpell(id) || gap >= pathMinimum) && world.clearShot(origin, target))
     })
     if (index < 0) return false
     const id = this.ids[(this.next + index) % this.ids.length]
@@ -73,7 +74,10 @@ export class LabEnemySpells {
     const spell = abilities[id]
     this.cooldowns.set(id, Math.max(3, spell.cooldown))
     this.recovery = 0.8
-    if (spell.shape === 'line' || spell.shape === 'beam' || spell.shape === 'meteor' || spell.shape === 'field') {
+    if (isDrawnSpell(id)) {
+      const cast = this.book.castDrawnSpell(id, from, [end], world)
+      if (cast) cast.casterId = this.casterId
+    } else if (spell.shape === 'line' || spell.shape === 'beam' || spell.shape === 'meteor' || spell.shape === 'field') {
       if (this.book.cast(id, from, Math.atan2(end.x - from.x, end.z - from.z), end, world)) {
         this.book.casts[this.book.casts.length - 1].casterId = this.casterId
       }

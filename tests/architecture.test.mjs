@@ -61,6 +61,19 @@ test('G6: enemies can cast every Spell Lab spell with a warning and a hostile ef
     assert.equal(lab.player.hp, startHp)
     if (id === 'glacialCrown') lab.player.position.x += 2.2
     for (let i = 0; i < 101; i++) lab.step(1 / 60)
+    if (abilities[id].shape === 'drawn-path') {
+      assert.equal(lab.player.hp, startHp, id + ' waits for impact')
+      const [cast] = lab.drawnSpellCasts
+      assert.equal(cast?.id, id)
+      assert.equal(cast.casterId, enemy.id)
+      assert.deepEqual(cast.path, [cast.origin, cast.end])
+      assert.equal(enemy.labSpells.impact, null)
+      lab.impactDrawnSpell(cast)
+      assert.equal(startHp - lab.player.hp, abilities[id].damage / 2)
+      const afterImpact = lab.player.hp
+      lab.impactDrawnSpell(cast)
+      assert.equal(lab.player.hp, afterImpact)
+    }
     if (abilities[id].aim === 'self') assert.equal(enemy.labSpells.buff?.id, id)
     else assert.ok(lab.player.hp < startHp, id + ' hits a player who stays in its danger area')
     if (id === 'frostLance') assert.equal(startHp - lab.player.hp, 14)

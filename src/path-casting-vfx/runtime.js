@@ -1,11 +1,8 @@
-import { CurvePath, Group, LineCurve3, Vector3 } from 'three'
+import { Group } from 'three'
+import { drawnSpellIds } from '../path-casting'
+import { advancePathAbility, flightCurve, PathCastPlayback } from './playback.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
-import { isDrawnSpell } from '../path-casting'
-import { AbilityPhase } from './abilities/Ability.js'
 import { patchOnBeforeCompile } from '../cinematic-vfx/utils/shaderPatch.js'
-import { EarthAbility } from './abilities/EarthAbility.js'
-import { FireAbility } from './abilities/FireAbility.js'
-import { WaterAbility } from './abilities/WaterAbility.js'
 import { settings } from './config/settings.js'
 import { frame } from './core/FrameUniforms.js'
 import { LAYER } from './core/Layers.js'
@@ -18,15 +15,6 @@ import { PostProcessing } from './postprocessing/PostProcessing.js'
 
 const sky = new URL('../gen2-vfx/spruit_sunrise.hdr', import.meta.url).href
 const nextTask = () => new Promise(resolve => setTimeout(resolve, 0))
-
-function flightCurve(path) {
-  const curve = new CurvePath()
-  const points = path.map(({ x, z }) => new Vector3(x, 0, z))
-  for (let i = 1; i < points.length; i++) {
-    if (!points[i].equals(points[i - 1])) curve.add(new LineCurve3(points[i - 1], points[i]))
-  }
-  return curve
-}
 
 export async function createPathCastingRuntime(options, onProgress, spells) {
   const hdr = await new HDRLoader().loadAsync(sky)
@@ -63,13 +51,8 @@ class Runtime {
       scene: this.stage, camera, environment, particles: this.particles, decals: this.decals,
       bursts: this.bursts, lights: this.lights, flash: this.flash, shake,
     }
-    this.abilities = new Map([
-      ['fireTrail', new FireAbility(context)],
-      ['waterSurge', new WaterAbility(context)],
-      ['faultLine', new EarthAbility(context)],
-    ])
-    this.active = new Map()
-    for (const ability of this.abilities.values()) this.stage.add(ability.group)
+    this.playback = new PathCastPlayback(context)
+    this.active = this.playback.active
     this.post = new PostProcessing({ gl: renderer }, scene, camera)
     // Match the yard's base color. The authored bloom, distortion and flash
     // still apply while the spell is visible.
@@ -85,8 +68,7 @@ class Runtime {
   }
 
   reset() {
-    this.active.clear()
-    for (const ability of this.abilities.values()) ability.destroy()
+    this.playback.reset()
     this.particles.reset()
     this.decals.clear()
     this.bursts.clear()
@@ -100,37 +82,19 @@ class Runtime {
       this.reset()
       this.enemies = game.enemies
     }
-    const book = game.abilityBook
-    const casts = book.casts.filter(cast => cast.path && isDrawnSpell(cast.id))
-    for (const [id, record] of this.active) {
-      if (casts.includes(record.cast)) continue
-      record.ability.destroy()
-      this.active.delete(id)
+    const hadCasts = this.active.size > 0
+    this.playback.sync(game.drawnSpellCasts)
+    if (!this.active.size) {
+      if (hadCasts) this.reset()
+      return
     }
-    for (const cast of casts) {
-      if (this.active.has(cast.id)) continue
-      const ability = this.abilities.get(cast.id)
-      ability.spawn(flightCurve(cast.path))
-      this.active.set(cast.id, { cast, ability, tail: 0 })
-    }
-    if (!dt || !this.active.size) return
+    if (!dt) return
 
     this.advanceClock(dt)
-    for (const [id, record] of this.active) {
-      const { cast, ability } = record
-      if (this.advanceAbility(ability, dt)) game.impactDrawnSpell(cast)
-      if (!ability.isFinished) continue
-      record.tail += dt
-      if (record.tail >= 1.2) {
-        book.finish(cast)
-        ability.destroy()
-        this.active.delete(id)
-      }
-    }
+    this.playback.advance(game, dt)
     this.updateEffects(dt)
     if (!this.active.size) this.reset()
   }
-
   advanceClock(dt) {
     this.elapsed += dt
     frame.uTime.value = this.elapsed
@@ -140,11 +104,6 @@ class Runtime {
     this.shake *= Math.exp(-12 * dt)
   }
 
-  advanceAbility(ability, dt) {
-    const wasTravelling = ability.phase === AbilityPhase.TRAVEL
-    ability.update(dt)
-    return wasTravelling && ability.phase === AbilityPhase.IMPACT
-  }
 
   updateEffects(dt) {
     this.particles.flush()
@@ -154,7 +113,7 @@ class Runtime {
     this.flash.update(dt)
   }
 
-  async prepare(onProgress, spells = [...this.abilities.keys()]) {
+  async prepare(onProgress, spells = drawnSpellIds) {
     if (this.active.size) {
       onProgress(spells.length, spells.length)
       return
@@ -171,23 +130,27 @@ class Runtime {
     const tick = 1 / 60
     try {
       for (const id of spells) {
-        const ability = this.abilities.get(id)
-        ability.spawn(flightCurve(path))
-        while (!ability.isFinished) {
-          this.advanceClock(tick)
-          let draw = this.advanceAbility(ability, tick)
-          this.updateEffects(tick)
-          this.stage.traverseVisible(node => {
-            if (!node.isMesh || node.geometry.drawRange.count === 0 || drawn.has(node)) return
-            if (node.isInstancedMesh && node.count === 0) return
-            drawn.add(node)
-            draw = true
-          })
-          if (draw) this.render(false)
-          if (performance.now() - lastYield >= 12) {
-            await nextTask()
-            lastYield = performance.now()
+        const ability = this.playback.acquire(id)
+        try {
+          ability.spawn(flightCurve(path))
+          while (!ability.isFinished) {
+            this.advanceClock(tick)
+            let draw = advancePathAbility(ability, tick)
+            this.updateEffects(tick)
+            this.stage.traverseVisible(node => {
+              if (!node.isMesh || node.geometry.drawRange.count === 0 || drawn.has(node)) return
+              if (node.isInstancedMesh && node.count === 0) return
+              drawn.add(node)
+              draw = true
+            })
+            if (draw) this.render(false)
+            if (performance.now() - lastYield >= 12) {
+              await nextTask()
+              lastYield = performance.now()
+            }
           }
+        } finally {
+          this.playback.release(id, ability)
         }
         this.reset()
         onProgress(++prepared, spells.length)
@@ -229,7 +192,7 @@ class Runtime {
 
   dispose() {
     this.reset()
-    for (const ability of this.abilities.values()) ability.dispose()
+    this.playback.dispose()
     this.hdr.dispose()
     frame.uEnvMap.value = null
     this.particles.dispose()

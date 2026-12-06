@@ -57,21 +57,31 @@ export class EarthAbility extends Ability {
 
   createShaders() {
     const environment = this.ctx.environment;
+    const makeRock = this.ctx.createRockMaterial ?? createRockMaterial;
+    const applyLayers = (mesh) => {
+      const layers = this.ctx.rockLayers;
+      if (!layers) {
+        mesh.layers.set(LAYER.WORLD);
+        return;
+      }
+      mesh.layers.disableAll();
+      for (const layer of layers) mesh.layers.enable(layer);
+    };
 
     // A dedicated material instance per mesh: the same material used by both an
     // InstancedMesh and a plain Mesh would compile two program variants, and
     // CSM only tracks the uniforms of the last one it saw.
-    this.plateMaterial = createRockMaterial(environment, 0.06);
+    this.plateMaterial = makeRock(environment, 0.06);
     this.plateGeometry = createSlabGeometry(Math.random() * 100, 7);
     this.plates = new InstancedMesh(this.plateGeometry, this.plateMaterial, MAX_PLATES);
     this.plates.castShadow = true;
     this.plates.receiveShadow = true;
     this.plates.frustumCulled = false;
     this.plates.count = 0;
-    this.plates.layers.set(LAYER.WORLD);
+    applyLayers(this.plates);
     this.group.add(this.plates);
 
-    this.rockMaterial = createRockMaterial(environment, 0.3);
+    this.rockMaterial = makeRock(environment, 0.3);
     this.rockGeometry = createRockGeometry(Math.random() * 100, 1);
     this.rocks = new InstancedMesh(this.rockGeometry, this.rockMaterial, MAX_ROCKS);
     this.rocks.castShadow = true;
@@ -80,17 +90,17 @@ export class EarthAbility extends Ability {
     this.rocks.count = 0;
     // Rocks are solid world geometry: they belong in the depth prepass so that
     // dust and debris fade softly against them.
-    this.rocks.layers.set(LAYER.WORLD);
+    applyLayers(this.rocks);
     this.group.add(this.rocks);
 
-    this.towerMaterial = createRockMaterial(environment, 0.1);
+    this.towerMaterial = makeRock(environment, 0.1);
     this.towerGeometry = createTowerGeometry(Math.random() * 50);
     this.tower = new Mesh(this.towerGeometry, this.towerMaterial);
     this.tower.castShadow = true;
     this.tower.receiveShadow = true;
     this.tower.frustumCulled = false;
     this.tower.visible = false;
-    this.tower.layers.set(LAYER.WORLD);
+    applyLayers(this.tower);
     this.group.add(this.tower);
 
     /**
@@ -362,7 +372,7 @@ export class EarthAbility extends Ability {
   _fractureFx(record, radius, tilt) {
     const c = settings.earth;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
 
     _emit.position = this._platePosition(record, c, _pos).setY(0.08);
     _emit.radius = radius * 0.45;
@@ -555,7 +565,7 @@ export class EarthAbility extends Ability {
     _emit.lifeVariance = 0.4;
     _emit.spin = 6;
     _emit.tint = null;
-    _emit.time = frame.uTime.value;
+    _emit.time = (this.ctx.frame ?? frame).uTime.value;
     this.debris.emit(Math.round(6 * settings.global.particleCount), _emit);
 
     this.ctx.decals.spawn(DecalType.DUSTRING, position, {
@@ -696,7 +706,7 @@ export class EarthAbility extends Ability {
   _emitDust(dt) {
     const c = settings.earth;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
 
     const dustCount = Math.round(this.dustEmitter.tick(dt, 18 * c.dustAmount) * g.particleCount);
     if (dustCount > 0) {
@@ -740,7 +750,7 @@ export class EarthAbility extends Ability {
   onImpact() {
     const c = settings.earth;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
 
     /* the tower starts fully buried and climbs out in onFade */
     this._towerAge = 0;
@@ -856,7 +866,7 @@ export class EarthAbility extends Ability {
   _towerBaseFx(dt) {
     const c = settings.earth;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
 
     const count = Math.round(this.dustEmitter.tick(dt, 70 * c.dustAmount) * g.particleCount);
     if (count <= 0) return;

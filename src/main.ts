@@ -1053,7 +1053,7 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
       : boosted ? 'Active' : abilities[id].aim === 'self' ? 'Self-buff' : abilities[id].aim === 'facing' ? 'Line shot' : abilities[id].aim === 'target' ? 'Enemy target' : 'Ground target')
   }
   function announceReady(bank: LabBank) {
-    const backend = isGen2Bank(bank) ? view.gen2Backend() : undefined
+    const backend = isGen2Bank(bank) ? view.gen2Backend() : bank === 'path-casting' ? view.sharedPathBackend() : undefined
     game.notice = loadingBankNames[bank] + ' spells ready' + (backend ? ' on ' + backend : '') + '.'
   }
 
@@ -1072,7 +1072,6 @@ function createSpellLab(link: HTMLAnchorElement, testCharacter: string, roster: 
     for (const { id, control } of controls) control.hidden = bankFor(id) !== bank
     view.setGen2Active(isGen2Bank(bank) ? bank : undefined)
     view.setLinearExtActive(bank === 'linear-ext', preserveCasts)
-    view.setPathCastingActive(bank === 'path-casting', preserveCasts)
     loadingRequest = undefined
     afterReveal = undefined
     retryPreparation = undefined

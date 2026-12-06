@@ -1,4 +1,4 @@
-import type { DrawnSpellId } from './path-casting'
+import { isDrawnSpell, type DrawnSpellId } from './path-casting'
 import { distance, type Point } from './navigation'
 import { dungeonXp, hasGuardianClear, kits, levelFor, mastery, masteryLevel, maxXp, firstDungeonXp,
   specializationLevel, specializations, type ClassName, type Specialization } from './progression'
@@ -342,8 +342,28 @@ export class Game {
     return true
   }
 
+  get drawnSpellCasts() {
+    const player = this.abilityBook.casts.filter(cast => isDrawnSpell(cast.id))
+    const hostile = this.enemies.flatMap(enemy =>
+      enemy.hp ? enemy.labSpells?.book.casts.filter(cast => isDrawnSpell(cast.id)) ?? [] : [])
+    return [...player, ...hostile]
+  }
+
   impactDrawnSpell(cast: Parameters<AbilityBook['impactDrawnSpell']>[0]) {
-    if (this.spellLab) this.abilityBook.impactDrawnSpell(cast, this.abilityWorld)
+    if (!this.spellLab) return
+    if (!cast.casterId) {
+      this.abilityBook.impactDrawnSpell(cast, this.abilityWorld)
+      return
+    }
+    const source = this.enemies.find(enemy => enemy.id === cast.casterId && enemy.hp)
+    source?.labSpells?.book.impactDrawnSpell(cast, this.labSpellWorld(source))
+  }
+
+  finishDrawnSpell(cast: Parameters<AbilityBook['finish']>[0]) {
+    const book = cast.casterId
+      ? this.enemies.find(enemy => enemy.id === cast.casterId)?.labSpells?.book
+      : this.abilityBook
+    book?.finish(cast)
   }
 
   hitCinematicTarget(enemy: Game['enemies'][number]) {
@@ -1583,11 +1603,10 @@ export class Game {
     walk(enemy, enemy.path, (guardian ? 1.9 : caster ? 2.25 : scout || demon ? 3.9 : 3.05) * (enemy.slowed > 0 ? 0.45 : 1) * haste * dt)
   }
 
-  private stepLabEnemySpells(enemy: Enemy, dt: number) {
-    const spells = enemy.labSpells!
+  private labSpellWorld(enemy: Enemy): Parameters<AbilityBook['cast']>[4] {
     const { player } = this
     const { clearShot, walkablePoint } = this.region.navigation
-    const world: Parameters<AbilityBook['cast']>[4] = {
+    return {
       clearShot, walkablePoint,
       enemies: () => [{ id: 'player', hp: player.hp, position: player.position, radius: 0 }],
       hit: (_, damage, status) => {
@@ -1600,6 +1619,12 @@ export class Game {
         }
       },
     }
+  }
+
+  private stepLabEnemySpells(enemy: Enemy, dt: number) {
+    const spells = enemy.labSpells!
+    const { player } = this
+    const world = this.labSpellWorld(enemy)
     spells.step(dt, world)
     if (enemy.stagger > 0 || !player.hp) {
       spells.warning = null

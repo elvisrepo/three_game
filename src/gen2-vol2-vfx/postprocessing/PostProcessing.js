@@ -182,19 +182,22 @@ export class PostProcessing {
     gl.getClearColor(this._clearColor);
     const previousAlpha = gl.getClearAlpha();
 
-    scene.background = null;
-    scene.overrideMaterial = this.depthMaterial;
-    camera.layers.set(LAYER.WORLD);
-
-    gl.setRenderTarget(this.depthTarget);
-    gl.setClearColor(DEPTH_CLEAR, 1);
-    gl.clear();
-    gl.render(scene, camera);
-
-    scene.background = previousBackground;
-    scene.overrideMaterial = previousOverride;
-    camera.layers.mask = mask;
-    gl.setClearColor(this._clearColor, previousAlpha);
+    const previousTarget = gl.getRenderTarget();
+    try {
+      scene.background = null;
+      scene.overrideMaterial = this.depthMaterial;
+      camera.layers.set(LAYER.WORLD);
+      gl.setRenderTarget(this.depthTarget);
+      gl.setClearColor(DEPTH_CLEAR, 1);
+      gl.clear();
+      gl.render(scene, camera);
+    } finally {
+      scene.background = previousBackground;
+      scene.overrideMaterial = previousOverride;
+      camera.layers.mask = mask;
+      gl.setClearColor(this._clearColor, previousAlpha);
+      gl.setRenderTarget(previousTarget);
+    }
   }
 
   /** Screen-space refraction offsets from LAYER.DISTORTION. */
@@ -208,24 +211,24 @@ export class PostProcessing {
     gl.getClearColor(this._clearColor);
     const previousAlpha = gl.getClearAlpha();
 
-    scene.background = null;
-    camera.layers.set(LAYER.DISTORTION);
-
-    gl.setRenderTarget(this.distortionTarget);
-    gl.setClearColor(DISTORTION_CLEAR, 0); // alpha 0 = no coverage (see DISTORTION_CLEAR)
-    gl.clear();
-    gl.render(scene, camera);
-
-    scene.background = previousBackground;
-    camera.layers.mask = mask;
-    gl.setClearColor(this._clearColor, previousAlpha);
-    gl.setRenderTarget(null);
+    const previousTarget = gl.getRenderTarget();
+    try {
+      scene.background = null;
+      camera.layers.set(LAYER.DISTORTION);
+      gl.setRenderTarget(this.distortionTarget);
+      gl.setClearColor(DISTORTION_CLEAR, 0); // alpha 0 = no coverage (see DISTORTION_CLEAR)
+      gl.clear();
+      gl.render(scene, camera);
+    } finally {
+      scene.background = previousBackground;
+      camera.layers.mask = mask;
+      gl.setClearColor(this._clearColor, previousAlpha);
+      gl.setRenderTarget(previousTarget);
+    }
   }
 
   /** Push editor values into the TSL pipeline uniforms. Called once per frame. */
-  sync(elapsed, flash) {
-    const post = settings.post;
-
+  sync(elapsed, flash, post = settings.post) {
     this.bloomNode.strength.value =
       post.enabled && post.bloomStrength > 0.001
         ? post.bloomStrength * BLOOM_STRENGTH_PARITY
@@ -268,9 +271,12 @@ export class PostProcessing {
 
   render(overlay = false) {
     this._overlay.value = overlay ? 1 : 0;
-    this._renderDistortion();
-    this.pipeline.render();
-    this.gl.setRenderTarget(null);
+    try {
+      this._renderDistortion();
+      this.pipeline.render();
+    } finally {
+      this.gl.setRenderTarget(null);
+    }
   }
 
   setSize(width, height, pixelRatio) {

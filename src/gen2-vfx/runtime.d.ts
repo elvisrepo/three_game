@@ -23,9 +23,15 @@ export type Gen2Runtime = {
   hidesEnemy(id: string): boolean
 }
 
-export type LiveGen2Runtime = Pick<Gen2Runtime, 'backend' | 'canvas' | 'setSize' | 'update' | 'render' | 'hidesEnemy'> & {
+export type LiveGen2Runtime = Pick<Gen2Runtime, 'backend' | 'canvas' | 'setSize' | 'hidesEnemy'> & {
   readonly hasActiveCasts: boolean
   readonly hasActiveBankCasts: boolean
+  readonly hasActivePathCasts: boolean
+  update(game: Game, delta: number, hostileCasts: readonly AbilityCast[], camera?: OrthographicCamera): void
+  render(camera: OrthographicCamera, actors: Object3D[], overlay?: boolean): void
+  preparePathCasting(camera: OrthographicCamera, onProgress: (prepared: number, total: number) => void,
+    spells: readonly AbilityId[], actors?: Object3D[]): Promise<void>
+  disablePathCasting(): void
   prepareCombat(id: SharedCombatId, camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): Promise<void>
   needsCombatOverlap(partner: CombatOverlap): boolean
   prepareCombatOverlap(partner: CombatOverlap, camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): void

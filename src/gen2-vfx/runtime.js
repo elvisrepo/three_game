@@ -179,6 +179,7 @@ class LiveRuntime {
     this.canvas = primary.canvas
     this.banks = new Map()
     this.combat = new Map()
+    this.pathCasting = undefined
     this.warmedCombatOverlaps = new Map()
     this.elapsed = 0
   }
@@ -193,6 +194,53 @@ class LiveRuntime {
       this.banks.set(bank, runtime)
     }
     await runtime.prepare(camera, onProgress, spells, this.hasActiveCasts)
+  }
+
+  async preparePathCasting(camera, onProgress, spells, actors = []) {
+    if (!this.primary.scene.environment) await loadEnvironment(this.primary.scene)
+    this.primary.syncLiveFrame()
+    if (!this.pathCasting) {
+      const { createSharedPathCasting } = await import('./path-casting.js')
+      this.pathCasting = createSharedPathCasting({
+        scene: this.primary.scene,
+        camera: this.primary.camera,
+        environment: this.primary.environment,
+      })
+    }
+    if (this.hasActiveCasts) {
+      onProgress(spells.length, spells.length)
+      return
+    }
+    const { width, height } = this.canvas
+    const scale = Math.min(1, 480 / Math.max(1, width), 300 / Math.max(1, height))
+    if (scale < 1) this.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)))
+    const { frame } = this.primary.suite
+    const time = frame.uTime.value
+    const delta = frame.uDelta.value
+    let previewTime = this.elapsed
+    try {
+      await this.pathCasting.prepare(
+        onProgress,
+        spells,
+        () => {
+          this.primary.render(camera, actors, false, [this.pathCasting], previewTime)
+          this.primary.render(camera, actors, true, [this.pathCasting], previewTime)
+        },
+        tick => {
+          previewTime += tick
+          frame.uTime.value = previewTime
+          frame.uDelta.value = tick
+        },
+      )
+    } finally {
+      frame.uTime.value = time
+      frame.uDelta.value = delta
+    }
+  }
+
+  disablePathCasting() {
+    this.pathCasting?.dispose()
+    this.pathCasting = undefined
   }
 
   async prepareCombat(id, camera, actors, mainScene, drawMain) {
@@ -263,11 +311,22 @@ class LiveRuntime {
   setSize(width, height) {
     this.primary.setSize(width, height)
     for (const runtime of this.banks.values()) runtime.syncLiveFrame()
+    if (this.pathCasting) this.primary.syncLiveFrame()
   }
 
-  update(game, delta, hostileCasts) {
+  update(game, delta, hostileCasts, camera) {
     this.elapsed += delta
-    for (const runtime of this.banks.values()) runtime.update(game, delta, hostileCasts)
+    const { frame } = this.primary.suite
+    for (const runtime of this.banks.values()) {
+      if (this.pathCasting && runtime.suite.frame === frame) runtime.elapsed = this.elapsed - delta
+      runtime.update(game, delta, hostileCasts)
+    }
+    if (this.pathCasting) {
+      frame.uTime.value = this.elapsed
+      frame.uDelta.value = delta
+      if (camera) this.primary.updateCamera(camera, false, [])
+      this.pathCasting.update(game, delta)
+    }
     const casts = [...game.abilityBook.casts, ...hostileCasts]
     for (const [id, effect] of this.combat) effect.update(casts.filter(cast => cast.id === id))
   }
@@ -277,7 +336,11 @@ class LiveRuntime {
   }
 
   get hasActiveBankCasts() {
-    return [...this.banks.values()].some(runtime => runtime.casts.size > 0)
+    return [...this.banks.values()].some(runtime => runtime.casts.size > 0) || this.hasActivePathCasts
+  }
+
+  get hasActivePathCasts() {
+    return !!this.pathCasting?.active.size
   }
 
   hidesEnemy(id) {
@@ -285,7 +348,11 @@ class LiveRuntime {
   }
 
   render(camera, actors, overlay) {
-    this.primary.render(camera, actors, overlay, [...this.banks.values()].filter(runtime => runtime.casts.size), this.elapsed)
+    const activeBanks = [
+      ...Array.from(this.banks.values()).filter(runtime => runtime.casts.size),
+      ...(this.pathCasting?.active.size ? [this.pathCasting] : []),
+    ]
+    this.primary.render(camera, actors, overlay, activeBanks, this.elapsed)
   }
 }
 
@@ -649,7 +716,7 @@ class Runtime {
       if (bank.flash.strength > flash.strength) flash = bank.flash
     }
     this.reflection.render(this.scene, camera, this.reflectionExclusions)
-    this.post.sync(postTime, flash)
+    this.post.sync(postTime, flash, banks.length === 1 ? banks[0].postSettings : undefined)
     this.composite(overlay, () => this.post.render(overlay))
   }
 

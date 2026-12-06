@@ -2,12 +2,14 @@ import type { Game } from './game'
 import { abilities, type AbilityId } from './abilities'
 import { ArenaView } from './scene'
 import { regions } from './world'
+import { drawnSpellIds, type DrawnSpellId } from './path-casting'
 import type { CombatOverlap, SharedCombatId } from './gen2-vfx/runtime.js'
 
 type Scenario = {
   name: string
   spells: readonly AbilityId[]
   prepare?: SharedCombatId
+  drawn?: DrawnSpellId
   legacy?: true
   hostile?: 'prismCathedral'
   meteorLead?: number
@@ -27,11 +29,13 @@ const scenarios: Scenario[] = [
   { name: 'Voltaic Snare + Cinder Fall crater', spells: ['voltaicSnare'], meteorLead: abilities.cinderFall.flight + 0.15, warmOverlap: 'voltaicSnare' },
   { name: 'Glacial Crown · shared', spells: ['glacialCrown'], prepare: 'glacialCrown' },
   { name: 'Glacial Crown + Voltaic Snare', spells: ['glacialCrown', 'voltaicSnare'], warmOverlap: 'glacialCrown' },
+  ...drawnSpellIds.map(drawn => ({ name: abilities[drawn].name + ' · shared', spells: [drawn], drawn })),
 ]
 const repetitions = 3
 const tick = 1 / 60
 const sampleSeconds = 0.5
 const target = { x: 0, z: -1.5 }
+const stroke = [{ x: -0.8, z: 1.15 }, { x: 0.7, z: -0.2 }, target]
 
 function nextFrame(signal: AbortSignal) {
   signal.throwIfAborted()
@@ -95,7 +99,9 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
     }
   }
   const start = performance.now()
-  if (scenario.spells.some(id => !game.useAbility(id, target))) {
+  const castFailed = scenario.drawn ? !game.useDrawnSpell(scenario.drawn, stroke)
+    : scenario.spells.some(id => !game.useAbility(id, target))
+  if (castFailed) {
     throw new Error('The benchmark could not cast a player spell.')
   }
   now = await nextFrame(signal)
@@ -103,10 +109,12 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
   view.render(game, null, now / 1000, tick)
   const firstFrame = performance.now() - start
   const frames = []
-  const duration = scenario.spells.includes('novaBeam') ? abilities.novaBeam.duration
+  const drawnCast = game.abilityBook.casts.find(cast => cast.id === scenario.drawn)
+  let duration = drawnCast ? drawnCast.lifetime : scenario.spells.includes('novaBeam') ? abilities.novaBeam.duration
     : scenario.spells.some(id => id === 'voltaicSnare' || id === 'glacialCrown') ? 1.2
       : sampleSeconds + (scenario.spells.includes('cinderFall') ? abilities.cinderFall.flight : 0)
   let elapsed = tick
+  let impactSeen = false
   let accumulator = 0
   while (elapsed < duration) {
     const previous = now
@@ -121,6 +129,13 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
       elapsed += tick
     }
     view.render(game, null, now / 1000, delta)
+    if (drawnCast?.touched.has(game.enemies[0].id) && !impactSeen) {
+      impactSeen = true
+      duration = elapsed + sampleSeconds
+    }
+  }
+  if (scenario.drawn && !impactSeen) {
+    throw new Error('The benchmark did not reach the target with ' + abilities[scenario.drawn].name + '.')
   }
   return { firstFrame, frames }
 }
@@ -194,18 +209,23 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
         status.textContent = 'Preparing ' + scenario.name + '…'
         await nextFrame(signal)
         const start = performance.now()
-        if (scenario.prepare) {
+        if (scenario.drawn) {
+          await view.loadPathCasting(() => {}, [scenario.drawn])
+        } else if (scenario.prepare) {
           await view.loadCombat(() => {}, [scenario.prepare], scenario.legacy ? 'legacy' : 'shared', false)
         } else if (scenario.hostile) {
           await view.prepareLabEnemyVfx([scenario.hostile], () => {})
         } else if (scenario.warmOverlap) {
           await view.prepareCombatOverlap(scenario.warmOverlap)
         }
-        const preparation = scenario.prepare || scenario.hostile || scenario.warmOverlap ? milliseconds(performance.now() - start) : '—'
+        const preparation = scenario.drawn || scenario.prepare || scenario.hostile || scenario.warmOverlap ? milliseconds(performance.now() - start) : '—'
         const graphics = view.benchmarkGraphics()
         const measured = scenario.meteorLead ? [...scenario.spells, 'cinderFall' as const] : scenario.spells
-        const backend = scenario.legacy ? 'WebGL 2' : view.sharedCombatBackend(measured[0])
-        if (!scenario.legacy) {
+        const backend = scenario.legacy ? 'WebGL 2' : scenario.drawn ? view.sharedPathBackend() : view.sharedCombatBackend(measured[0])
+        if (scenario.drawn && !backend) {
+          throw new Error('The shared renderer is unavailable for ' + abilities[scenario.drawn].name + '.')
+        }
+        if (!scenario.legacy && !scenario.drawn) {
           for (const id of measured) {
             if (!view.sharedCombatBackend(id)) throw new Error('The shared renderer is unavailable for ' + abilities[id].name + '.')
           }

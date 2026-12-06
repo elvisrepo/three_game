@@ -62,14 +62,15 @@ export class FireAbility extends Ability {
     this.hullPoints = [];
     for (let i = 0; i < 70; i++) this.hullPoints.push(new Vector3());
 
-    this.fireMaterial = new VolumetricFireMaterial();
+    this.fireMaterial = this.ctx.createVolumetricFire?.() ?? new VolumetricFireMaterial();
     this.fireMesh = new Mesh(this.ribbon.geometry, this.fireMaterial);
     this.fireMesh.layers.set(LAYER.VFX);
     // Before the additive particle systems (12) so embers in front of the flame
     // are not dimmed by its absorption, after the non-additive smoke (10).
     this.fireMesh.renderOrder = 11;
 
-    this.distortionMaterial = new DistortionMaterial({ stream: true, frequency: 2.1, speed: 1.5 });
+    this.distortionMaterial = this.ctx.createDistortion?.({ stream: true, frequency: 2.1, speed: 1.5 })
+      ?? new DistortionMaterial({ stream: true, frequency: 2.1, speed: 1.5 });
     this.distortionMesh = new Mesh(this.ribbon.geometry, this.distortionMaterial);
     this.distortionMesh.layers.set(LAYER.DISTORTION);
 
@@ -292,7 +293,7 @@ export class FireAbility extends Ability {
   _emitStream(dt) {
     const c = settings.fire;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
     const countScale = g.particleCount;
     const radius = c.flameWidth;
 
@@ -393,7 +394,7 @@ export class FireAbility extends Ability {
   onImpact() {
     const c = settings.fire;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
     const scale = c.explosionSize * g.explosionIntensity;
 
     const core = getColor(c.colorCore);

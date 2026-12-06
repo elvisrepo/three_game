@@ -67,14 +67,15 @@ export class WaterAbility extends Ability {
     this.hullPoints = [];
     for (let i = 0; i < 70; i++) this.hullPoints.push(new Vector3());
 
-    this.waterMaterial = new OceanWaterMaterial();
+    this.waterMaterial = this.ctx.createOceanWater?.() ?? new OceanWaterMaterial();
     this.waterMesh = new Mesh(this.ribbon.geometry, this.waterMaterial);
     this.waterMesh.layers.set(LAYER.VFX);
     // After the non-additive mist (10), before the additive spray (12), so the
     // droplets in front of the water are not dimmed by the surface.
     this.waterMesh.renderOrder = 11;
 
-    this.distortionMaterial = new DistortionMaterial({ stream: true, frequency: 2.6, speed: 1.1 });
+    this.distortionMaterial = this.ctx.createDistortion?.({ stream: true, frequency: 2.6, speed: 1.1 })
+      ?? new DistortionMaterial({ stream: true, frequency: 2.6, speed: 1.1 });
     this.distortionMesh = new Mesh(this.ribbon.geometry, this.distortionMaterial);
     this.distortionMesh.layers.set(LAYER.DISTORTION);
 
@@ -162,7 +163,8 @@ export class WaterAbility extends Ability {
    */
   pathHeight(u) {
     const c = settings.water;
-    const phase = u * c.surgeLength * Math.PI * 2 - frame.uTime.value * c.surgeSpeed;
+    const time = (this.ctx.frame ?? frame).uTime.value;
+    const phase = u * c.surgeLength * Math.PI * 2 - time * c.surgeSpeed;
     return c.height * (0.4 + 0.6 * smoothstep(0, 0.25, u)) + c.surge * Math.sin(phase);
   }
 
@@ -304,7 +306,7 @@ export class WaterAbility extends Ability {
   _emitStream(dt) {
     const c = settings.water;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
     const countScale = g.particleCount;
     const radius = c.radius * c.headSize;
 
@@ -427,7 +429,7 @@ export class WaterAbility extends Ability {
   onImpact() {
     const c = settings.water;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
     const scale = c.splashSize * g.explosionIntensity;
     const countScale = g.particleCount;
 
