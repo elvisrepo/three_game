@@ -391,7 +391,7 @@ const CAGE_FRAGMENT = /* glsl */ `
   }
 `;
 
-function makeCageUniforms(timeUniform: { value: number }): Record<string, THREE.IUniform> {
+function cageUniforms(glow: boolean, timeUniform: { value: number }): Uniforms {
   const v3 = (x: number, y: number, z: number): { value: THREE.Vector3 } => ({ value: new THREE.Vector3(x, y, z) });
   const f = (x: number): { value: number } => ({ value: x });
   return {
@@ -412,9 +412,9 @@ function makeCageUniforms(timeUniform: { value: number }): Record<string, THREE.
     uRimKink: f(0.12), uRimWidth: f(0.7), uRimDim: f(0.9),
     uJitter: f(1), uJitterScale: f(1.4), uOctaves: f(4), uJitterFalloff: f(0.55),
     uCrawl: f(2.4), uPinch: f(0.16),
-    uWidth: f(0.032), uWidthScale: f(1), uStrandFlash: f(0.45), uFlickerSpeed: f(30),
+    uWidth: f(0.032), uWidthScale: f(glow ? 6.2 : 1), uStrandFlash: f(0.45), uFlickerSpeed: f(30),
     uFlicker: f(0.26), uCoreSharp: f(4.4), uGlowFalloff: f(2.3),
-    uPassOpacity: f(1), uOpacity: f(1), uGlow: f(2.2), uGlobalGlow: f(1),
+    uPassOpacity: f(glow ? 0.44 : 1), uOpacity: f(1), uGlow: f(2.2), uGlobalGlow: f(1),
     uColorCore: { value: new THREE.Color(1, 1, 1) },
     uColorInner: { value: new THREE.Color(0.86, 0.82, 1) },
     uColorOuter: { value: new THREE.Color(0.56, 0.42, 1) },
@@ -422,12 +422,7 @@ function makeCageUniforms(timeUniform: { value: number }): Record<string, THREE.
   };
 }
 
-function createCageMaterial(glow: boolean, timeUniform: { value: number }): THREE.ShaderMaterial {
-  const uniforms = makeCageUniforms(timeUniform);
-  if (glow) {
-    (uniforms.uWidthScale as { value: number }).value = 6.2;
-    (uniforms.uPassOpacity as { value: number }).value = 0.44;
-  }
+function createCageMaterial(uniforms: Uniforms, glow: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     defines: glow ? { CAGE_GLOW: '' } : {},
     transparent: true,
@@ -507,25 +502,29 @@ const FIELD_FRAGMENT = /* glsl */ `
   }
 `;
 
-function createFieldMaterial(timeUniform: { value: number }): THREE.ShaderMaterial {
+function fieldUniforms(timeUniform: { value: number }): Uniforms {
   const f = (x: number): { value: number } => ({ value: x });
+  return {
+    uTime: timeUniform,
+    uQuadSize: f(12), uRadius: f(0), uBoundary: f(0.21), uBoundaryGlow: f(1.12),
+    uFill: f(0.3), uFalloff: f(1.7), uVeins: f(1), uVeinScale: f(1.5), uVeinSharp: f(0.72),
+    uWarp: f(0.55), uCrawl: f(0.5), uRings: f(2.4), uRingSpeed: f(0.8),
+    uSpokes: f(20), uSpokeLength: f(0.35), uSpin: f(0.05),
+    uCore: f(0.83), uCoreSize: f(0.22), uPulse: f(0.26), uPulseSpeed: f(3.4),
+    uSeed: f(0), uFade: f(0), uOpacity: f(1), uGlobalGlow: f(1),
+    uColorField: { value: new THREE.Color(0.56, 0.42, 1) },
+    uColorEdge: { value: new THREE.Color(1, 1, 1) },
+  };
+}
+
+function createFieldMaterial(uniforms: Uniforms): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     depthTest: true,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    uniforms: {
-      uTime: timeUniform,
-      uQuadSize: f(12), uRadius: f(0), uBoundary: f(0.21), uBoundaryGlow: f(1.12),
-      uFill: f(0.3), uFalloff: f(1.7), uVeins: f(1), uVeinScale: f(1.5), uVeinSharp: f(0.72),
-      uWarp: f(0.55), uCrawl: f(0.5), uRings: f(2.4), uRingSpeed: f(0.8),
-      uSpokes: f(20), uSpokeLength: f(0.35), uSpin: f(0.05),
-      uCore: f(0.83), uCoreSize: f(0.22), uPulse: f(0.26), uPulseSpeed: f(3.4),
-      uSeed: f(0), uFade: f(0), uOpacity: f(1), uGlobalGlow: f(1),
-      uColorField: { value: new THREE.Color(0.56, 0.42, 1) },
-      uColorEdge: { value: new THREE.Color(1, 1, 1) },
-    },
+    uniforms,
     vertexShader: `
       varying vec2 vUv;
       void main() {
@@ -555,13 +554,22 @@ const SNARE_VIOLET: SnarePalette = {
   field: 0x8f6bff, edge: 0xc7adff,
 };
 
+type Uniforms = Record<string, THREE.IUniform>;
+type SnareMaterial = THREE.Material & { uniforms: Uniforms };
+
+interface SnareMaterials {
+  timeUniform: { value: number };
+  cage: (uniforms: Uniforms, glow: boolean) => SnareMaterial;
+  field: (uniforms: Uniforms) => SnareMaterial;
+}
+
 /** Voltaic Snare: leash throw, snap open, hold burning, collapse. */
 export class SnareTrap {
   private cage: THREE.Mesh[] = [];
-  private cageMats: THREE.ShaderMaterial[] = [];
+  private cageMats: SnareMaterial[] = [];
   private field!: THREE.Mesh;
-  private fieldMat!: THREE.ShaderMaterial;
-  private timeUniform = { value: 0 };
+  private fieldMat: SnareMaterial;
+  private timeUniform: { value: number };
   private active = false;
   private age = 0;
   private radius = 0;
@@ -570,10 +578,13 @@ export class SnareTrap {
   private centre = new THREE.Vector3();
   private seed = 0;
 
-  constructor(scene: THREE.Group) {
+  constructor(scene: THREE.Group, materials?: SnareMaterials) {
+    this.timeUniform = materials?.timeUniform ?? { value: 0 };
+    const cage = materials?.cage ?? createCageMaterial;
+    const field = materials?.field ?? createFieldMaterial;
     const ribbon = createCageRibbon();
     for (const glow of [false, true]) {
-      const mat = createCageMaterial(glow, this.timeUniform);
+      const mat = cage(cageUniforms(glow, this.timeUniform), glow);
       const mesh = new THREE.Mesh(ribbon, mat);
       mesh.frustumCulled = false;
       mesh.visible = false;
@@ -582,7 +593,7 @@ export class SnareTrap {
       this.cage.push(mesh);
       this.cageMats.push(mat);
     }
-    this.fieldMat = createFieldMaterial(this.timeUniform);
+    this.fieldMat = field(fieldUniforms(this.timeUniform));
     this.field = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), this.fieldMat);
     this.field.rotation.x = -Math.PI / 2;
     this.field.position.y = 0.06;

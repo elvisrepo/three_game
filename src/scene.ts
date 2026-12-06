@@ -29,7 +29,8 @@ import { type Point } from './navigation'
 
 type ArenaMap = { room: THREE.Group; update(time: number): void }
 
-const sharedCombatIds = new Set<AbilityId>(['frostLance', 'stormLance', 'cinderFall', 'novaBeam'] satisfies SharedCombatId[])
+const craterOverlapSpells = ['novaBeam', 'voltaicSnare'] as const
+const sharedCombatIds = new Set<AbilityId>(['frostLance', 'stormLance', 'cinderFall', 'novaBeam', 'voltaicSnare'] satisfies SharedCombatId[])
 const combatDefaultZoom = 1.18
 
 export function usesCombatViewport(game: Pick<Game, 'zone' | 'spellLab'>) {
@@ -454,8 +455,10 @@ export class ArenaView {
         return
       }
       await runtime.prepare(bank, camera, prepared => onSpellsPrepared(cached + prepared, spells.length), pending)
-      // The shared HDR environment changes the beam's shader cache key.
-      await this.warmCombatOverlap(runtime, camera, 'novaBeam').catch(error => console.warn('Nova Beam overlap warm-up could not finish.', error))
+      // The shared HDR environment changes the crater overlap shader cache keys.
+      for (const partner of craterOverlapSpells) {
+        await this.warmCombatOverlap(runtime, camera, partner).catch(error => console.warn('Combat overlap warm-up could not finish.', error))
+      }
       for (const id of pending) this.gen2Prepared.add(id)
     })
   }
@@ -563,7 +566,7 @@ export class ArenaView {
       await this.abilityEffects.prepare(drawLegacy, prepared => report(prepared + shared.length), legacy)
     }
     if (shared.length && warmOverlap) {
-      for (const partner of ['stormLance', 'novaBeam'] as const) {
+      for (const partner of ['stormLance', ...craterOverlapSpells] as const) {
         await this.prepareCombatOverlap(partner).catch(error => console.warn('Combat overlap warm-up could not finish.', error))
       }
     }

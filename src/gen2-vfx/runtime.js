@@ -20,6 +20,7 @@ const combatModules = {
   stormLance: () => import('./storm-lance.js'),
   cinderFall: () => import('./cinder-fall.js'),
   novaBeam: () => import('./nova-beam.js'),
+  voltaicSnare: () => import('./voltaic-snare.js'),
 }
 
 class EncounterDummies extends Dummies {
@@ -206,7 +207,7 @@ class LiveRuntime {
   needsCombatOverlap(partner) {
     return this.combat.has(partner) && this.combat.has('cinderFall') && (
       !this.warmedCombatOverlaps.has(partner) ||
-      (partner === 'novaBeam' && this.warmedCombatOverlaps.get(partner) !== this.primary.scene.environment)
+      (partner !== 'stormLance' && this.warmedCombatOverlaps.get(partner) !== this.primary.scene.environment)
     )
   }
 

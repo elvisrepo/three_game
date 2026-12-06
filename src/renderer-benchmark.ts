@@ -23,6 +23,8 @@ const scenarios: Scenario[] = [
   { name: 'Cinder Fall + both lances', spells: lances, meteorLead: abilities.cinderFall.flight - 0.1, warmOverlap: 'stormLance' },
   { name: 'Nova Beam · shared', spells: ['novaBeam'], prepare: 'novaBeam' },
   { name: 'Nova Beam + Cinder Fall crater', spells: ['novaBeam'], meteorLead: abilities.cinderFall.flight + 0.15, warmOverlap: 'novaBeam' },
+  { name: 'Voltaic Snare · shared', spells: ['voltaicSnare'], prepare: 'voltaicSnare' },
+  { name: 'Voltaic Snare + Cinder Fall crater', spells: ['voltaicSnare'], meteorLead: abilities.cinderFall.flight + 0.15, warmOverlap: 'voltaicSnare' },
 ]
 const repetitions = 3
 const tick = 1 / 60
@@ -100,7 +102,8 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
   const firstFrame = performance.now() - start
   const frames = []
   const duration = scenario.spells.includes('novaBeam') ? abilities.novaBeam.duration
-    : sampleSeconds + (scenario.spells.includes('cinderFall') ? abilities.cinderFall.flight : 0)
+    : scenario.spells.includes('voltaicSnare') ? 1.2
+      : sampleSeconds + (scenario.spells.includes('cinderFall') ? abilities.cinderFall.flight : 0)
   let elapsed = tick
   let accumulator = 0
   while (elapsed < duration) {
