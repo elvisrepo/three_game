@@ -262,29 +262,33 @@ const FLOOR_FRAGMENT = /* glsl */ `
   }
 `;
 
+export function iceFloorUniforms(ice: IceLook): IceLook {
+  return sharedUniforms({
+    ...ice,
+    uRadius: { value: 3 },
+    uOuter: { value: 4 },
+    uInner: { value: 0 },
+    uFront: { value: 0 },
+    uSeed: { value: Math.random() * 10 },
+    uOpacity: { value: 0.85 },
+    uFrost: { value: 0.75 },
+    uFrostScale: { value: 1.6 },
+    uCrackScale: { value: 1.1 },
+    uCrackWidth: { value: 0.035 },
+    uCrackGlow: { value: 1.6 },
+    uDepth: { value: 0.12 },
+    uSpokes: { value: 9 },
+    uFootGlow: { value: 1.2 },
+    uSparkle: { value: 1 },
+    uPulse: { value: 0.25 },
+    uFade: { value: 1 },
+    uGlowFade: { value: 1 }
+  });
+}
+
 export function createIceFloorMaterial(ice: IceLook): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: sharedUniforms({
-      ...ice,
-      uRadius: { value: 3 },
-      uOuter: { value: 4 },
-      uInner: { value: 0 },
-      uFront: { value: 0 },
-      uSeed: { value: Math.random() * 10 },
-      uOpacity: { value: 0.85 },
-      uFrost: { value: 0.75 },
-      uFrostScale: { value: 1.6 },
-      uCrackScale: { value: 1.1 },
-      uCrackWidth: { value: 0.035 },
-      uCrackGlow: { value: 1.6 },
-      uDepth: { value: 0.12 },
-      uSpokes: { value: 9 },
-      uFootGlow: { value: 1.2 },
-      uSparkle: { value: 1 },
-      uPulse: { value: 0.25 },
-      uFade: { value: 1 },
-      uGlowFade: { value: 1 }
-    }),
+    uniforms: iceFloorUniforms(ice),
     vertexShader: FLOOR_VERTEX,
     fragmentShader: FLOOR_FRAGMENT,
     side: DoubleSide,
@@ -380,16 +384,20 @@ const CRYSTAL_FRAGMENT = /* glsl */ `
   }
 `;
 
+export function iceCrystalUniforms(ice: IceLook): IceLook {
+  return sharedUniforms({
+    ...ice,
+    uOpacity: { value: 0.9 },
+    uScreenKey: { value: 0.55 },
+    uInclusions: { value: 5 },
+    uRim: { value: 0.8 },
+    uFade: { value: 1 }
+  });
+}
+
 export function createIceCrystalMaterial(ice: IceLook): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: sharedUniforms({
-      ...ice,
-      uOpacity: { value: 0.9 },
-      uScreenKey: { value: 0.55 },
-      uInclusions: { value: 5 },
-      uRim: { value: 0.8 },
-      uFade: { value: 1 }
-    }),
+    uniforms: iceCrystalUniforms(ice),
     vertexShader: CRYSTAL_VERTEX,
     fragmentShader: CRYSTAL_FRAGMENT,
     side: DoubleSide,

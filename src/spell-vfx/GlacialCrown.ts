@@ -3,6 +3,9 @@ import { createIceCrystalMaterial, createIceFloorMaterial, iceUniforms } from '.
 import { createShardCrystalGeometry } from './ShardCrystalGeometry'
 import { hash11, saturate } from './handcastMath'
 
+type IceMaterial = THREE.Material & { uniforms: Record<string, THREE.IUniform> }
+type IceMaterialFactory = (palette: ReturnType<typeof iceUniforms>) => IceMaterial
+
 const count = 42
 const tau = Math.PI * 2
 
@@ -10,22 +13,26 @@ const tau = Math.PI * 2
 export class GlacialCrown {
   private readonly floor: THREE.Mesh
   private readonly blades: THREE.InstancedMesh
-  private readonly floorMaterial: THREE.ShaderMaterial
-  private readonly bladeMaterial: THREE.ShaderMaterial
+  private readonly floorMaterial: IceMaterial
+  private readonly bladeMaterial: IceMaterial
   private readonly bladeData = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2)
   private readonly transform = new THREE.Object3D()
-  private readonly frostLight = new THREE.PointLight(0x68caff, 0, 5.8, 2)
+  readonly light = new THREE.PointLight(0x68caff, 0, 5.8, 2)
   private age = 0
   private inner = 0
   private outer = 0
   private duration = 0
 
-  constructor(private readonly group: THREE.Group) {
+  constructor(
+    private readonly group: THREE.Group,
+    floorMaterial: IceMaterialFactory = createIceFloorMaterial,
+    crystalMaterial: IceMaterialFactory = createIceCrystalMaterial,
+  ) {
     const palette = iceUniforms()
     palette.uColorDeep.value.setRGB(0.026, 0.14, 0.28)
     palette.uColorIce.value.setRGB(0.39, 0.67, 0.86)
     const disc = new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2)
-    this.floorMaterial = createIceFloorMaterial(palette)
+    this.floorMaterial = floorMaterial(palette)
     this.floor = new THREE.Mesh(disc, this.floorMaterial)
     this.floor.position.y = 0.036
     this.floor.renderOrder = 3
@@ -33,14 +40,14 @@ export class GlacialCrown {
     const crystal = createShardCrystalGeometry({ seed: 8.3, sides: 6, taper: 0.10, roughness: 0.34, bend: 0.16 })
     this.bladeData.setUsage(THREE.DynamicDrawUsage)
     crystal.setAttribute('aData', this.bladeData)
-    this.bladeMaterial = createIceCrystalMaterial(palette)
+    this.bladeMaterial = crystalMaterial(palette)
     this.bladeMaterial.uniforms.uRim.value = 0.56
     this.blades = new THREE.InstancedMesh(crystal, this.bladeMaterial, count)
     this.blades.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.blades.frustumCulled = false
     this.blades.renderOrder = 4
-    this.frostLight.position.y = 0.8
-    this.group.add(this.floor, this.blades, this.frostLight)
+    this.light.position.y = 0.8
+    this.group.add(this.floor, this.blades, this.light)
   }
 
   cast(x: number, z: number, inner: number, outer: number, duration: number) {
@@ -67,7 +74,7 @@ export class GlacialCrown {
     floor.uFade.value = fade
     floor.uGlowFade.value = 0.45 + 0.39 * Math.exp(-this.age * 3.5)
     this.bladeMaterial.uniforms.uFade.value = fade
-    this.frostLight.intensity = fade * (1.5 + 4.5 * Math.exp(-this.age * 8))
+    this.light.intensity = fade * (1.5 + 4.5 * Math.exp(-this.age * 8))
 
     for (let i = 0; i < count; i++) {
       const seed = hash11(i * 3.89 + 0.22)
@@ -89,6 +96,6 @@ export class GlacialCrown {
   }
 
   clear() {
-    this.frostLight.intensity = 0
+    this.light.intensity = 0
   }
 }

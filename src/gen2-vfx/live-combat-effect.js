@@ -8,6 +8,7 @@ const previewAges = {
   cinderFall: [0.22, 0.65, 0.72, 0.93, 1.4],
   novaBeam: [0.09, 0.33],
   voltaicSnare: [0.05, 0.3],
+  glacialCrown: [0.08, 0.48],
 }
 
 export class LiveCombatEffect {
@@ -16,6 +17,10 @@ export class LiveCombatEffect {
     this.createEffect = createEffect
     this.casts = new Map()
     this.pool = []
+  }
+
+  get hasLight() {
+    return [...this.casts.values()].some(({ effect }) => !!effect.light)
   }
 
   begin(cast) {

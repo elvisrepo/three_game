@@ -15,12 +15,21 @@ import { Dummies } from './world/Dummies.js'
 import { PlanarReflection } from './world/PlanarReflection.js'
 
 const sky = new URL('./spruit_sunrise.hdr', import.meta.url).href
+const craterAges = [abilities.cinderFall.flight + 0.15]
+const combatOverlaps = {
+  stormLance: { other: 'cinderFall', ages: [0.18], otherAges: [0.55, 0.73], drawMain: true },
+  novaBeam: { other: 'cinderFall', ages: [0.06], otherAges: craterAges },
+  voltaicSnare: { other: 'cinderFall', ages: [0.06], otherAges: craterAges },
+  glacialCrown: { other: 'voltaicSnare', ages: [0.08, 0.48], otherAges: [0.12] },
+}
+
 const combatModules = {
   frostLance: () => import('./frost-lance.js'),
   stormLance: () => import('./storm-lance.js'),
   cinderFall: () => import('./cinder-fall.js'),
   novaBeam: () => import('./nova-beam.js'),
   voltaicSnare: () => import('./voltaic-snare.js'),
+  glacialCrown: () => import('./glacial-crown.js'),
 }
 
 class EncounterDummies extends Dummies {
@@ -195,7 +204,7 @@ class LiveRuntime {
       effect.prepare(id, () => {
         this.primary.render(camera, actors, false, [])
         this.primary.render(camera, actors, true, [])
-        if (id === 'stormLance' || id === 'cinderFall') this.withCombatLights(mainScene, drawMain)
+        if (effect.hasLight) this.withCombatLights(mainScene, drawMain)
       })
     } catch (error) {
       this.combat.delete(id)
@@ -205,17 +214,18 @@ class LiveRuntime {
   }
 
   needsCombatOverlap(partner) {
-    return this.combat.has(partner) && this.combat.has('cinderFall') && (
+    const overlap = combatOverlaps[partner]
+    return this.combat.has(partner) && this.combat.has(overlap.other) && (
       !this.warmedCombatOverlaps.has(partner) ||
-      (partner !== 'stormLance' && this.warmedCombatOverlaps.get(partner) !== this.primary.scene.environment)
+      (!overlap.drawMain && this.warmedCombatOverlaps.get(partner) !== this.primary.scene.environment)
     )
   }
 
   prepareCombatOverlap(partner, camera, actors, mainScene, drawMain) {
     if (!this.needsCombatOverlap(partner)) return
     const effect = this.combat.get(partner)
-    const cinder = this.combat.get('cinderFall')
-    const storm = partner === 'stormLance'
+    const { other, ages, otherAges, drawMain: needsMain } = combatOverlaps[partner]
+    const otherEffect = this.combat.get(other)
     // First use can occur while a player or enemy cast is already active.
     // Keep its timeline and temporarily draw only the preview effects.
     const activeGroups = [...this.combat.values()].flatMap(effect =>
@@ -223,11 +233,11 @@ class LiveRuntime {
     for (const group of activeGroups) group.visible = false
     try {
       effect.prepare(partner, () => {
-        cinder.prepare('cinderFall', () => {
-          if (storm) this.withCombatLights(mainScene, drawMain)
+        otherEffect.prepare(other, () => {
+          if (needsMain) this.withCombatLights(mainScene, drawMain)
           this.primary.render(camera, actors, true, [])
-        }, storm ? [0.55, 0.73] : [abilities.cinderFall.flight + 0.15])
-      }, [storm ? 0.18 : 0.06])
+        }, otherAges)
+      }, ages)
       this.warmedCombatOverlaps.set(partner, this.primary.scene.environment)
     } finally {
       for (const group of activeGroups) group.visible = true
@@ -242,10 +252,11 @@ class LiveRuntime {
       }
     }
     try {
-      for (const { light } of lights) scene.add(light)
+      // Some casts position their light relative to a translated effect group.
+      for (const { light } of lights) scene.attach(light)
       draw()
     } finally {
-      for (const { light, group } of lights) group.add(light)
+      for (const { light, group } of lights) group.attach(light)
     }
   }
 
