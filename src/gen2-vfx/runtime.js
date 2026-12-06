@@ -243,6 +243,39 @@ class LiveRuntime {
     this.pathCasting = undefined
   }
 
+  async prepareFirePortal(camera, actors) {
+    if (this.linearExt) return
+    if (!this.primary.scene.environment) await loadEnvironment(this.primary.scene)
+    this.primary.syncLiveFrame()
+    const { SharedLinearExt } = await import('./linear-ext.js')
+    const runtime = new SharedLinearExt(this.primary.scene, this.primary.camera)
+    const { frame } = this.primary.suite
+    const time = frame.uTime.value
+    const delta = frame.uDelta.value
+    let previewTime = this.elapsed
+    try {
+      await runtime.prepare(() => {
+        this.primary.render(camera, actors, false, [runtime], previewTime)
+        this.primary.render(camera, actors, true, [runtime], previewTime)
+      }, tick => {
+        previewTime += tick
+        frame.uTime.value = previewTime
+        frame.uDelta.value = tick
+      })
+      this.linearExt = runtime
+    } catch (error) {
+      runtime.dispose()
+      throw error
+    } finally {
+      frame.uTime.value = time
+      frame.uDelta.value = delta
+    }
+  }
+
+  resetLinearExt() {
+    this.linearExt?.reset()
+  }
+
   async prepareCombat(id, camera, actors, mainScene, drawMain) {
     if (this.combat.has(id)) return
     const { createCombatEffect } = await combatModules[id]()
@@ -311,21 +344,22 @@ class LiveRuntime {
   setSize(width, height) {
     this.primary.setSize(width, height)
     for (const runtime of this.banks.values()) runtime.syncLiveFrame()
-    if (this.pathCasting) this.primary.syncLiveFrame()
+    if (this.pathCasting || this.linearExt) this.primary.syncLiveFrame()
   }
 
   update(game, delta, hostileCasts, camera) {
     this.elapsed += delta
     const { frame } = this.primary.suite
     for (const runtime of this.banks.values()) {
-      if (this.pathCasting && runtime.suite.frame === frame) runtime.elapsed = this.elapsed - delta
+      if ((this.pathCasting || this.linearExt) && runtime.suite.frame === frame) runtime.elapsed = this.elapsed - delta
       runtime.update(game, delta, hostileCasts)
     }
-    if (this.pathCasting) {
+    if (this.pathCasting || this.linearExt) {
       frame.uTime.value = this.elapsed
       frame.uDelta.value = delta
       if (camera) this.primary.updateCamera(camera, false, [])
-      this.pathCasting.update(game, delta)
+      this.pathCasting?.update(game, delta)
+      this.linearExt?.update(game, delta)
     }
     const casts = [...game.abilityBook.casts, ...hostileCasts]
     for (const [id, effect] of this.combat) effect.update(casts.filter(cast => cast.id === id))
@@ -336,7 +370,7 @@ class LiveRuntime {
   }
 
   get hasActiveBankCasts() {
-    return [...this.banks.values()].some(runtime => runtime.casts.size > 0) || this.hasActivePathCasts
+    return [...this.banks.values()].some(runtime => runtime.casts.size > 0) || this.hasActivePathCasts || !!this.linearExt?.hasEffects
   }
 
   get hasActivePathCasts() {
@@ -351,6 +385,7 @@ class LiveRuntime {
     const activeBanks = [
       ...Array.from(this.banks.values()).filter(runtime => runtime.casts.size),
       ...(this.pathCasting?.active.size ? [this.pathCasting] : []),
+      ...(this.linearExt?.hasEffects ? [this.linearExt] : []),
     ]
     this.primary.render(camera, actors, overlay, activeBanks, this.elapsed)
   }

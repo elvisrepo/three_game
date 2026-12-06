@@ -32,6 +32,8 @@ export type LiveGen2Runtime = Pick<Gen2Runtime, 'backend' | 'canvas' | 'setSize'
   preparePathCasting(camera: OrthographicCamera, onProgress: (prepared: number, total: number) => void,
     spells: readonly AbilityId[], actors?: Object3D[]): Promise<void>
   disablePathCasting(): void
+  prepareFirePortal(camera: OrthographicCamera, actors: Object3D[]): Promise<void>
+  resetLinearExt(): void
   prepareCombat(id: SharedCombatId, camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): Promise<void>
   needsCombatOverlap(partner: CombatOverlap): boolean
   prepareCombatOverlap(partner: CombatOverlap, camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): void

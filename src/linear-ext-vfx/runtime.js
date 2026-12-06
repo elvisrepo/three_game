@@ -145,14 +145,14 @@ class Runtime {
     this.flash.update(dt)
   }
 
-  update(game, dt) {
+  update(game, dt, sharedFirePortal = false) {
     if (this.enemies !== game.enemies) {
       this.reset()
       this.enemies = game.enemies
     }
     const book = game.abilityBook
     for (const cast of book.casts) {
-      if (!isLinearExtSpell(cast.id) || this.records.has(cast)) continue
+      if (!isLinearExtSpell(cast.id) || (sharedFirePortal && cast.id === 'firePortal') || this.records.has(cast)) continue
       const ability = this.cast(cast)
       if (ability) this.records.set(cast, ability)
       else book.finish(cast)

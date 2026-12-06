@@ -25,6 +25,7 @@ Keep each plan with its baseline, next action, agreed acceptance criteria, and e
 | --- | --- |
 | Active | [Prepare all Gen 2 first casts](active/gen2-all-spell-warmup.md) |
 | Completed | [Sunken Crucible viewport and camera](completed/crucible-viewport.md) |
+| Completed | [Fire Portal renderer migration](completed/fire-portal-shared-renderer.md) |
 | Completed | [Path Casting renderer migration](completed/path-casting-shared-renderer.md) |
 | Completed | [Glacial Crown renderer migration](completed/glacial-crown-shared-renderer.md) |
 | Completed | [Voltaic Snare renderer migration](completed/voltaic-snare-shared-renderer.md) |

@@ -260,7 +260,7 @@ export class FirePortalAbility extends Ability {
 
   /** @param {boolean} ring which of the two passes this material draws */
   _createSurfaceMaterial(ring) {
-    return new ShaderMaterial({
+    const options = {
       transparent: true,
       // The way through is the one transparent surface here that writes depth,
       // and it has to: sparks on the far side of the portal have no business
@@ -299,7 +299,8 @@ export class FirePortalAbility extends Ability {
       },
       vertexShader: PORTAL_VERTEX,
       fragmentShader: PORTAL_FRAGMENT
-    });
+    };
+    return this.ctx.createFirePortalMaterial?.(options, ring) ?? new ShaderMaterial(options);
   }
 
   createParticles() {
@@ -589,7 +590,7 @@ export class FirePortalAbility extends Ability {
     const speed = drawing ? c.scribeSpeed : c.sparkSpeed;
     const spread = drawing ? c.scribeSpread : c.sparkSpread;
 
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
     const steps = Math.min(24, count);
     const share = Math.max(1, Math.round(count / steps));
     for (let i = 0; i < steps; i++) {

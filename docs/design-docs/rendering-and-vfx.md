@@ -19,6 +19,8 @@ All six Combat spells share the live renderer. Their TSL materials reuse the exi
 
 Fire Trail, Water Surge, and Fault Line use the same shared renderer and keep the existing path drivers and endpoint hit timing. The shared scene draws the standard courtyard with Path Casting’s bloom, reflection, distortion, and impact flash. Shared Path and Combat effects can overlap. During casts that also need legacy world effects, the shared canvas uses the existing transparent overlay, where refraction applies to the shared layer. Setup failures use the original WebGL effects for that Lab session.
 
+The Linear Ext migration starts with Fire Portal. Its shared materials keep the tracing spark, glowing contour, and depth-writing opening. The existing Linear Ext driver still owns recast and collapse timing, and the original effect remains the fallback.
+
 ## Viewport and render resolution
 
 The layout fills the browser viewport in windowed play and the display in optional fullscreen. Fullscreen applies to the document so the HUD and modal dialogs share the same display mode. Sunken Crucible, Briarfields, and the playable Spell Lab draw behind their controls. Each uses a centered heading and a 1.18× default zoom for combat silhouettes. The standalone benchmark keeps its canvas size and camera policy for comparisons. The [player-facing layout](../product-specs/campaign-mechanics.md#display-layout-and-fullscreen) describes the HUD and camera behavior.

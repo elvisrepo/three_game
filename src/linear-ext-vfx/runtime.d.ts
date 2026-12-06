@@ -7,7 +7,7 @@ export interface LinearExtRuntime {
   readonly stage: Group
   readonly hasEffects: boolean
   prepare(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]): Promise<void>
-  update(game: Game, dt: number): void
+  update(game: Game, dt: number, sharedFirePortal?: boolean): void
   isBoostActive(id: LinearExtSpellId): boolean
   render(): void
   reset(): void

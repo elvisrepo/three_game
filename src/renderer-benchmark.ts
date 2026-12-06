@@ -8,7 +8,7 @@ import type { CombatOverlap, SharedCombatId } from './gen2-vfx/runtime.js'
 type Scenario = {
   name: string
   spells: readonly AbilityId[]
-  prepare?: SharedCombatId
+  prepare?: SharedCombatId | 'firePortal'
   drawn?: DrawnSpellId
   legacy?: true
   hostile?: 'prismCathedral'
@@ -30,6 +30,7 @@ const scenarios: Scenario[] = [
   { name: 'Glacial Crown · shared', spells: ['glacialCrown'], prepare: 'glacialCrown' },
   { name: 'Glacial Crown + Voltaic Snare', spells: ['glacialCrown', 'voltaicSnare'], warmOverlap: 'glacialCrown' },
   ...drawnSpellIds.map(drawn => ({ name: abilities[drawn].name + ' · shared', spells: [drawn], drawn })),
+  { name: 'Fire Portal · shared', spells: ['firePortal'], prepare: 'firePortal' },
 ]
 const repetitions = 3
 const tick = 1 / 60
@@ -111,7 +112,8 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
   const frames = []
   const drawnCast = game.abilityBook.casts.find(cast => cast.id === scenario.drawn)
   let duration = drawnCast ? drawnCast.lifetime : scenario.spells.includes('novaBeam') ? abilities.novaBeam.duration
-    : scenario.spells.some(id => id === 'voltaicSnare' || id === 'glacialCrown') ? 1.2
+    : scenario.prepare === 'firePortal' ? 1.5
+      : scenario.spells.some(id => id === 'voltaicSnare' || id === 'glacialCrown') ? 1.2
       : sampleSeconds + (scenario.spells.includes('cinderFall') ? abilities.cinderFall.flight : 0)
   let elapsed = tick
   let impactSeen = false
@@ -211,6 +213,8 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
         const start = performance.now()
         if (scenario.drawn) {
           await view.loadPathCasting(() => {}, [scenario.drawn])
+        } else if (scenario.prepare === 'firePortal') {
+          await view.loadLinearExt(() => {}, [scenario.prepare])
         } else if (scenario.prepare) {
           await view.loadCombat(() => {}, [scenario.prepare], scenario.legacy ? 'legacy' : 'shared', false)
         } else if (scenario.hostile) {
@@ -221,13 +225,13 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
         const preparation = scenario.drawn || scenario.prepare || scenario.hostile || scenario.warmOverlap ? milliseconds(performance.now() - start) : '—'
         const graphics = view.benchmarkGraphics()
         const measured = scenario.meteorLead ? [...scenario.spells, 'cinderFall' as const] : scenario.spells
-        const backend = scenario.legacy ? 'WebGL 2' : scenario.drawn ? view.sharedPathBackend() : view.sharedCombatBackend(measured[0])
-        if (scenario.drawn && !backend) {
-          throw new Error('The shared renderer is unavailable for ' + abilities[scenario.drawn].name + '.')
-        }
-        if (!scenario.legacy && !scenario.drawn) {
+        const arena = view
+        const backendFor = (id: AbilityId) => id === 'firePortal' ? arena.sharedFirePortalBackend()
+          : scenario.drawn ? arena.sharedPathBackend() : arena.sharedCombatBackend(id)
+        const backend = scenario.legacy ? 'WebGL 2' : backendFor(measured[0])
+        if (!scenario.legacy) {
           for (const id of measured) {
-            if (!view.sharedCombatBackend(id)) throw new Error('The shared renderer is unavailable for ' + abilities[id].name + '.')
+            if (!backendFor(id)) throw new Error('The shared renderer is unavailable for ' + abilities[id].name + '.')
           }
         }
         if (!backend) throw new Error('The benchmark could not identify the renderer.')
