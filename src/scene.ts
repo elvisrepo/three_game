@@ -14,7 +14,7 @@ import type { CombatOverlap, LiveGen2Runtime, SharedCombatId } from './gen2-vfx/
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
 import type { LinearExtSpellId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
-import { crucibleReturnPortal, regions, type EnemyKind, type Zone } from './world'
+import { crucibleReturnPortal, fieldBounds, regions, type EnemyKind, type Zone } from './world'
 import { enemyTargetHitbox, TargetHitboxView, type TargetHitboxScale } from './target-hitbox'
 import { LabEnemySpellView } from './lab-enemy-spell-view'
 import { snare } from './archery'
@@ -30,6 +30,11 @@ import { type Point } from './navigation'
 type ArenaMap = { room: THREE.Group; update(time: number): void }
 
 const sharedCombatIds = new Set<AbilityId>(['frostLance', 'stormLance', 'cinderFall', 'novaBeam'] satisfies SharedCombatId[])
+const combatDefaultZoom = 1.18
+
+export function usesCombatViewport(game: Pick<Game, 'zone' | 'spellLab'>) {
+  return game.zone === 'crucible' || game.zone === 'field' || game.spellLab && game.zone === 'yard'
+}
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
 const dark = material(0x272e27)
 export type AimIndicator = { point: Point; valid: boolean; radius: number; arrowEnd?: Point; attackMove?: boolean }
@@ -241,7 +246,8 @@ export class ArenaView {
   private ward = marker(0x81e4e2)
   private effects: ReturnType<typeof impactEffect>[] = []
   private zoomLevel = 1
-  private crucibleZoom = 1.18
+  private combatZooms = new Map<Zone, number>()
+  private combatFraming = false
   private resetView = true
   private cameraFocus = new THREE.Vector3()
   private priorViewTime: number | undefined
@@ -259,7 +265,7 @@ export class ArenaView {
   private gen2Active: Gen2Bank | undefined
   readonly canvas: HTMLCanvasElement
 
-  constructor(private host: HTMLElement, game: Game) {
+  constructor(private host: HTMLElement, game: Game, private readonly useCombatFraming = true) {
     this.scene.add(this.mageEffects.group, this.abilityEffects.group, this.facing)
     if (game.spellLab) {
       this.labEnemySpellView = new LabEnemySpellView()
@@ -328,7 +334,8 @@ export class ArenaView {
         this.scene.add(map.room)
       }
       this.zone = game.zone
-      this.camera.zoom = game.zone === 'crucible' ? this.crucibleZoom : this.zoomLevel
+      this.combatFraming = this.useCombatFraming && usesCombatViewport(game)
+      this.camera.zoom = this.combatFraming ? this.combatZooms.get(game.zone) ?? combatDefaultZoom : this.zoomLevel
       this.camera.updateProjectionMatrix()
       for (const [zone, map] of Object.entries(this.maps)) map.room.visible = zone === game.zone
       this.scene.background = new THREE.Color(game.zone === 'crucible' ? 0x131a26 : game.zone === 'field' ? 0x252f27 : 0x182025)
@@ -651,9 +658,8 @@ export class ArenaView {
 
   zoom(delta: number) {
     const crucible = this.zone === 'crucible'
-    const current = crucible ? this.crucibleZoom : this.zoomLevel
-    const zoom = THREE.MathUtils.clamp(current * Math.exp(-delta * 0.0012), crucible ? 0.72 : 0.85, 1.7)
-    if (crucible) this.crucibleZoom = zoom
+    const zoom = THREE.MathUtils.clamp(this.camera.zoom * Math.exp(-delta * 0.0012), crucible ? 0.72 : 0.85, 1.7)
+    if (this.combatFraming && this.zone) this.combatZooms.set(this.zone, zoom)
     else this.zoomLevel = zoom
     this.camera.zoom = zoom
     this.camera.updateProjectionMatrix()
@@ -803,18 +809,19 @@ export class ArenaView {
     const focus = game.spellLab ? 1 : Math.max(0, 0.52 * (this.zoomLevel - 1) / 0.7)
     const elapsed = THREE.MathUtils.clamp(time - (this.priorViewTime ?? time), 0, 0.1)
     const crucible = game.zone === 'crucible'
-    const blend = this.resetView ? 1 : game.spellLab || crucible ? 1 - Math.exp(-11 * elapsed) : 0.11
+    const blend = this.resetView ? 1 : game.spellLab || this.combatFraming ? 1 - Math.exp(-11 * elapsed) : 0.11
     this.priorViewTime = time
     const sideFollow = game.player.position.z < crucibleBridge.far ? crucibleChamber.halfWidth * 0.34 : 3.2
+    const field = this.combatFraming && game.zone === 'field'
     const focusX = crucible ? THREE.MathUtils.clamp(game.player.position.x * 0.38, -sideFollow, sideFollow)
-      : game.player.position.x * focus
+      : game.player.position.x * (field ? 0.65 : focus)
     const focusZ = crucible ? THREE.MathUtils.clamp(game.player.position.z - 3, crucibleChamber.back + 6, 32.4)
-      : game.zone === 'field' ? Math.min(game.player.position.z + 3, game.player.position.z * focus)
-      : game.player.position.z * focus
+      : field ? THREE.MathUtils.clamp(game.player.position.z - 3, fieldBounds.minZ + 6, fieldBounds.maxZ - 5)
+      : game.player.position.z * focus - (this.combatFraming && game.spellLab ? 2.5 : 0)
     this.cameraFocus.x += (focusX - this.cameraFocus.x) * blend
     this.cameraFocus.z += (focusZ - this.cameraFocus.z) * blend
     this.resetView = false
-    this.camera.position.set((crucible ? 0 : 5) + this.cameraFocus.x, 25, 20 + this.cameraFocus.z)
+    this.camera.position.set((this.combatFraming ? 0 : 5) + this.cameraFocus.x, 25, 20 + this.cameraFocus.z)
     this.camera.lookAt(this.cameraFocus.x, 0, this.cameraFocus.z)
     this.maps[game.zone]?.update(time)
     if (game.zone === 'city') this.portal.update(time)

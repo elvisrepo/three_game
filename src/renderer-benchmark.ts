@@ -177,7 +177,8 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
     const castTimings: { scenario: string; cast: number; firstFrame: number; slowest: number; samples: number }[] = []
     try {
       setupEncounter(game, false)
-      view = new ArenaView(world, game)
+      // Preserve the benchmark camera so old runs remain comparable.
+      view = new ArenaView(world, game, false)
       view.render(game, null, performance.now() / 1000)
       for (const { scenario, cells } of measurements) {
         checkDisplay()

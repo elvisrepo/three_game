@@ -1,6 +1,6 @@
 import { dodgeRules, Game, manaRules } from './game'
 import type { Point } from './navigation'
-import { ArenaView, type AimIndicator } from './scene'
+import { ArenaView, usesCombatViewport, type AimIndicator } from './scene'
 import type { CastMode } from './saves'
 import { createMenu } from './menu'
 import { createPortalMenu } from './portal-menu'
@@ -320,6 +320,7 @@ function inArena(point: Point | null): point is Point {
 
 function updateLandmarks() {
   const sites = game.landmarks
+  const edgeToEdge = usesCombatViewport(game)
   const key = sites.map(site => site.id).join('|')
   if (zone !== game.zone || key !== landmarkKey) {
     if (zone !== game.zone && zone !== null) campaignAudio?.stop()
@@ -344,10 +345,9 @@ function updateLandmarks() {
     const node = landmarkButtons[index]
     const labelHeight = site.id === 'portal' || site.id === 'return-portal' ? 3.42 : site.id === 'loot' ? 0.86 : 0.55
     const { left, top } = view.project(site.position, labelHeight)
-    const crucible = game.zone === 'crucible'
-    node.hidden = crucible && (left < 0 || left > 100 || top < 0 || top > 100)
-    node.style.left = (crucible ? left : Math.max(9, Math.min(91, left))) + '%'
-    node.style.top = (crucible ? top : Math.max(7, Math.min(86, top))) + '%'
+    node.hidden = edgeToEdge && (left < 0 || left > 100 || top < 0 || top > 100)
+    node.style.left = (edgeToEdge ? left : Math.max(9, Math.min(91, left))) + '%'
+    node.style.top = (edgeToEdge ? top : Math.max(7, Math.min(86, top))) + '%'
     node.setAttribute('aria-current', String(game.pendingLandmark === site.id))
     const locked = game.landmarkLock(site.id)
     node.setAttribute('aria-disabled', String(!!locked))
@@ -519,16 +519,16 @@ async function start() {
   const shell = html('game-shell')
   const headingBar = shell.querySelector<HTMLElement>('.heading')!
   const combatBar = shell.querySelector<HTMLElement>('.combat-bar')!
-  const updateCrucibleHudBounds = () => {
-    if (!shell.classList.contains('crucible-layout')) return
+  const updateCombatHudBounds = () => {
+    if (!shell.classList.contains('combat-viewport')) return
     const { top, bottom } = shell.getBoundingClientRect()
-    shell.style.setProperty('--crucible-status-top', headingBar.getBoundingClientRect().bottom - top + 'px')
-    shell.style.setProperty('--crucible-status-bottom', bottom - combatBar.getBoundingClientRect().top + 'px')
+    shell.style.setProperty('--combat-status-top', headingBar.getBoundingClientRect().bottom - top + 'px')
+    shell.style.setProperty('--combat-status-bottom', bottom - combatBar.getBoundingClientRect().top + 'px')
   }
-  const hudObserver = new ResizeObserver(updateCrucibleHudBounds)
+  const hudObserver = new ResizeObserver(updateCombatHudBounds)
   for (const element of [shell, headingBar, combatBar]) hudObserver.observe(element)
-  shell.classList.toggle('crucible-layout', game.zone === 'crucible')
-  updateCrucibleHudBounds()
+  shell.classList.toggle('combat-viewport', usesCombatViewport(game))
+  updateCombatHudBounds()
   view = new ArenaView(world, game)
   const portal = createPortalMenu(game)
   const veyrGuide = createVeyrGuide()
@@ -775,11 +775,11 @@ async function start() {
       accumulator -= tick
       simulationDelta += tick
     }
-    const inCrucible = game.zone === 'crucible'
-    const layoutChanged = inCrucible !== shell.classList.contains('crucible-layout')
-    if (layoutChanged) shell.classList.toggle('crucible-layout', inCrucible)
+    const edgeToEdge = usesCombatViewport(game)
+    const layoutChanged = edgeToEdge !== shell.classList.contains('combat-viewport')
+    if (layoutChanged) shell.classList.toggle('combat-viewport', edgeToEdge)
     updateHud(lab?.loadout)
-    if (layoutChanged) updateCrucibleHudBounds()
+    if (layoutChanged) updateCombatHudBounds()
     lab?.update()
     portal.update()
     menu.keepProgress()

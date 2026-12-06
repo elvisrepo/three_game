@@ -78,7 +78,7 @@ The development Spell Lab shows the selected character’s class skills above th
 
 Three.js renders a 3D world with animated 3D character models loaded from GLB files. The view has a fixed-angle orthographic camera, and ordinary walking takes place on the ground plane. Scroll over the arena or click the **−** and **+** buttons to zoom. The camera frames the room at default zoom and follows the character partway as the player zooms in.
 
-Sunken Crucible uses a centered orthographic angle with a closer default zoom. The camera follows the entrance, bridge, and boss arena. Its zoom setting is kept separately while playing.
+Sunken Crucible, Briarfields, and the playable Spell Lab use a centered orthographic angle and 1.18× default zoom. The camera follows the player through each area. Each view keeps its own zoom setting while playing.
 
 Keep the fixed angle as the baseline for encounter design. Test whether players can see their character, the relevant exit, and nearby attack telegraphs at default zoom and on smaller desktop windows. Check rock occlusion in the north camp before deciding whether the camera needs additional controls.
 
@@ -86,7 +86,7 @@ Keep the fixed angle as the baseline for encounter design. Test whether players 
 
 | Decision | Player experience |
 | --- | --- |
-| Windowed play is the default | The game uses the browser’s available width and height. Sunken Crucible draws edge to edge with the HUD over the world. In the other views, the arena takes the space between the heading and the combat HUD. Resizing the window reflows the controls and resizes the arena. |
+| Windowed play is the default | The game uses the browser’s available width and height. Sunken Crucible, Briarfields, and the playable Spell Lab draw edge to edge with the HUD over the world. The Spell Lab spell strip scrolls horizontally on narrower windows. In the other views, the arena takes the space between the heading and the combat HUD. Resizing the window reflows the controls and resizes the arena. |
 | Fullscreen is optional | Select **Fullscreen** in the top bar to use the whole display. Settings, Inventory, and other dialogs stay accessible. Select **Exit fullscreen** or use the browser’s fullscreen exit control to return to windowed play. |
 | The HUD adapts to the screen | On wide screens the campaign skill bar sits near the bottom center, with health, mana, and level on the left. On narrow screens the character status and skills stack, and top-bar actions wrap. Very short windows can scroll so the arena retains a usable height. |
 | The camera adapts without stretching the scene | The same fixed-angle camera and zoom controls apply in both display modes. A wider arena can show more to the sides. Check that the character, nearby threats, and attack telegraphs stay readable on smaller windows. |

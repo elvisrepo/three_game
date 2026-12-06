@@ -19,7 +19,7 @@ Frost Lance, Storm Lance, Cinder Fall, and Nova Beam share the live renderer. Th
 
 ## Viewport and render resolution
 
-The layout fills the browser viewport in windowed play and the display in optional fullscreen. Fullscreen applies to the document so the HUD and modal dialogs share the same display mode. Sunken Crucible draws behind its existing controls. Its camera uses a centered heading and a separate 1.18× default zoom to make the silhouettes easier to read at combat distance. The [player-facing layout](../product-specs/campaign-mechanics.md#display-layout-and-fullscreen) describes the HUD and camera behavior.
+The layout fills the browser viewport in windowed play and the display in optional fullscreen. Fullscreen applies to the document so the HUD and modal dialogs share the same display mode. Sunken Crucible, Briarfields, and the playable Spell Lab draw behind their controls. Each uses a centered heading and a 1.18× default zoom for combat silhouettes. The standalone benchmark keeps its canvas size and camera policy for comparisons. The [player-facing layout](../product-specs/campaign-mechanics.md#display-layout-and-fullscreen) describes the HUD and camera behavior.
 
 The main world renderer and both Gen 2 banks share a **3,686,400-pixel drawing-buffer budget**. The 2560 × 1440 figure defines the pixel count. The buffer keeps the arena’s aspect ratio, including on ultrawide displays. Each renderer starts from the device pixel ratio, applies its own ceiling of 1.65 for the main renderer or 1.5 for Gen 2, and scales further as needed to stay within budget. This bounds the work associated with drawing a larger world view on a high-DPI display. The HUD uses the browser’s normal text and layout rendering.
 
