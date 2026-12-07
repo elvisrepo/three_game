@@ -64,3 +64,34 @@ For the planned finale, consider letting the stronger boss rematches carry the m
 
 Watch a first run for hesitation, missed warnings, and openings the player fails to recognize. Watch a repeat run for stretches spent walking or waiting without a decision. Ask the player what they thought would happen next. If they’re waiting at an open gate because they missed the cue, revise the information. If they see the route clearly and the walk still drags on repeat runs, revise the timing or distance. Update the beat sheet after the graybox playtest so it reflects the level people are playing.
 
+## 3. Research
+
+Start with a question the level brief or beat sheet leaves open. Research gives us examples to work from and shows how earlier designers solved similar problems, including what they tried and discarded. Study several places before choosing a direction. A familiar layout or use of materials can establish what feels normal so a deliberate change stands out.
+
+### Collect references
+
+- **Real-world places.** When a believable sense of place matters, research before settling on a layout. Visit a site or explore it through street-level imagery. Use photos, plans, architectural archives, or 3D scans to check how parts fit together. Sketch or block out a small portion as a study of its actual proportions and construction. Carry what you learn into an original game layout.
+- **Game levels.** Play an encounter with a similar problem and replay it from different positions. Use gameplay recordings to see what players actually do. Read designer commentary or postmortems for the reasoning behind the layout and the attempts that failed. Guides, community discussions, and another player’s observations can help identify cues or routes you missed. Check which lessons transfer to Floodgate’s fixed camera and combat range.
+
+### Break down a reference
+
+Use a level editor or a 3D viewer when available. Otherwise, annotate a photo, plan, or screenshot in a 2D editor. Mark the main shapes, structural divisions, proportions, sightlines, walkable routes, and repeated parts. Use a consistent color for repeated pieces or symmetrical sections. For example, a Brooklyn Bridge tower paintover reveals how repeated piers, pointed arches, and horizontal trim form its silhouette. That can guide decisions about which pieces a Floodgate environment needs and which can repeat.
+
+### Build a moodboard
+
+Gather a small set of photos, screenshots, film stills, illustrations, or concept art around one experience goal. Compare what repeats across them, such as light, material, scale, color, or the way a route is framed. Caption each reference with the quality it contributes. A breakdown helps us understand how one place works. A moodboard helps us choose what the level should feel like. For example, an Italian villa moodboard can guide courtyard proportions in the blockout and inform the choice of plaster, tiles, and planting during the art pass.
+
+### Worked example · Water Dungeon
+
+**Research question.** Can a player tell where the current comes from, which way it travels, and where to get clear while fighting?
+
+| Method | What to study or compare |
+| --- | --- |
+| **Real-world references** | Look at spillways, lock chambers, and pump halls. Locate the inlet, drain, gates, and ledges where workers can stand clear of the flow. |
+| **Game references** | Pause a comparable moving hazard just before impact. Check whether its warning and a safe route are visible from melee range, including under player spell effects. |
+| **Breakdown** | Mark one reference and the current graybox with the same colors for flow direction, walkable edges, repeated shapes, and the main silhouette. See which cues the graybox already gives the player. |
+| **Moodboard** | Compare a working flood-control station with a drowned shrine. Wet stone, iron, and engineered channels suggest the station. Submerged steps, worn carvings, and still pools suggest the shrine. These are directions to compare while the theme is open. |
+
+One layout hypothesis is to put a visible inlet on the left and a drain on the right so the sweep’s movement has a physical cue. Test whether a first-time player can predict its direction and spot a safe ledge at the normal camera zoom. The existing graybox gives us a starting point for that comparison. [Water Dungeon graybox](playground-and-elemental-dungeons.md#water-dungeon-graybox)
+
+Keep a short record in the level document. For each reference, record **the question, the source, what we learned, and the decision or graybox test it informs**.
