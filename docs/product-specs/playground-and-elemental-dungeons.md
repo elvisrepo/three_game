@@ -48,6 +48,12 @@ The Playground heading asks the tester to defeat the Guardian in both layouts wi
 
 In the latest owner playtest, the Water sweep could be dodged with the right timing and dealt damage when mistimed. The narrow room felt harder and was still beatable. Keep both layouts available for comparison.
 
+### Water Dungeon graybox
+
+Open **Spell Lab → Lab Tools → Water Dungeon**. Clear three defenders in the flooded hall, then cross the gate to the Tide Warden in the wide arena. The first hall sweep gives the player a marked route and open side ledges. The boss uses the same warning and motion with a wider crossing, then pauses for three seconds. This prototype uses the Stone Guardian model and tests one boss attack at a time. Class selection and reset start a fresh encounter without changing campaign progress.
+
+After the fight, ask when the player knew to move and when they found time to attack. Watch whether they can reach the boss during recovery after stepping to a side ledge or Dodging through the band.
+
 ## Experience goals and dungeon themes
 
 | Area | What the player should learn, feel, or do |
@@ -71,6 +77,8 @@ Keep one familiar signature attack per returning boss and give it one meaningful
 3. **Short approaches with a purpose.** The enemies and terrain before a boss should teach a response or make the player choose how to approach. A fire dungeon’s approach can teach the player to leave a safe spot before Veyr demands it mid-fight.
 
 ## Implementation checks
+
+- The Water Dungeon working tree based on `39abe20` passed all 35 tests, TypeScript checking, and the production build. In headless Chrome on Linux, the Lab link opened the hall, both sweep warnings rendered, the gate opened after the pack was cleared, a right-click attack landed during the Warden’s recovery, and reset restored the hall. The production preview opened campaign character creation at the same query route. [G22 and B23](../../ARCHITECTURE.md#browser-verification)
 
 - The working tree based on `ecce108` passed all 33 tests, TypeScript checking, and the Vite production build. [G20 and B21](../../ARCHITECTURE.md#browser-verification)
 - A fresh headless Chrome profile on Linux with WebGL 2 verified the Spell Lab link, right-click movement, the three room titles, the fire warning, reset, the layout and hazard selectors, and the Storm Dragon hotbar. The production preview opened character creation with the playground controls hidden.

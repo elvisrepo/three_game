@@ -1,4 +1,4 @@
-import { bossRoomEntry, playgroundHazard, type createPlayground } from './playground'
+import { bossRoomEntry, dungeonWaterSweep, playgroundHazard, waterBossEntry, waterBossId, waterSweepTiming, type PlaygroundMap } from './playground'
 import { isDrawnSpell, type DrawnSpellId } from './path-casting'
 import { distance, type Point } from './navigation'
 import { dungeonXp, hasGuardianClear, kits, levelFor, mastery, masteryLevel, maxXp, firstDungeonXp,
@@ -163,6 +163,9 @@ export class Game {
   private retreatHold = 0
   private playgroundClock = -1
   private playgroundDamageCooldown = 0
+  private waterSweepClock = -1
+  private waterSweepHit = false
+  private waterBossStarted = false
   private guardianSequence = 0
   private defeatedField = new Set<string>()
 
@@ -173,9 +176,20 @@ export class Game {
     if (!this.crucibleGateClosed || this.phase !== 'fighting' || this.crucibleFireTime <= 0) return
     if (this.crucibleFireTime < crucibleFireLane.warning + crucibleFireLane.burn) return this.crucibleFireTime
   }
-  get region() { return this.playground?.region ?? (this.crucibleGateClosed ? sealedCrucible : regions[this.zone]) }
+  get waterGateClosed() {
+    return this.playground?.kind === 'water-dungeon' && this.enemies.some(enemy => enemy.id !== waterBossId && enemy.hp > 0)
+  }
+  get waterSweep() {
+    if (this.playground?.kind !== 'water-dungeon' || this.phase !== 'fighting') return
+    if (!this.waterGateClosed && !this.waterBossStarted) return
+    return dungeonWaterSweep(this.waterSweepClock, this.waterBossStarted)
+  }
+  get region() {
+    if (this.playground?.kind === 'water-dungeon' && this.waterGateClosed) return this.playground.sealedRegion
+    return this.playground?.region ?? (this.crucibleGateClosed ? sealedCrucible : regions[this.zone])
+  }
   get playgroundLane() {
-    if (!this.playground || this.phase !== 'fighting') return
+    if (this.playground?.kind !== 'combat' || this.phase !== 'fighting') return
     return playgroundHazard(this.playground.element, this.playgroundClock, this.playground.bossHalfWidth)
   }
   get lootAtChest() {
@@ -228,7 +242,7 @@ export class Game {
   get gearBonuses() { return gearStats(this.equipment) }
 
   constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void, private readonly crucibleClass?: ClassName,
-    readonly playground?: ReturnType<typeof createPlayground> & { className: ClassName; stormDragon?: boolean }) {
+    readonly playground?: PlaygroundMap & { className: ClassName; stormDragon?: boolean }) {
     if (playground) {
       this.className = playground.className
       if (playground.stormDragon) this.appearance = 'storm-dragon'
@@ -748,6 +762,8 @@ export class Game {
     this.phase = roomCleared ? 'cleared' : 'fighting'
     this.playgroundClock = -1
     this.playgroundDamageCooldown = 0
+    this.waterSweepClock = -1
+    this.waterSweepHit = this.waterBossStarted = false
     this.guardianSequence = 0
     this.wardenWaves = 0
     this.heatLanes = []
@@ -1250,6 +1266,7 @@ export class Game {
 
   private hurtEnemy(enemy: Enemy, damage: number, direct = true, ignoresArmor = false) {
     if (!enemy.hp) return
+    if (this.playground?.kind === 'water-dungeon' && enemy.id === waterBossId && !this.waterBossStarted) return
     enemy.active = true
     enemy.flash = 0.17
     const extra = direct && this.passive === 'Chill damage' && enemy.slowed > 0 ? 7 : 0
@@ -1271,6 +1288,12 @@ export class Game {
       this.path = []
     }
     this.notice = enemy.name + ' defeated.'
+    if (this.playground?.kind === 'water-dungeon' && enemy.id !== waterBossId && !this.waterGateClosed) {
+      this.waterSweepClock = -1
+      this.waterSweepHit = false
+      this.notice = 'Gate open. Enter the Tide Warden’s arena.'
+      this.playCue?.('passage-open')
+    }
     if (this.zone === 'crucible' && enemy.kind === 'demon' && !this.crucibleGateClosed) {
       this.notice = 'The bridge gate is open. Cross the lava channel to reach Veyr.'
       this.playCue?.('passage-open')
@@ -1308,7 +1331,8 @@ export class Game {
       } else if (inDungeon(this.zone)) {
         this.notice = 'Passage opened. Continue through the north gate.'
         this.playCue?.('passage-open')
-      } else this.notice = this.playground ? 'Playground clear. Press R to repeat the test.' : 'Yard cleared. Restart the encounter or return to the city.'
+      } else this.notice = this.playground?.kind === 'water-dungeon' ? 'Tide Warden defeated.'
+        : this.playground ? 'Playground clear. Press R to repeat the test.' : 'Yard cleared. Restart the encounter or return to the city.'
     }
   }
 
@@ -1353,7 +1377,7 @@ export class Game {
   }
 
   private updatePlaygroundHazard(dt: number) {
-    if (!this.playground || this.phase !== 'fighting' || this.player.position.z >= bossRoomEntry) return
+    if (this.playground?.kind !== 'combat' || this.phase !== 'fighting' || this.player.position.z >= bossRoomEntry) return
     if (this.playgroundClock < 0) {
       this.playgroundClock = 0
       this.player.hp = this.player.maxHp
@@ -1367,6 +1391,35 @@ export class Game {
     if (Math.abs(x - lane.x) > lane.width / 2 || Math.abs(z - lane.z) > lane.depth / 2) return
     this.playgroundDamageCooldown = 0.65
     this.injurePlayer(12, this.playground.element === 'fire' ? 'The fire lane' : 'The water sweep')
+  }
+
+  private updateWaterSweep(dt: number) {
+    if (this.playground?.kind !== 'water-dungeon' || this.phase !== 'fighting') return
+    const { x, z } = this.player.position
+    if (!this.waterGateClosed && !this.waterBossStarted) {
+      if (z >= waterBossEntry) return
+      this.waterBossStarted = true
+      this.player.hp = this.player.maxHp
+      this.mana = manaRules.maximum
+    }
+    if (this.waterSweepClock < 0 && !this.waterBossStarted && z > 11) return
+    const priorPhase = this.waterSweep?.phase
+    const { warning, travel, recovery } = waterSweepTiming
+    this.waterSweepClock = Math.max(0, this.waterSweepClock) + dt
+    if (this.waterSweepClock >= warning + travel + recovery) {
+      this.waterSweepClock = 0
+      this.waterSweepHit = false
+    }
+    const sweep = this.waterSweep!
+    if (sweep.phase === 'warning' && priorPhase !== 'warning') {
+      this.notice = this.waterBossStarted ? 'The Tide Warden is gathering water.' : 'A current is building in the hall.'
+    } else if (sweep.phase === 'recovery' && priorPhase !== 'recovery' && this.waterBossStarted) {
+      this.notice = 'The Tide Warden is recovering.'
+    }
+    if (sweep.phase !== 'sweeping' || this.waterSweepHit) return
+    if (Math.abs(x - sweep.x) > sweep.width / 2 || Math.abs(z - sweep.z) > sweep.depth / 2) return
+    this.waterSweepHit = true
+    this.injurePlayer(this.waterBossStarted ? 22 : 12, 'The water sweep')
   }
 
   private updateCrucibleFire(dt: number) {
@@ -1515,6 +1568,7 @@ export class Game {
     this.updateHeat(dt)
     this.updateCrucibleFire(dt)
     this.updatePlaygroundHazard(dt)
+    this.updateWaterSweep(dt)
     const seal = this.crucibleSeal
     if (seal) {
       seal.remaining -= dt
@@ -1570,6 +1624,10 @@ export class Game {
     enemy.stagger = Math.max(0, enemy.stagger - dt)
     if (enemy.labSpells && this.stepLabEnemySpells(enemy, dt)) return
     if (enemy.stagger > 0 || !player.hp) return
+    if (this.playground?.kind === 'water-dungeon' && enemy.id === waterBossId) {
+      if (this.waterBossStarted && this.waterSweep?.phase === 'warning') face(enemy, player.position)
+      return
+    }
     const nativeAttacks = enemy.build?.nativeAttacks !== false
     if (nativeAttacks && enemy.kind === 'veyr') {
       this.stepVeyr(enemy, dt, gap)

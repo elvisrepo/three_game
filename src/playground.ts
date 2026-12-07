@@ -9,6 +9,9 @@ export const coverRoomEntry = 5
 export const bossRoomEntry = -8
 export const rangeMarks = [2, 4, 6, 8]
 export const rangeOrigin = { x: -5, z: 14 }
+export const waterBossEntry = -2
+export const waterGate = { x: 0, z: waterBossEntry, width: 6, depth: 0.55, height: 1.6 }
+export const waterBossId = 'water-warden'
 
 type Block = Obstacle & { height: number }
 
@@ -39,7 +42,45 @@ export function createPlayground(layout: PlaygroundLayout, element: PlaygroundEl
     spawn: { x: 0, z: 13 }, navigation: createNavigation(blockers, playgroundBounds),
     landmarks: [], enemies,
   }
-  return { layout, element, bossHalfWidth, blockers, region }
+  return { kind: 'combat' as const, layout, element, bossHalfWidth, blockers, region }
+}
+
+export function createWaterDungeon() {
+  const blockers: Block[] = [
+    { x: -6.5, z: waterBossEntry, width: 7, depth: 0.6, height: 1.35 },
+    { x: 6.5, z: waterBossEntry, width: 7, depth: 0.6, height: 1.35 },
+  ]
+  const enemies: EnemyDefinition[] = [
+    { id: 'flood-scout-west', name: 'Flood Scout', kind: 'scout', position: { x: -3.4, z: 8 }, maxHp: 44, xp: 0 },
+    { id: 'flood-scout-east', name: 'Flood Scout', kind: 'scout', position: { x: 3.4, z: 7 }, maxHp: 44, xp: 0 },
+    { id: 'flood-guard', name: 'Flood Guard', kind: 'guard', position: { x: 0, z: 4.4 }, maxHp: 65, xp: 0 },
+    { id: waterBossId, name: 'Tide Warden', kind: 'guardian', position: { x: 0, z: -11 }, maxHp: 255, xp: 0 },
+  ]
+  const region = {
+    name: 'Water Dungeon · Graybox', subtitle: 'Clear the flooded hall to open the gate.',
+    spawn: { x: 0, z: 14 }, navigation: createNavigation(blockers, playgroundBounds),
+    landmarks: [], enemies,
+  }
+  return {
+    kind: 'water-dungeon' as const, bossHalfWidth: 10, blockers, region,
+    sealedRegion: { ...region, navigation: createNavigation([...blockers, waterGate], playgroundBounds) },
+  }
+}
+
+export type PlaygroundMap = ReturnType<typeof createPlayground> | ReturnType<typeof createWaterDungeon>
+
+export const waterSweepTiming = { warning: 1.4, travel: 2.6, recovery: 3 }
+
+export function dungeonWaterSweep(age: number, bossRoom: boolean) {
+  if (age < 0) return
+  const { warning, travel } = waterSweepTiming
+  const phase = age < warning ? 'warning' : age < warning + travel ? 'sweeping' : 'recovery'
+  const halfTravel = bossRoom ? 7 : 6
+  const progress = Math.max(0, Math.min(1, (age - warning) / travel))
+  return {
+    phase, age, x: -halfTravel + 2 * halfTravel * progress, z: bossRoom ? -12.5 : 6.5,
+    width: 2.4, depth: bossRoom ? 20.2 : 15.6, halfTravel,
+  } as const
 }
 
 export function playgroundRoom(position: Point) {

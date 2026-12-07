@@ -970,3 +970,53 @@ test('G20: the playground connects three rooms and isolates its hazard and reset
   dragon.returnToSpawn()
   assert.equal(dragon.starFragments, 0)
 })
+
+test('G22: the Water Dungeon teaches the sweep before repeating it in a boss encounter', async () => {
+  const { createWaterDungeon, waterBossId } = await vite.ssrLoadModule('/src/playground.ts')
+  const cues = []
+  const game = new Game(false, cue => cues.push(cue), undefined, { ...createWaterDungeon(), className: 'Mage' })
+  const step = frames => { for (let i = 0; i < frames; i++) game.step(1 / 60) }
+  const hall = { x: 0, z: 6 }
+  const arena = { x: 0, z: -9 }
+  const boss = game.enemies.find(enemy => enemy.id === waterBossId)
+  assert.equal(game.usesCampaignSaves, false)
+  assert.equal(game.waterSweep, undefined)
+  assert.deepEqual(game.region.navigation.findPath(hall, arena), [])
+  game.hurtEnemy(boss, 20)
+  assert.equal(boss.hp, boss.maxHp)
+  for (const enemy of game.enemies) enemy.stagger = 15
+  game.player.position = hall
+  step(60)
+  assert.equal(game.waterSweep.phase, 'warning')
+  assert.equal(game.player.hp, game.player.maxHp)
+  step(120)
+  assert.equal(game.player.hp, game.player.maxHp - 12)
+  for (const enemy of game.enemies) if (enemy !== boss) game.hurtEnemy(enemy, enemy.hp)
+  assert.equal(game.waterGateClosed, false)
+  assert.equal(game.waterSweep, undefined)
+  assert.deepEqual(game.region.navigation.findPath(hall, arena), [arena])
+  game.player.position = arena
+  step(142)
+  assert.equal(game.waterSweep.phase, 'sweeping')
+  assert.ok(game.dodge({ x: -5, z: arena.z }))
+  step(30)
+  assert.equal(game.player.hp, game.player.maxHp)
+  assert.ok(cues.includes('dodge-evade'))
+  step(70)
+  assert.equal(game.waterSweep.phase, 'recovery')
+  assert.equal(boss.strike, null)
+  game.player.position = arena
+  game.targetEnemy(boss)
+  assert.equal(game.target, boss)
+  step(40)
+  assert.ok(boss.hp < boss.maxHp)
+  const xp = game.xp
+  game.hurtEnemy(boss, boss.hp)
+  assert.equal(game.phase, 'cleared')
+  assert.equal(game.waterSweep, undefined)
+  assert.deepEqual(game.unclaimedLoot, [])
+  assert.equal(game.xp, xp)
+  game.returnToSpawn()
+  assert.ok(game.waterGateClosed)
+  assert.equal(game.waterSweep, undefined)
+})

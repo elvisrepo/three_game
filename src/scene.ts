@@ -1,5 +1,5 @@
 import { buildPlayground } from './playground-view'
-import { bossRoomEntry, playgroundBounds } from './playground'
+import { bossRoomEntry, playgroundBounds, waterBossEntry, waterBossId, waterSweepTiming } from './playground'
 import * as THREE from 'three'
 import { Game, playerMoves, type Effect, type MageEffectKind } from './game'
 import { loadCharacter, loadEnemyCharacter, type Character } from './characters'
@@ -893,7 +893,8 @@ export class ArenaView {
     const blend = this.resetView ? 1 : game.spellLab || this.combatFraming ? 1 - Math.exp(-11 * elapsed) : 0.11
     this.priorViewTime = time
     const followsPlayer = crucible || !!game.playground
-    const bossEntry = game.playground ? bossRoomEntry : crucibleBridge.far
+    const waterDungeon = game.playground?.kind === 'water-dungeon'
+    const bossEntry = waterDungeon ? waterBossEntry : game.playground ? bossRoomEntry : crucibleBridge.far
     const bossWidth = game.playground?.bossHalfWidth ?? crucibleChamber.halfWidth
     const { x, z } = game.player.position
     const sideFollow = z < bossEntry ? bossWidth * 0.34 : 3.2
@@ -933,6 +934,7 @@ export class ArenaView {
     this.labEnemySpellView?.update(game.enemies)
     const actors = [game.player, ...game.enemies]
     const models = [this.player, ...this.enemies]
+    const waterSweep = waterDungeon ? game.waterSweep : undefined
     models.forEach((model, index) => {
       const actor = actors[index]
       const flight = index === 0 && game.playerAction?.kind === 'storm-flight' ? game.playerAction : null
@@ -973,6 +975,10 @@ export class ArenaView {
           pose = { clip: 'Recover', time: (crucibleTiming.recovery - enemy.cooldown) / crucibleTiming.recovery * 1.35 }
         }
         else if (actor.flash) pose = { clip: 'Hit', time: Math.max(0, 0.17 - actor.flash) }
+        else if (enemy?.id === waterBossId && waterSweep && !game.waterGateClosed) {
+          if (waterSweep.phase === 'warning') pose = { clip: 'SigilWindup', time: waterSweep.age }
+          else if (waterSweep.phase === 'sweeping') pose = { clip: 'SigilRelease', time: waterSweep.age - waterSweepTiming.warning }
+        }
         const charge = strike?.pattern === 'crucible-beam' ? 0.8 + 2.9 * (1 - strike.remaining / strike.duration)
           : pose.clip === 'Recover' ? -0.9 : 0
         character.pose(pose, actor.flash > 0, charge)
@@ -1038,6 +1044,7 @@ export class ArenaView {
     this.sigils.forEach(item => { item.group.visible = false })
     const warming = game.enemies.find(enemy => enemy.strike?.pattern === 'heat')?.strike
     this.playgroundView?.updateHazard(game.playgroundLane, time)
+    if (waterDungeon) this.playgroundView?.updateWater(waterSweep, game.waterGateClosed, time)
     this.renderHeat(warming?.lanes ?? game.heatLanes, !!warming, time)
     game.enemies.forEach(({ strike, kind }, index) => {
       const item = this.strikes[index]

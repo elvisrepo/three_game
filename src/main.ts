@@ -1,4 +1,4 @@
-import { createPlayground, playgroundRoom } from './playground'
+import { createPlayground, createWaterDungeon, playgroundRoom, waterBossEntry } from './playground'
 import { dodgeRules, Game, manaRules } from './game'
 import type { Point } from './navigation'
 import { ArenaView, usesCombatViewport, type AimIndicator } from './scene'
@@ -50,10 +50,11 @@ const hud = {
 const labAvailable = import.meta.env.DEV
 const labQuery = new URLSearchParams(location.search)
 const playgroundClass = labQuery.get('class')
+const playgroundRoute = labQuery.get('playground')
 const playground = labAvailable && labQuery.has('playground')
   ? {
-    ...createPlayground(labQuery.get('playground') === 'narrow' ? 'narrow' : 'wide',
-      labQuery.get('element') === 'water' ? 'water' : 'fire'),
+    ...(playgroundRoute === 'water-dungeon' ? createWaterDungeon()
+      : createPlayground(playgroundRoute === 'narrow' ? 'narrow' : 'wide', labQuery.get('element') === 'water' ? 'water' : 'fire')),
     className: (Object.keys(kits) as ClassName[]).find(name => name === playgroundClass) ?? 'Mage',
     stormDragon: playgroundClass === 'storm-dragon',
   } : undefined
@@ -383,7 +384,14 @@ function updateHud(testLoadout = false) {
     : isGen2Bank(labBank) ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.')
     : game.zone === 'crucible' ? game.crucibleObjective : game.zone === 'field' ? game.fieldObjective : game.region.subtitle)
-  if (game.playground) {
+  if (game.playground?.kind === 'water-dungeon') {
+    const phase = game.waterSweep?.phase
+    const objective = game.phase === 'cleared' ? 'Tide Warden defeated.'
+      : game.waterGateClosed ? 'Flooded hall · Clear the defenders to open the gate.'
+        : player.position.z >= waterBossEntry ? 'Gate open · Enter the arena.'
+          : phase === 'recovery' ? 'Tide Warden · Recovering' : 'Defeat the Tide Warden.'
+    setText(hud.subtitle, objective)
+  } else if (game.playground) {
     const room = playgroundRoom(player.position)
     const hazard = game.playground.element === 'fire' ? 'step outside the marked fire lane' : 'dodge through the water sweep'
     const hint = room === 'Open yard' ? 'Use the distance marks to test attack range and Dodge.'
@@ -392,7 +400,8 @@ function updateHud(testLoadout = false) {
     setText(hud.subtitle, room + ' · ' + hint)
   }
   button('open-veyr-guide').hidden = game.zone !== 'crucible'
-  setText(hud.resetLabel, game.playground ? 'Reset playground' : game.spellLab || game.zone === 'yard' ? 'Restart encounter'
+  setText(hud.resetLabel, game.playground?.kind === 'water-dungeon' ? 'Reset Water Dungeon'
+    : game.playground ? 'Reset playground' : game.spellLab || game.zone === 'yard' ? 'Restart encounter'
     : game.zone === 'crucible' ? 'Restart Sunken Crucible' : game.zone === 'field' ? 'Restart Briarfields' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + game.encounterSize)
   setText(hud.notice, game.notice)
@@ -553,13 +562,20 @@ async function start() {
   const labLink = html('spell-lab-link') as HTMLAnchorElement
   labLink.hidden = !labAvailable
   html('open-combat-playground').hidden = !game.spellLab
+  html('open-water-dungeon').hidden = !game.spellLab
   if (playground) {
     html('open-saves').hidden = true
-    html('playtest-task').hidden = false
+    const task = html('playtest-task')
+    task.hidden = false
+    if (playground.kind === 'water-dungeon') {
+      setText(task, 'After the fight, note when you moved and when you found time to attack.')
+    }
     const controls = {
-      playground: [html('playground-layout') as HTMLSelectElement, playground.layout],
-      element: [html('playground-element') as HTMLSelectElement, playground.element],
       class: [html('playground-class') as HTMLSelectElement, playground.stormDragon ? 'storm-dragon' : playground.className],
+      ...(playground.kind === 'combat' ? {
+        playground: [html('playground-layout') as HTMLSelectElement, playground.layout],
+        element: [html('playground-element') as HTMLSelectElement, playground.element],
+      } as const : {}),
     } as const
     for (const [key, [control, value]] of Object.entries(controls)) {
       control.value = value
