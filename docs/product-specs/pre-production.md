@@ -18,7 +18,7 @@ The first dungeon is the Sunken Crucible. The City Portal opens it after the Sto
 2. **Bosses you can learn.** Telegraphs, cover, spacing, and recovery windows reward paying attention and timing attacks. After a failed attempt, a player should be able to explain what hit them and what they’ll try next.
 3. **Short approaches with a purpose.** Most routes to the boss are easy to follow. Enemy packs and terrain should prepare the player for the boss, teach a combat decision, or change how the player approaches the room. Add levers and detours where they affect the route or fight.
 
-The [combat playground and elemental dungeon notes](playground-and-elemental-dungeons.md) record the core mechanics, noun–verb diagram, level experience goals, and finale direction.
+The [noun–verb diagram](noun-verb-diagram.md) maps the player’s combat and progression loop. The [combat playground and elemental dungeon notes](playground-and-elemental-dungeons.md) record the level experience goals and finale direction.
 
 ## Briarfields pacing, worldbuilding, and assets
 

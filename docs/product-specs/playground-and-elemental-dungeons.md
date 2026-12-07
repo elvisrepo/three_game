@@ -12,21 +12,7 @@ Secondary mechanics include storing gear in the City Vault, checking Possible Dr
 
 ## Noun–verb diagram
 
-```mermaid
-flowchart LR
-    Player -->|uses| Skills
-    Player -->|dodges| Attacks["Enemy attacks"]
-    Player -->|takes| Cover
-    Cover -->|blocks| Attacks
-    Skills -->|defeat| Enemies["Enemies and bosses"]
-    Enemies -->|award| XP
-    XP -->|unlocks| Skills
-    Enemies -->|drop| Gear
-    Player -->|equips| Gear
-    Gear -->|changes how the player uses| Skills
-    Bosses["Dungeon bosses"] -->|teach| ElementalPatterns["Elemental attack patterns"]
-    Finale["Final dungeon"] -->|tests| ElementalPatterns
-```
+The [Floodgate noun–verb diagram](noun-verb-diagram.md) connects the recurring combat actions to character progression, gear, and the shared City Vault.
 
 ## Playground test map
 
