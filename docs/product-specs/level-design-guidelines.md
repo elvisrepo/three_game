@@ -95,3 +95,35 @@ Gather a small set of photos, screenshots, film stills, illustrations, or concep
 One layout hypothesis is to put a visible inlet on the left and a drain on the right so the sweep’s movement has a physical cue. Test whether a first-time player can predict its direction and spot a safe ledge at the normal camera zoom. The existing graybox gives us a starting point for that comparison. [Water Dungeon graybox](playground-and-elemental-dungeons.md#water-dungeon-graybox)
 
 Keep a short record in the level document. For each reference, record **the question, the source, what we learned, and the decision or graybox test it informs**.
+
+## 4. Worldbuilding
+
+Build only as much of the setting and history as the level needs. Start with a place, its purpose, and what changed there. Use those answers to guide the layout, occupants, hazards, materials, and landmarks. Floodgate can show this history through spaces and encounters, with short labels where the player needs direction. Develop more lore as the playable route takes shape.
+
+### Past, present, and future
+
+| Question | What to decide | What the player can see or hear |
+| --- | --- | --- |
+| **Past** | Who built the place, and what was it for? | The original purpose shows through its scale, routes, tools, infrastructure, or wear. |
+| **Present** | Who occupies it now, and why? How do they use or alter it? | Enemy placement, repairs, repurposed structures, and active machinery show who controls the space. |
+| **Future** | What can the player change? How do the inhabitants or environment respond? | A gate opens, a hazard stops, a new route appears, or an encounter changes. Show the result where the player can notice it. |
+
+Use the fiction to support a design decision. A locked portcullis can make sense as a checkpoint for a forge. A raised service ledge can give workers and players a way around a water channel. Start from the intended player action, then pick the environmental clue that makes it understandable from Floodgate’s normal camera.
+
+### Maps, timelines, and notes
+
+- **Map the relevant area.** Start with the hub, playable zones, and how they connect. Add nearby terrain, water, elevation, or climate where it explains the route or a dungeon’s element. Use plausible geography as a baseline, then exaggerate the feature that defines the place. Leave room for future areas. If ownership or trade affects a route, mark who controls it and why. An in-world map can reflect what its maker knows, values, or leaves out.
+- **Sketch a short timeline.** Use a few changes with physical consequences, such as construction, abandonment, and reuse. Show the layers through materials, repairs, and repurposed rooms. If conflicting accounts matter, note who told each version and what evidence the level gives the player.
+- **Keep notes tied to the level.** Record the place’s purpose, current occupants, key landmarks, and a few details worth showing. Add biographies, customs, or written lore when they inform a quest, encounter, or environmental clue.
+
+The island studies for *The Witness* show how terrain, geology, and successive occupants can explain where materials and structures come from. For a Floodgate dungeon, use the same idea at room scale. A channel built for an earlier purpose can still determine where the current occupants travel and where the player fights.
+
+When a place has an unusual feature, follow its consequences. Ask who benefits, who maintains it, and what traces it leaves. For example, if a forge draws heat from lava, vents, heat-darkened stone, and raised service crossings can show how people worked around it. Keep those details where they help the player read the space or remember it.
+
+### Worked example · Sunken Crucible
+
+- **Past.** The Crucible was built as an underground forge. The forge mouths, grates, iron gate, and bridge across the lava show how the space was used. The builders’ identity can stay open while the forge’s function guides the layout.
+- **Present.** Cinder Sentries hold the entrance, and Veyr occupies the forge arena. The sentries establish who controls the approach. The arena’s rune-capped piers tie the setting to the fight as cover against the beam and targets for Burning Seal.
+- **Future.** Defeating the sentries opens the portcullis and stops the entrance fire lane. Defeating Veyr reveals the reward and opens the return portal to Floodgate City. The player sees what each victory changes as they move through the level. [Sunken Crucible](sunken-crucible.md) · [Combat playground and elemental dungeons](playground-and-elemental-dungeons.md)
+
+In a first-time playtest, ask what the player thinks the place was for and what changed when they won. Use the answer to check whether the layout and its cues convey the intended setting.
