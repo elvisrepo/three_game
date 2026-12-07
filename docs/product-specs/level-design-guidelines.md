@@ -58,9 +58,9 @@ For the planned finale, consider letting the stronger boss rematches carry the m
 
 ### Document and verify the pacing
 
-- **Beat sheet.** Use one row per major beat. Record the location, player action, cue or prerequisite, intended intensity, and playtest observation. Rearrange the rows as the route develops.
-- **Flowchart.** Use it when gates, branches, or alternate strategies make the order hard to read. Keep the main route visible and omit minor actions.
-- **Intensity plot.** Put time on the horizontal axis and use a consistent relative scale, such as 1–5, for pressure. Use colors or labels for activities such as travel, combat, interactions, and recovery. The scores in the example are design estimates. Use actual runs to measure time and revise the scores.
+- **Beat sheet by default.** Start each Floodgate level with one row per major beat. Most of our routes have a clear sequence, with choices about how to fight along the way. Record the location, player action, what the beat teaches, cue or prerequisite, intended intensity, and what to watch for in playtests. Rearrange the rows as the route develops.
+- **Flowchart for branching routes.** Add one when optional paths, shortcuts, or gates with different unlock conditions make the sequence hard to read. Keep the main route visible and omit minor actions.
+- **Intensity plot for timing questions.** Add one when an approach feels slow or a fight feels relentless. Plot elapsed time from actual playtest runs on the horizontal axis and rate pressure on a consistent relative scale, such as 1–5. Label where players travel, fight, interact, and recover. Use the runs to revise the estimated scores in the beat sheet.
 
 Watch a first run for hesitation, missed warnings, and openings the player fails to recognize. Watch a repeat run for stretches spent walking or waiting without a decision. Ask the player what they thought would happen next. If they’re waiting at an open gate because they missed the cue, revise the information. If they see the route clearly and the walk still drags on repeat runs, revise the timing or distance. Update the beat sheet after the graybox playtest so it reflects the level people are playing.
 
