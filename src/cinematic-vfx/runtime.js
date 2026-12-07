@@ -94,11 +94,20 @@ export async function createCinematicRuntime(options, onProgress, spells) {
 }
 
 class Runtime {
-  constructor({ scene, camera, renderer, yard, handsPoint }, models, dummyRig) {
+  constructor({ scene, camera, renderer, yard, handsPoint, shared }, models, dummyRig) {
     this.camera = camera
     this.renderer = renderer
+    this.shared = shared
+    if (shared) {
+      // Match the shared bank interface while retaining the Cinematic cast driver.
+      this.suite = { frame }
+      this.rig = { shakeOffset: new Vector3(), shakeRoll: 0 }
+      this.postSettings = { ...settings.post, contrast: 1, saturation: 1, vignette: 0, grain: 0,
+        bloomStrength: 0, bloomRadius: 0.6, bloomThreshold: 0.88 }
+      this.prepared = new Set()
+    }
     camera.layers.enable(LAYER.VFX)
-    camera.layers.enable(LAYER.SHAPED)
+    if (!shared) camera.layers.enable(LAYER.SHAPED)
     this.stage = new Group()
     this.stage.name = 'Cinematic spell effects'
     this.elapsed = 0
@@ -130,8 +139,8 @@ class Runtime {
       character: { handsPoint },
     }
     this.manager = new AbilityManager(context)
-    this.post = new PostProcessing({ gl: renderer }, scene, camera)
-    this.setSize(renderer.domElement.clientWidth || 1, renderer.domElement.clientHeight || 1, renderer.getPixelRatio())
+    if (!shared) this.post = new PostProcessing({ gl: renderer }, scene, camera)
+    if (!shared) this.setSize(renderer.domElement.clientWidth || 1, renderer.domElement.clientHeight || 1, renderer.getPixelRatio())
     frame.uEnvMap.value = localFrame.uEnvMap.value
     frame.uLightDir.value.copy(localFrame.uLightDir.value)
     settings.post.contrast = 1
@@ -140,6 +149,7 @@ class Runtime {
     settings.post.grain = 0
     settings.dummies.height = 1.85
 
+    if (shared) return
     const materials = new Set()
     yard.traverse(node => {
       if (!node.isMesh) return
@@ -220,7 +230,8 @@ class Runtime {
             if (draw) {
               scene.add(this.stage)
               try {
-                this.render(false)
+                if (this.shared) this.shared.preview(this)
+                else this.render(false)
               } finally {
                 this.stage.removeFromParent()
               }
@@ -297,7 +308,16 @@ class Runtime {
     return Boolean(target && !target.body.alive)
   }
 
-  update(game, dt) {
+  get hasEffects() {
+    return this.manager.active.length > 0 || this.particles.live || this.bursts.active.length > 0
+      || this.decals.active.length > 0 || this.flash.strength >= 0.001
+      || [...this.targets.values()].some(({ body }) => !body.alive && body.root.visible && body.state !== 'gone')
+  }
+
+  draw(draw) { this.shared.shaderPasses.draw(this.stage, draw, LAYER.SHAPED) }
+
+  update(game, dt, sharedSpells) {
+    if (this.shared) this.shared.sync()
     this.elapsed += dt
     frame.uTime.value = this.elapsed
     frame.uDelta.value = dt
@@ -305,7 +325,8 @@ class Runtime {
     frame.uGlobalGlow.value = settings.global.glow
     this.syncTargets(game)
 
-    const casts = game.abilityBook.casts.filter(cast => isCinematicSpell(cast.id))
+    const casts = game.abilityBook.casts.filter(cast => isCinematicSpell(cast.id)
+      && !sharedSpells?.has(cast.id) && (!this.shared || this.shared.preparing || this.prepared.has(cast.id)))
     for (const [cast, ability] of this.records) {
       if (casts.includes(cast)) continue
       this.retire(cast, ability)
@@ -376,7 +397,7 @@ class Runtime {
     this.decals.dispose()
     this.bursts.dispose()
     this.lights.dispose()
-    this.post.dispose()
+    this.post?.dispose()
   }
 
   render(toScreen = true) {

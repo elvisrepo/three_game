@@ -1,6 +1,11 @@
 import { Group, MeshBasicNodeMaterial, Vector3 } from 'three/webgpu'
 import { Discard, Fn, If, atan, float, mix, select, smoothstep, step, uniform, uv, vec2, vec4 } from 'three/tsl'
 import { linearExtSpells } from '../linear-ext-spells'
+import { AuthoredShaderPasses } from './legacy-shader.js'
+import { ElectricBoost } from '../linear-ext-vfx/effects/ElectricBoost.js'
+import { MagicBoost } from '../linear-ext-vfx/effects/MagicBoost.js'
+import { FireBoost } from '../linear-ext-vfx/effects/FireBoost.js'
+import { frame as authoredFrame } from '../linear-ext-vfx/core/FrameUniforms.js'
 import { AbilityManager } from '../linear-ext-vfx/abilities/AbilityManager.js'
 import { settings } from '../linear-ext-vfx/config/settings.js'
 import { getColor } from '../linear-ext-vfx/utils/color.js'
@@ -14,6 +19,8 @@ import { LAYER } from '../gen2-vol2-vfx/core/Layers.js'
 import { LightPool } from '../gen2-vol2-vfx/effects/LightPool.js'
 import { ScreenFlash } from '../gen2-vol2-vfx/effects/ScreenFlash.js'
 import { ParticleEngine } from '../gen2-vol2-vfx/particles/ParticleEngine.js'
+
+const boostTypes = { electricBoost: ElectricBoost, magicBoost: MagicBoost, fireBoost: FireBoost }
 
 const tau = Math.PI * 2
 const nextTask = () => new Promise(resolve => setTimeout(resolve, 0))
@@ -76,32 +83,72 @@ export class SharedLinearExt {
     this.decals = new DecalSystem(this.stage)
     this.bursts = new BurstSystem(this.stage)
     this.prepared = new Set()
-    this.manager = new AbilityManager({
+    this.shaderPasses = new AuthoredShaderPasses(frame)
+    this.characterGroup = new Group()
+    const character = {
+      position: this.characterGroup.position,
+      height: 1.8,
+      facing: 0,
+      writeBoneSegments: () => 0,
+    }
+    this.character = character
+    const context = {
       scene: this.stage, camera, particles: this.particles, lights: this.lights, frame,
       flash: this.flash, shake: this.shake, decals: this.decals, bursts: this.bursts,
       createFirePortalMaterial: firePortalMaterial,
       createVerdantGateMaterial: verdantGateMaterial,
-      rockInOverlay: true,
+      rockInOverlay: true, character,
+      environment: { registerShadowCasterWithPatch: material => material },
       createRockMaterial: (_environment, mossAmount) => createSharedRockMaterial({
         name: 'Verdant Gate stone (TSL)', palette: settings.portal, getColor, mossAmount,
       }),
-    })
+    }
+    this.manager = new AbilityManager(context)
+    this.context = context
+    this.boosts = new Map()
     this.records = new Map()
+    this.castsByInstance = new WeakMap()
     this.origin = new Vector3()
     this.direction = new Vector3()
   }
 
-  get hasEffects() { return this.manager.active.length > 0 }
+  get hasEffects() {
+    return this.manager.active.length > 0 || [...this.boosts.values()].some(boost => boost.active)
+  }
+
+  isBoostActive(id) { return !!this.boosts.get(id)?.active }
+
+  draw(draw) {
+    this.shaderPasses.draw(this.stage, draw)
+  }
 
   cast({ id, origin, direction, length, casterId }) {
     this.stage.visible = true
+    const boostType = boostTypes[id]
+    if (boostType) {
+      let boost = this.boosts.get(id)
+      if (!boost) {
+        boost = new boostType(this.context)
+        this.boosts.set(id, boost)
+      }
+      boost.cooldown = 0
+      if (boost.active) boost.cancel()
+      else boost.activate()
+      return
+    }
     this.origin.set(origin.x, 0, origin.z)
     this.direction.set(direction.x, 0, direction.z)
     return this.manager.cast(this.origin, this.direction, length, linearExtSpells[id].element, casterId)
   }
 
   simulate(dt) {
+    for (const name of ['uTime', 'uDelta', 'uResolution', 'uCameraNear', 'uCameraFar', 'uLightDir']) {
+      authoredFrame[name].value = frame[name].value
+    }
+    authoredFrame.uShaderIntensity.value = settings.global.shaderIntensity
+    authoredFrame.uGlobalGlow.value = settings.global.glow
     this.manager.update(dt)
+    for (const boost of this.boosts.values()) boost.update(dt)
     this.particles.flush()
     this.lights.update(dt)
     this.shake.update(dt)
@@ -115,14 +162,21 @@ export class SharedLinearExt {
       this.reset()
       this.enemies = game.enemies
     }
+    this.character.position.set(game.player.position.x, 0, game.player.position.z)
+    this.character.facing = game.player.facing
     const casts = [...game.abilityBook.casts, ...hostileCasts].filter(cast => this.prepared.has(cast.id))
     for (const cast of casts) {
-      if (!this.records.has(cast)) this.records.set(cast, this.cast(cast))
+      if (this.records.has(cast)) continue
+      const ability = this.cast(cast)
+      if (ability) {
+        this.records.set(cast, ability)
+        this.castsByInstance.set(ability, cast)
+      } else game.finishLabSpell(cast)
     }
     if (!this.hasEffects) return
     this.simulate(dt)
     for (const [cast, ability] of this.records) {
-      if (this.manager.active.includes(ability)) {
+      if (this.manager.active.includes(ability) && this.castsByInstance.get(ability) === cast) {
         if (casts.includes(cast)) continue
         if (ability.isPersistent) ability.dismiss()
       }
@@ -135,6 +189,7 @@ export class SharedLinearExt {
   reset() {
     this.manager.clear()
     this.records.clear()
+    for (const boost of this.boosts.values()) boost.cancel()
     this.particles.reset()
     this.lights.reset()
     this.flash.reset()
@@ -155,7 +210,7 @@ export class SharedLinearExt {
     try {
       const ability = this.cast({ id, origin: { x: 0, z: 2 }, direction: { x: 0, z: -1 }, length: 5 })
       for (let elapsed = 0; elapsed < 8 && this.hasEffects; elapsed += tick) {
-        if (elapsed >= 2 && !ability.wantsCamera) ability.dismiss()
+        if (elapsed >= 2 && ability && !ability.wantsCamera) ability.dismiss()
         advanceClock(tick)
         this.simulate(tick)
         let needsDraw = false
@@ -178,6 +233,8 @@ export class SharedLinearExt {
   dispose() {
     this.reset()
     this.manager.dispose()
+    for (const boost of this.boosts.values()) boost.dispose()
+    this.shaderPasses.dispose()
     this.particles.dispose()
     this.lights.dispose()
     this.decals.dispose()

@@ -6,7 +6,7 @@ export type CinematicLoadProgress = (loaded: number, total: number, stage: 'mode
 
 export interface CinematicRuntime {
   prepare(scene: Scene, onProgress: CinematicLoadProgress, spells: readonly AbilityId[]): Promise<void>
-  update(game: Game, dt: number): void
+  update(game: Game, dt: number, sharedSpells?: ReadonlySet<AbilityId>): void
   render(): boolean
   hidesEnemy(id: string): boolean
   setSize(width: number, height: number, ratio: number): void

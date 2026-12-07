@@ -1,6 +1,7 @@
-import type { Object3D, OrthographicCamera, Scene } from 'three'
+import type { Object3D, OrthographicCamera, Scene, Vector3 } from 'three'
 import type { Gen2Bank } from '../gen2-spells'
-import type { SharedLinearExtId } from '../linear-ext-spells'
+import type { LinearExtSpellId, SharedLinearExtId } from '../linear-ext-spells'
+import type { CinematicLoadProgress } from '../cinematic-vfx/runtime.js'
 import type { Game } from '../game'
 import type { AbilityCast, AbilityId } from '../abilities'
 
@@ -34,6 +35,9 @@ export type LiveGen2Runtime = Pick<Gen2Runtime, 'backend' | 'canvas' | 'setSize'
     spells: readonly AbilityId[], actors?: Object3D[]): Promise<void>
   disablePathCasting(): void
   prepareLinearExt(id: SharedLinearExtId, camera: OrthographicCamera, actors: Object3D[]): Promise<void>
+  prepareCinematic(camera: OrthographicCamera, onProgress: CinematicLoadProgress, spells: readonly AbilityId[],
+    actors: Object3D[], handsPoint: (out: Vector3) => Vector3): Promise<void>
+  isLinearExtBoostActive(id: LinearExtSpellId): boolean
   resetLinearExt(): void
   prepareCombat(id: SharedCombatId, camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): Promise<void>
   needsCombatOverlap(partner: CombatOverlap): boolean
@@ -43,7 +47,7 @@ export type LiveGen2Runtime = Pick<Gen2Runtime, 'backend' | 'canvas' | 'setSize'
     spells: readonly AbilityId[]): Promise<void>
 }
 
-export function createLiveGen2Runtime(width: number, height: number): Promise<LiveGen2Runtime>
+export function createLiveGen2Runtime(width: number, height: number, forceWebGL?: boolean): Promise<LiveGen2Runtime>
 
 export function createGen2Runtime(bank: Gen2Bank, width: number, height: number, camera: OrthographicCamera,
   onSpellsPrepared: (prepared: number, total: number) => void, spells: readonly AbilityId[], normalTerrain: boolean, preview?: boolean): Promise<Gen2Runtime>

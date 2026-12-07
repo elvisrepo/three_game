@@ -96,8 +96,8 @@ class EncounterDummies extends Dummies {
 
 const loadBank = bank => bank === 'gen2' ? import('./suite.js') : import('../gen2-vol2-vfx/suite.js')
 
-async function createRenderer(width, height, exposure, initialize) {
-  const gpu = navigator.gpu
+async function createRenderer(width, height, exposure, initialize, forceWebGL = false) {
+  const gpu = forceWebGL ? undefined : navigator.gpu
   let device
   if (gpu) {
     try {
@@ -137,6 +137,20 @@ async function loadEnvironment(scene) {
   scene.environment = hdr
 }
 
+function drawChecked(renderer, draw) {
+  if (!renderer.backend.isWebGLBackend) return draw()
+  const previous = renderer.debug.onShaderError
+  renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+    throw new Error([gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)]
+      .filter(Boolean).join('\n'))
+  }
+  try {
+    return draw()
+  } finally {
+    renderer.debug.onShaderError = previous
+  }
+}
+
 export async function createGen2Runtime(bank, width, height, sourceCamera, onSpellsPrepared, ids, normalTerrain, preview = false) {
   const suite = await loadBank(bank)
   const { frame, settings } = suite
@@ -159,7 +173,7 @@ export async function createGen2Runtime(bank, width, height, sourceCamera, onSpe
   })
 }
 
-export async function createLiveGen2Runtime(width, height) {
+export async function createLiveGen2Runtime(width, height, forceWebGL) {
   const [{ PostProcessing }, { settings }, { frame }] = await Promise.all([
     import('../gen2-vol2-vfx/postprocessing/PostProcessing.js'),
     import('../gen2-vol2-vfx/config/settings.js'),
@@ -169,7 +183,7 @@ export async function createLiveGen2Runtime(width, height) {
     const primary = new Runtime(renderer, undefined, { frame }, undefined, PostProcessing)
     primary.syncLiveFrame()
     return new LiveRuntime(primary)
-  })
+  }, forceWebGL)
 }
 
 class LiveRuntime {
@@ -253,10 +267,12 @@ class LiveRuntime {
     const time = frame.uTime.value
     const delta = frame.uDelta.value
     let previewTime = this.elapsed
+    const { width, height } = this.canvas
+    const scale = Math.min(1, 480 / width, 300 / height)
+    if (scale < 1) this.setSize(Math.round(width * scale), Math.round(height * scale))
     try {
       await runtime.prepare(id, () => {
-        this.primary.render(camera, actors, false, [runtime], previewTime)
-        this.primary.render(camera, actors, true, [runtime], previewTime)
+        drawChecked(this.primary.renderer, () => this.primary.render(camera, actors, false, [runtime], previewTime))
       }, tick => {
         previewTime += tick
         frame.uTime.value = previewTime
@@ -269,8 +285,63 @@ class LiveRuntime {
     } finally {
       frame.uTime.value = time
       frame.uDelta.value = delta
+      if (scale < 1) this.setSize(width, height)
     }
   }
+
+  async prepareCinematic(camera, onProgress, spells, actors, handsPoint) {
+    const { scene, renderer } = this.primary
+    const { frame } = this.primary.suite
+    if (!scene.environment) await loadEnvironment(scene)
+    this.primary.syncLiveFrame()
+    const settings = {
+      sync: () => {
+        cinematicFrame.uCameraNear.value = frame.uCameraNear.value
+        cinematicFrame.uCameraFar.value = frame.uCameraFar.value
+        cinematicFrame.uResolution.value.copy(frame.uResolution.value)
+        cinematicFrame.uEnvMap.value = scene.environment
+        cinematicFrame.uLightDir.value.copy(frame.uLightDir.value)
+      },
+      preview: bank => {
+        drawChecked(renderer, () => this.primary.render(camera, actors, false, [bank], this.elapsed))
+      },
+    }
+    const [{ createCinematicRuntime }, { frame: cinematicFrame }, { AuthoredShaderPasses }, { installCinematicFloorHoles }] = await Promise.all([
+      import('../cinematic-vfx/runtime.js'), import('../cinematic-vfx/core/FrameUniforms.js'), import('./legacy-shader.js'),
+      import('./cinematic-floor.js'),
+    ])
+    const pending = spells.filter(id => !this.cinematic?.prepared.has(id))
+    if (!pending.length) return
+    if (!this.cinematicFloorInstalled && pending.includes('abyssalMaw')) {
+      installCinematicFloorHoles(this.primary)
+      this.cinematicFloorInstalled = true
+    }
+    if (this.cinematic) {
+      const shared = this.cinematic.shared
+      Object.assign(shared, settings, { preparing: true })
+      try {
+        await this.cinematic.prepare(scene, onProgress, pending)
+      } finally {
+        shared.preparing = false
+      }
+    } else {
+      const shaderPasses = new AuthoredShaderPasses(frame)
+      const shared = { ...settings, shaderPasses, preparing: true }
+      try {
+        this.cinematic = await createCinematicRuntime({
+          scene, camera: this.primary.camera, renderer, shared, handsPoint,
+        }, onProgress, pending)
+      } catch (error) {
+        shaderPasses.dispose()
+        throw error
+      } finally {
+        shared.preparing = false
+      }
+    }
+    for (const id of pending) this.cinematic.prepared.add(id)
+  }
+
+  isLinearExtBoostActive(id) { return this.linearExt?.isBoostActive(id) ?? false }
 
   resetLinearExt() {
     this.linearExt?.reset()
@@ -361,6 +432,9 @@ class LiveRuntime {
       this.pathCasting?.update(game, delta)
       this.linearExt?.update(game, delta, hostileCasts)
     }
+    if (this.cinematic && (this.cinematic.hasEffects || game.abilityBook.casts.some(cast => this.cinematic.prepared.has(cast.id)))) {
+      this.cinematic.update(game, delta)
+    }
     const casts = [...game.abilityBook.casts, ...hostileCasts]
     for (const [id, effect] of this.combat) effect.update(casts.filter(cast => cast.id === id))
   }
@@ -370,7 +444,7 @@ class LiveRuntime {
   }
 
   get hasActiveBankCasts() {
-    return [...this.banks.values()].some(runtime => runtime.casts.size > 0) || this.hasActivePathCasts || !!this.linearExt?.hasEffects
+    return [...this.banks.values()].some(runtime => runtime.casts.size > 0) || this.hasActivePathCasts || !!this.linearExt?.hasEffects || !!this.cinematic?.hasEffects
   }
 
   get hasActivePathCasts() {
@@ -378,7 +452,7 @@ class LiveRuntime {
   }
 
   hidesEnemy(id) {
-    return [...this.banks.values()].some(runtime => runtime.hidesEnemy(id))
+    return !!this.cinematic?.hidesEnemy(id) || [...this.banks.values()].some(runtime => runtime.hidesEnemy(id))
   }
 
   render(camera, actors, overlay) {
@@ -386,6 +460,7 @@ class LiveRuntime {
       ...Array.from(this.banks.values()).filter(runtime => runtime.casts.size),
       ...(this.pathCasting?.active.size ? [this.pathCasting] : []),
       ...(this.linearExt?.hasEffects ? [this.linearExt] : []),
+      ...(this.cinematic?.hasEffects ? [this.cinematic] : []),
     ]
     this.primary.render(camera, actors, overlay, activeBanks, this.elapsed)
   }
@@ -731,7 +806,9 @@ class Runtime {
     const parents = actors.map(actor => actor.parent)
     this.scene.add(...actors)
     try {
-      this.draw(overlay, banks, postTime)
+      const adapted = banks.filter(bank => bank.draw)
+      const draw = () => this.draw(overlay, banks, postTime)
+      adapted.reduceRight((next, bank) => () => bank.draw(next), draw)()
     } finally {
       actors.forEach((actor, index) => parents[index].add(actor))
     }

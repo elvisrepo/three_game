@@ -19,7 +19,10 @@ All six Combat spells share the live renderer. Their TSL materials reuse the exi
 
 Fire Trail, Water Surge, and Fault Line use the same shared renderer and keep the existing path drivers and endpoint hit timing. The shared scene draws the standard courtyard with Path Casting’s bloom, reflection, distortion, and impact flash. Shared Path and Combat effects can overlap. During casts that also need legacy world effects, the shared canvas uses the existing transparent overlay, where refraction applies to the shared layer. Setup failures use the original WebGL effects for that Lab session.
 
-The shared Linear Ext renderer draws Fire Portal’s tracing spark and depth-writing opening and Verdant Gate’s assembled stone arch and moving wisps. Each can stand while the other builds or closes. The existing Linear Ext driver owns placement, recast, and collapse timing. The original effects remain available as fallbacks.
+The shared renderer draws Fire Portal’s tracing spark and depth-writing opening and Verdant Gate’s assembled stone arch and moving wisps on both backends. Each can stand while the other builds or closes. The existing Linear Ext driver owns placement, recast, and collapse timing. The original effects remain available as fallbacks.
+
+All ten Linear Ext effects and the nine Cinematic spells can also use the shared WebGL 2 renderer. The GLSL bridge binds each effect’s original shader code to the shared scene, including the linear depth texture for soft particles. Cinematic keeps its authored cast driver and target binding. The shared path cuts openings in the yard for Abyssal Maw. The WebGPU route keeps the previous render path for the GLSL effects. Use `spell-backend=webgl` on the Lab URL when comparing all six banks on one effect renderer.
+
 
 ## Viewport and render resolution
 

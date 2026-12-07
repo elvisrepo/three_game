@@ -256,6 +256,7 @@ export class ArenaView {
   private resetView = true
   private cameraFocus = new THREE.Vector3()
   private priorViewTime: number | undefined
+  private readonly sharedCinematicSpells = new Set<AbilityId>()
   private cinematics: CinematicRuntime | undefined
   private linearExt: LinearExtRuntime | undefined
   private linearExtActive = false
@@ -494,7 +495,8 @@ export class ArenaView {
     try {
       if (!this.gen2) {
         const { createLiveGen2Runtime } = await import('./gen2-vfx/runtime.js')
-        this.gen2 = await createLiveGen2Runtime(this.host.clientWidth, this.host.clientHeight)
+        const forceWebGL = new URLSearchParams(location.search).get('spell-backend') === 'webgl'
+        this.gen2 = await createLiveGen2Runtime(this.host.clientWidth, this.host.clientHeight, forceWebGL)
         this.gen2.canvas.hidden = true
         this.host.append(this.gen2.canvas)
       }
@@ -675,6 +677,7 @@ export class ArenaView {
         await this.queueSharedVfx(async (runtime, camera) => {
           const actors = [this.player, ...this.enemies]
           await Promise.all(actors.map(actor => actor.ready))
+          if (runtime.backend !== 'WebGL 2' && id !== 'firePortal' && id !== 'verdantGate') return
           await runtime.prepareLinearExt(id, camera, actors.map(actor => actor.group))
           this.sharedLinearExtSpells.add(id)
           await this.refreshEnvironmentOverlaps(runtime, camera)
@@ -717,22 +720,37 @@ export class ArenaView {
     }
   }
 
-  isLinearExtBoostActive(id: LinearExtSpellId) { return this.linearExt?.isBoostActive(id) ?? false }
+  isLinearExtBoostActive(id: LinearExtSpellId) { return this.gen2?.isLinearExtBoostActive(id) || this.linearExt?.isBoostActive(id) || false }
 
   async loadCinematics(onProgress: CinematicLoadProgress, spells: readonly AbilityId[]) {
     if (!import.meta.env.DEV) return
-    if (this.cinematics) await this.cinematics.prepare(this.scene, onProgress, spells)
-    else {
-      const { createCinematicRuntime } = await import('./cinematic-vfx/runtime.js')
-      this.cinematics = await createCinematicRuntime({
-        renderer: this.renderer, scene: this.scene, camera: this.camera, yard: this.maps.yard.room,
-        handsPoint: out => {
-          const root = this.player.character?.root
-          const hand = root?.getObjectByName('HandR') ?? root?.getObjectByName('R_Hand')
-          if (hand) return hand.getWorldPosition(out)
-          return this.player.group.getWorldPosition(out).add(new THREE.Vector3(0, 1.12, 0))
-        },
-      }, onProgress, spells)
+    const handsPoint = (out: THREE.Vector3) => {
+      const root = this.player.character?.root
+      const hand = root?.getObjectByName('HandR') ?? root?.getObjectByName('R_Hand')
+      if (hand) return hand.getWorldPosition(out)
+      return this.player.group.getWorldPosition(out).add(new THREE.Vector3(0, 1.12, 0))
+    }
+    const pending = spells.filter(id => !this.sharedCinematicSpells.has(id))
+    if (!pending.length) return
+    try {
+      await this.queueSharedVfx(async (runtime, camera) => {
+        if (runtime.backend !== 'WebGL 2') return
+        const actors = [this.player, ...this.enemies]
+        await Promise.all(actors.map(actor => actor.ready))
+        await runtime.prepareCinematic(camera, onProgress, pending, actors.map(actor => actor.group), handsPoint)
+        for (const id of pending) this.sharedCinematicSpells.add(id)
+      })
+    } catch (error) {
+      console.warn('Cinematic is using its original effects after shared-renderer preparation failed.', error)
+    }
+    if (pending.some(id => !this.sharedCinematicSpells.has(id))) {
+      if (this.cinematics) await this.cinematics.prepare(this.scene, onProgress, pending)
+      else {
+        const { createCinematicRuntime } = await import('./cinematic-vfx/runtime.js')
+        this.cinematics = await createCinematicRuntime({
+          renderer: this.renderer, scene: this.scene, camera: this.camera, yard: this.maps.yard.room, handsPoint,
+        }, onProgress, pending)
+      }
     }
     this.resize()
   }
@@ -1150,8 +1168,11 @@ export class ArenaView {
     const hostileShared = [...hostileGen2, ...hostileCasts.filter(cast => this.sharedCombatSpells.has(cast.id) || this.sharedLinearExtSpells.has(cast.id))]
     runtime?.update(game, simulationDelta, hostileShared, this.camera)
     const usesSharedRenderer = (id: AbilityId) =>
-      !!gen2BankFor(id) || this.sharedCombatSpells.has(id) || (this.sharedPathCasting && isDrawnSpell(id)) || this.sharedLinearExtSpells.has(id)
+      !!gen2BankFor(id) || this.sharedCombatSpells.has(id) || (this.sharedPathCasting && isDrawnSpell(id)) || this.sharedLinearExtSpells.has(id) || this.sharedCinematicSpells.has(id)
 
+    this.enemies.forEach((model, index) => {
+      if (runtime?.hidesEnemy(game.enemies[index].id)) model.group.visible = false
+    })
     const sharedPathActive = runtime?.hasActivePathCasts
     const action = game.playerAction
     const mainEffects = game.stormCasts.length > 0 || game.mageFields.length > 0 || game.projectiles.length > 0
@@ -1190,9 +1211,9 @@ export class ArenaView {
 
   private renderMainEffects(game: Game, simulationDelta: number, hostileCasts: readonly AbilityCast[]) {
     if (this.cinematics) {
-      this.cinematics.update(game, simulationDelta)
+      this.cinematics.update(game, simulationDelta, this.sharedCinematicSpells)
       this.enemies.forEach((view, index) => {
-        view.group.visible = !this.cinematics!.hidesEnemy(game.enemies[index].id)
+        view.group.visible = !this.cinematics!.hidesEnemy(game.enemies[index].id) && !this.gen2?.hidesEnemy(game.enemies[index].id)
       })
     }
     const paths = !this.sharedPathCasting && this.pathCasting
