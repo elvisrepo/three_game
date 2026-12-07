@@ -359,7 +359,7 @@ export class Game {
     source?.labSpells?.book.impactDrawnSpell(cast, this.labSpellWorld(source))
   }
 
-  finishDrawnSpell(cast: Parameters<AbilityBook['finish']>[0]) {
+  finishLabSpell(cast: Parameters<AbilityBook['finish']>[0]) {
     const book = cast.casterId
       ? this.enemies.find(enemy => enemy.id === cast.casterId)?.labSpells?.book
       : this.abilityBook

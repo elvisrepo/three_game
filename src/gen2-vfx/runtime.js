@@ -243,18 +243,18 @@ class LiveRuntime {
     this.pathCasting = undefined
   }
 
-  async prepareFirePortal(camera, actors) {
-    if (this.linearExt) return
+  async prepareLinearExt(id, camera, actors) {
+    if (this.linearExt?.prepared.has(id)) return
     if (!this.primary.scene.environment) await loadEnvironment(this.primary.scene)
     this.primary.syncLiveFrame()
     const { SharedLinearExt } = await import('./linear-ext.js')
-    const runtime = new SharedLinearExt(this.primary.scene, this.primary.camera)
+    const runtime = this.linearExt ?? new SharedLinearExt(this.primary.scene, this.primary.camera)
     const { frame } = this.primary.suite
     const time = frame.uTime.value
     const delta = frame.uDelta.value
     let previewTime = this.elapsed
     try {
-      await runtime.prepare(() => {
+      await runtime.prepare(id, () => {
         this.primary.render(camera, actors, false, [runtime], previewTime)
         this.primary.render(camera, actors, true, [runtime], previewTime)
       }, tick => {
@@ -264,7 +264,7 @@ class LiveRuntime {
       })
       this.linearExt = runtime
     } catch (error) {
-      runtime.dispose()
+      if (!this.linearExt) runtime.dispose()
       throw error
     } finally {
       frame.uTime.value = time
@@ -359,7 +359,7 @@ class LiveRuntime {
       frame.uDelta.value = delta
       if (camera) this.primary.updateCamera(camera, false, [])
       this.pathCasting?.update(game, delta)
-      this.linearExt?.update(game, delta)
+      this.linearExt?.update(game, delta, hostileCasts)
     }
     const casts = [...game.abilityBook.casts, ...hostileCasts]
     for (const [id, effect] of this.combat) effect.update(casts.filter(cast => cast.id === id))

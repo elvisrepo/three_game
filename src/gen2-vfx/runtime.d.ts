@@ -1,5 +1,6 @@
 import type { Object3D, OrthographicCamera, Scene } from 'three'
 import type { Gen2Bank } from '../gen2-spells'
+import type { SharedLinearExtId } from '../linear-ext-spells'
 import type { Game } from '../game'
 import type { AbilityCast, AbilityId } from '../abilities'
 
@@ -32,7 +33,7 @@ export type LiveGen2Runtime = Pick<Gen2Runtime, 'backend' | 'canvas' | 'setSize'
   preparePathCasting(camera: OrthographicCamera, onProgress: (prepared: number, total: number) => void,
     spells: readonly AbilityId[], actors?: Object3D[]): Promise<void>
   disablePathCasting(): void
-  prepareFirePortal(camera: OrthographicCamera, actors: Object3D[]): Promise<void>
+  prepareLinearExt(id: SharedLinearExtId, camera: OrthographicCamera, actors: Object3D[]): Promise<void>
   resetLinearExt(): void
   prepareCombat(id: SharedCombatId, camera: OrthographicCamera, actors: Object3D[], mainScene: Scene, drawMain: () => void): Promise<void>
   needsCombatOverlap(partner: CombatOverlap): boolean

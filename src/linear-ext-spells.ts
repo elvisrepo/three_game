@@ -57,3 +57,7 @@ export const linearExtSpells = {
 export type LinearExtSpellId = keyof typeof linearExtSpells
 export const linearExtSpellIds = Object.keys(linearExtSpells) as LinearExtSpellId[]
 export const isLinearExtSpell = (id: string): id is LinearExtSpellId => Object.hasOwn(linearExtSpells, id)
+
+export const sharedLinearExtIds = ['firePortal', 'verdantGate'] as const satisfies readonly LinearExtSpellId[]
+export type SharedLinearExtId = typeof sharedLinearExtIds[number]
+export const isSharedLinearExt = (id: string): id is SharedLinearExtId => sharedLinearExtIds.some(spell => spell === id)

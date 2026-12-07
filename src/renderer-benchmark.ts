@@ -3,12 +3,13 @@ import { abilities, type AbilityId } from './abilities'
 import { ArenaView } from './scene'
 import { regions } from './world'
 import { drawnSpellIds, type DrawnSpellId } from './path-casting'
+import { isSharedLinearExt, type SharedLinearExtId } from './linear-ext-spells'
 import type { CombatOverlap, SharedCombatId } from './gen2-vfx/runtime.js'
 
 type Scenario = {
   name: string
   spells: readonly AbilityId[]
-  prepare?: SharedCombatId | 'firePortal'
+  prepare?: SharedCombatId | SharedLinearExtId
   drawn?: DrawnSpellId
   legacy?: true
   hostile?: 'prismCathedral'
@@ -31,6 +32,8 @@ const scenarios: Scenario[] = [
   { name: 'Glacial Crown + Voltaic Snare', spells: ['glacialCrown', 'voltaicSnare'], warmOverlap: 'glacialCrown' },
   ...drawnSpellIds.map(drawn => ({ name: abilities[drawn].name + ' · shared', spells: [drawn], drawn })),
   { name: 'Fire Portal · shared', spells: ['firePortal'], prepare: 'firePortal' },
+  { name: 'Verdant Gate · shared', spells: ['verdantGate'], prepare: 'verdantGate' },
+  { name: 'Verdant Gate + Fire Portal', spells: ['verdantGate', 'firePortal'] },
 ]
 const repetitions = 3
 const tick = 1 / 60
@@ -101,7 +104,8 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
   }
   const start = performance.now()
   const castFailed = scenario.drawn ? !game.useDrawnSpell(scenario.drawn, stroke)
-    : scenario.spells.some(id => !game.useAbility(id, target))
+    : scenario.spells.some(id => !game.useAbility(id, id === 'firePortal' && scenario.spells.includes('verdantGate')
+      ? { x: 4, z: -2 } : target))
   if (castFailed) {
     throw new Error('The benchmark could not cast a player spell.')
   }
@@ -112,7 +116,7 @@ async function sampleCast(game: Game, view: ArenaView, scenario: Scenario, signa
   const frames = []
   const drawnCast = game.abilityBook.casts.find(cast => cast.id === scenario.drawn)
   let duration = drawnCast ? drawnCast.lifetime : scenario.spells.includes('novaBeam') ? abilities.novaBeam.duration
-    : scenario.prepare === 'firePortal' ? 1.5
+    : scenario.spells.includes('verdantGate') ? 3.25 : scenario.prepare === 'firePortal' ? 1.5
       : scenario.spells.some(id => id === 'voltaicSnare' || id === 'glacialCrown') ? 1.2
       : sampleSeconds + (scenario.spells.includes('cinderFall') ? abilities.cinderFall.flight : 0)
   let elapsed = tick
@@ -213,7 +217,7 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
         const start = performance.now()
         if (scenario.drawn) {
           await view.loadPathCasting(() => {}, [scenario.drawn])
-        } else if (scenario.prepare === 'firePortal') {
+        } else if (scenario.prepare && isSharedLinearExt(scenario.prepare)) {
           await view.loadLinearExt(() => {}, [scenario.prepare])
         } else if (scenario.prepare) {
           await view.loadCombat(() => {}, [scenario.prepare], scenario.legacy ? 'legacy' : 'shared', false)
@@ -226,7 +230,7 @@ export function createRendererBenchmark(game: Game, world: HTMLElement) {
         const graphics = view.benchmarkGraphics()
         const measured = scenario.meteorLead ? [...scenario.spells, 'cinderFall' as const] : scenario.spells
         const arena = view
-        const backendFor = (id: AbilityId) => id === 'firePortal' ? arena.sharedFirePortalBackend()
+        const backendFor = (id: AbilityId) => isSharedLinearExt(id) ? arena.sharedLinearExtBackend(id)
           : scenario.drawn ? arena.sharedPathBackend() : arena.sharedCombatBackend(id)
         const backend = scenario.legacy ? 'WebGL 2' : backendFor(measured[0])
         if (!scenario.legacy) {

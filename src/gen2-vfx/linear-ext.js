@@ -3,7 +3,13 @@ import { Discard, Fn, If, atan, float, mix, select, smoothstep, step, uniform, u
 import { linearExtSpells } from '../linear-ext-spells'
 import { AbilityManager } from '../linear-ext-vfx/abilities/AbilityManager.js'
 import { settings } from '../linear-ext-vfx/config/settings.js'
+import { getColor } from '../linear-ext-vfx/utils/color.js'
+import { createSharedRockMaterial } from './rock-material.js'
+import { verdantGateMaterial } from './verdant-gate.js'
 import { frame } from '../gen2-vol2-vfx/core/FrameUniforms.js'
+import { BurstSystem } from '../gen2-vol2-vfx/effects/BurstSphere.js'
+import { CameraShake } from '../gen2-vol2-vfx/effects/CameraShake.js'
+import { DecalSystem } from '../gen2-vol2-vfx/effects/GroundDecals.js'
 import { LAYER } from '../gen2-vol2-vfx/core/Layers.js'
 import { LightPool } from '../gen2-vol2-vfx/effects/LightPool.js'
 import { ScreenFlash } from '../gen2-vol2-vfx/effects/ScreenFlash.js'
@@ -66,9 +72,19 @@ export class SharedLinearExt {
     this.lights = new LightPool(this.stage)
     for (const { light } of this.lights.lights) light.layers.enable(LAYER.VFX)
     this.flash = new ScreenFlash()
+    this.shake = new CameraShake(this.rig)
+    this.decals = new DecalSystem(this.stage)
+    this.bursts = new BurstSystem(this.stage)
+    this.prepared = new Set()
     this.manager = new AbilityManager({
       scene: this.stage, camera, particles: this.particles, lights: this.lights, frame,
+      flash: this.flash, shake: this.shake, decals: this.decals, bursts: this.bursts,
       createFirePortalMaterial: firePortalMaterial,
+      createVerdantGateMaterial: verdantGateMaterial,
+      rockInOverlay: true,
+      createRockMaterial: (_environment, mossAmount) => createSharedRockMaterial({
+        name: 'Verdant Gate stone (TSL)', palette: settings.portal, getColor, mossAmount,
+      }),
     })
     this.records = new Map()
     this.origin = new Vector3()
@@ -77,35 +93,40 @@ export class SharedLinearExt {
 
   get hasEffects() { return this.manager.active.length > 0 }
 
-  cast({ id, origin, direction, length }) {
+  cast({ id, origin, direction, length, casterId }) {
     this.stage.visible = true
     this.origin.set(origin.x, 0, origin.z)
     this.direction.set(direction.x, 0, direction.z)
-    return this.manager.cast(this.origin, this.direction, length, linearExtSpells[id].element)
+    return this.manager.cast(this.origin, this.direction, length, linearExtSpells[id].element, casterId)
   }
 
   simulate(dt) {
     this.manager.update(dt)
     this.particles.flush()
     this.lights.update(dt)
+    this.shake.update(dt)
+    this.decals.update(dt)
+    this.bursts.update(dt)
     this.flash.update(dt)
   }
 
-  update(game, dt) {
+  update(game, dt, hostileCasts) {
     if (this.enemies !== game.enemies) {
       this.reset()
       this.enemies = game.enemies
     }
-    const book = game.abilityBook
-    const casts = book.casts.filter(cast => cast.id === 'firePortal')
+    const casts = [...game.abilityBook.casts, ...hostileCasts].filter(cast => this.prepared.has(cast.id))
     for (const cast of casts) {
       if (!this.records.has(cast)) this.records.set(cast, this.cast(cast))
     }
     if (!this.hasEffects) return
     this.simulate(dt)
     for (const [cast, ability] of this.records) {
-      if (casts.includes(cast) && this.manager.active.includes(ability)) continue
-      book.finish(cast)
+      if (this.manager.active.includes(ability)) {
+        if (casts.includes(cast)) continue
+        if (ability.isPersistent) ability.dismiss()
+      }
+      game.finishLabSpell(cast)
       this.records.delete(cast)
     }
     if (!this.hasEffects) this.reset()
@@ -117,16 +138,22 @@ export class SharedLinearExt {
     this.particles.reset()
     this.lights.reset()
     this.flash.reset()
+    this.shake.reset()
+    this.decals.clear()
+    this.bursts.clear()
     this.stage.visible = false
   }
 
-  async prepare(draw, advanceClock) {
-    if (this.hasEffects) return
+  async prepare(id, draw, advanceClock) {
+    if (this.hasEffects) {
+      this.prepared.add(id)
+      return
+    }
     const drawn = new Set()
     const tick = 1 / 60
     let lastYield = performance.now()
     try {
-      const ability = this.cast({ id: 'firePortal', origin: { x: 0, z: 2 }, direction: { x: 0, z: -1 }, length: 5 })
+      const ability = this.cast({ id, origin: { x: 0, z: 2 }, direction: { x: 0, z: -1 }, length: 5 })
       for (let elapsed = 0; elapsed < 8 && this.hasEffects; elapsed += tick) {
         if (elapsed >= 2 && !ability.wantsCamera) ability.dismiss()
         advanceClock(tick)
@@ -145,6 +172,7 @@ export class SharedLinearExt {
     } finally {
       this.reset()
     }
+    this.prepared.add(id)
   }
 
   dispose() {
@@ -152,6 +180,8 @@ export class SharedLinearExt {
     this.manager.dispose()
     this.particles.dispose()
     this.lights.dispose()
+    this.decals.dispose()
+    this.bursts.dispose()
     this.stage.removeFromParent()
   }
 }

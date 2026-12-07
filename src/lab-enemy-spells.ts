@@ -1,3 +1,4 @@
+import { isSharedLinearExt } from './linear-ext-spells'
 import { isDrawnSpell, pathMinimum } from './path-casting'
 import { abilities, AbilityBook, type AbilityCast, type AbilityId } from './abilities'
 import { distance, type Point } from './navigation'
@@ -91,6 +92,10 @@ export class LabEnemySpells {
           id, casterId: this.casterId, origin: from, end, direction, length,
           age: 0, lifetime: spell.duration, nextPulse: 0, touched: new Set(),
         })
+      } else if (isSharedLinearExt(id)) {
+        if (this.book.cast(id, from, Math.atan2(end.x - from.x, end.z - from.z), end, world)) {
+          this.book.casts[this.book.casts.length - 1].casterId = this.casterId
+        }
       } else {
         this.impact = { ...warning, remaining: 0.42, duration: 0.42 }
       }

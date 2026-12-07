@@ -114,7 +114,7 @@ class Runtime {
     this.post.setSize(width, height, ratio)
   }
 
-  cast({ id, origin, direction, length }) {
+  cast({ id, origin, direction, length, casterId }) {
     const { element } = linearExtSpells[id]
     const boost = this.boosts.get(element)
     if (boost) {
@@ -126,7 +126,7 @@ class Runtime {
     }
     this.origin.set(origin.x, 0, origin.z)
     this.direction.set(direction.x, 0, direction.z)
-    return this.manager.cast(this.origin, this.direction, length, element)
+    return this.manager.cast(this.origin, this.direction, length, element, casterId)
   }
 
   simulate(dt) {
@@ -145,22 +145,25 @@ class Runtime {
     this.flash.update(dt)
   }
 
-  update(game, dt, sharedFirePortal = false) {
+  update(game, dt, sharedSpells, hostileCasts = []) {
     if (this.enemies !== game.enemies) {
       this.reset()
       this.enemies = game.enemies
     }
-    const book = game.abilityBook
-    for (const cast of book.casts) {
-      if (!isLinearExtSpell(cast.id) || (sharedFirePortal && cast.id === 'firePortal') || this.records.has(cast)) continue
+    const casts = [...game.abilityBook.casts, ...hostileCasts]
+    for (const cast of casts) {
+      if (!isLinearExtSpell(cast.id) || sharedSpells?.has(cast.id) || this.records.has(cast)) continue
       const ability = this.cast(cast)
       if (ability) this.records.set(cast, ability)
-      else book.finish(cast)
+      else game.finishLabSpell(cast)
     }
     this.simulate(dt)
     for (const [cast, ability] of this.records) {
-      if (book.casts.includes(cast) && this.manager.active.includes(ability)) continue
-      book.finish(cast)
+      if (this.manager.active.includes(ability)) {
+        if (casts.includes(cast)) continue
+        if (ability.isPersistent) ability.dismiss()
+      }
+      game.finishLabSpell(cast)
       this.records.delete(cast)
     }
   }
@@ -170,7 +173,7 @@ class Runtime {
   }
 
   get hasEffects() {
-    return this.records.size > 0 || [...this.boosts.values()].some(boost => boost.active)
+    return this.manager.active.length > 0 || [...this.boosts.values()].some(boost => boost.active)
   }
 
   async prepare(onProgress, spells = linearExtSpellIds) {

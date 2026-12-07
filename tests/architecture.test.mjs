@@ -76,6 +76,15 @@ test('G6: enemies can cast every Spell Lab spell with a warning and a hostile ef
     }
     if (abilities[id].aim === 'self') assert.equal(enemy.labSpells.buff?.id, id)
     else assert.ok(lab.player.hp < startHp, id + ' hits a player who stays in its danger area')
+    if (id === 'firePortal' || id === 'verdantGate') {
+      assert.equal(enemy.labSpells.impact, null)
+      const [cast] = enemy.labSpells.book.casts
+      assert.equal(cast?.id, id)
+      assert.equal(cast.casterId, enemy.id)
+      assert.equal(startHp - lab.player.hp, 12)
+      lab.finishLabSpell(cast)
+      assert.equal(enemy.labSpells.book.casts.length, 0)
+    }
     if (id === 'frostLance') assert.equal(startHp - lab.player.hp, 14)
     assert.equal(enemy.strike, null)
     assert.equal(lab.abilityBook.casts.length, 0)

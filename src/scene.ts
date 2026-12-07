@@ -8,11 +8,11 @@ import { isMageEffect, MageEffects } from './mage-effects'
 import { isDrawnSpell, pathSampleLimit } from './path-casting'
 import type { PathCastingRuntime } from './path-casting-vfx/runtime.js'
 import { AbilityEffects } from './ability-effects'
-import { abilities, type AbilityId } from './abilities'
+import { abilities, type AbilityCast, type AbilityId } from './abilities'
 import { gen2BankFor, type Gen2Bank } from './gen2-spells'
 import type { CombatOverlap, LiveGen2Runtime, SharedCombatId } from './gen2-vfx/runtime.js'
 import type { LinearExtRuntime } from './linear-ext-vfx/runtime.js'
-import { isLinearExtSpell, type LinearExtSpellId } from './linear-ext-spells'
+import { isLinearExtSpell, isSharedLinearExt, type LinearExtSpellId, type SharedLinearExtId } from './linear-ext-spells'
 import type { CinematicLoadProgress, CinematicRuntime } from './cinematic-vfx/runtime.js'
 import { crucibleReturnPortal, fieldBounds, regions, type EnemyKind, type Zone } from './world'
 import { enemyTargetHitbox, TargetHitboxView, type TargetHitboxScale } from './target-hitbox'
@@ -262,7 +262,7 @@ export class ArenaView {
   private gen2Prepared = new Set<AbilityId>()
   private sharedCombatSpells = new Set<AbilityId>()
   private sharedPathCasting = false
-  private sharedFirePortal = false
+  private readonly sharedLinearExtSpells = new Set<AbilityId>()
   private preparingLabEnemyVfx = false
   private gen2Active: Gen2Bank | undefined
   readonly canvas: HTMLCanvasElement
@@ -497,7 +497,7 @@ export class ArenaView {
   }
 
   async prepareLabEnemyVfx(spells: readonly AbilityId[], onProgress: (prepared: number, total: number) => void) {
-    const pending = spells.filter(id => (gen2BankFor(id) || sharedCombatIds.has(id) || isDrawnSpell(id)) && !this.gen2Prepared.has(id))
+    const pending = spells.filter(id => (gen2BankFor(id) || sharedCombatIds.has(id) || isDrawnSpell(id) || isSharedLinearExt(id)) && !this.gen2Prepared.has(id))
     if (!pending.length) return
     this.preparingLabEnemyVfx = true
     let completed = 0
@@ -511,6 +511,11 @@ export class ArenaView {
       if (drawn.length) {
         await this.loadPathCasting(ready => onProgress(completed + ready, pending.length), drawn)
         completed += drawn.length
+      }
+      const linear = pending.filter(isSharedLinearExt)
+      if (linear.length) {
+        await this.loadLinearExt(ready => onProgress(completed + ready, pending.length), linear)
+        completed += linear.length
       }
       for (const bank of ['gen2', 'gen2-vol2'] as const) {
         const ids = pending.filter(id => gen2BankFor(id) === bank)
@@ -654,26 +659,29 @@ export class ArenaView {
 
   async loadLinearExt(onProgress: (prepared: number, total: number) => void, spells: readonly AbilityId[]) {
     if (!import.meta.env.DEV) return
-    const includesPortal = spells.includes('firePortal')
-    if (includesPortal && !this.sharedFirePortal) {
-      onProgress(0, spells.length)
+    const pending = spells.filter((id): id is SharedLinearExtId => isSharedLinearExt(id) && !this.sharedLinearExtSpells.has(id))
+    for (const [index, id] of pending.entries()) {
+      onProgress(index, spells.length)
       try {
         await this.queueSharedVfx(async (runtime, camera) => {
           const actors = [this.player, ...this.enemies]
           await Promise.all(actors.map(actor => actor.ready))
-          await runtime.prepareFirePortal(camera, actors.map(actor => actor.group))
-          this.sharedFirePortal = true
+          await runtime.prepareLinearExt(id, camera, actors.map(actor => actor.group))
+          this.sharedLinearExtSpells.add(id)
           await this.refreshEnvironmentOverlaps(runtime, camera)
         })
       } catch (error) {
-        console.warn('Fire Portal is using its original effect after shared-renderer preparation failed.', error)
+        console.warn(abilities[id].name + ' is using its original effect after shared-renderer preparation failed.', error)
       }
     }
-    const legacy = spells.filter(id => id !== 'firePortal' || !this.sharedFirePortal)
+    const legacy = spells.filter(id => !this.sharedLinearExtSpells.has(id))
     const shared = spells.length - legacy.length
     const report = (ready: number) => onProgress(shared + ready, spells.length)
     report(0)
-    if (!legacy.length) return
+    if (!legacy.length) {
+      for (const id of pending) this.gen2Prepared.add(id)
+      return
+    }
     if (this.linearExt) await this.linearExt.prepare(report, legacy)
     else {
       const { createLinearExtRuntime } = await import('./linear-ext-vfx/runtime.js')
@@ -683,11 +691,12 @@ export class ArenaView {
         player: this.player.group, rig: this.player.character?.root,
       }, report, legacy)
     }
+    for (const id of spells) if (isSharedLinearExt(id)) this.gen2Prepared.add(id)
     this.resize()
   }
 
-  sharedFirePortalBackend() {
-    return this.sharedFirePortal ? this.gen2?.backend : undefined
+  sharedLinearExtBackend(id: AbilityId) {
+    return this.sharedLinearExtSpells.has(id) ? this.gen2?.backend : undefined
   }
 
   setLinearExtActive(active: boolean, preserveCasts = false) {
@@ -1115,10 +1124,10 @@ export class ArenaView {
     this.renderEnemyHitboxes(game)
     const hostileGen2 = game.spellLab ? game.labGen2Casts : []
     const runtime = this.preparingGen2 ? undefined : this.gen2
-    const hostileShared = [...hostileGen2, ...hostileCasts.filter(cast => this.sharedCombatSpells.has(cast.id))]
+    const hostileShared = [...hostileGen2, ...hostileCasts.filter(cast => this.sharedCombatSpells.has(cast.id) || this.sharedLinearExtSpells.has(cast.id))]
     runtime?.update(game, simulationDelta, hostileShared, this.camera)
     const usesSharedRenderer = (id: AbilityId) =>
-      !!gen2BankFor(id) || this.sharedCombatSpells.has(id) || (this.sharedPathCasting && isDrawnSpell(id)) || (this.sharedFirePortal && id === 'firePortal')
+      !!gen2BankFor(id) || this.sharedCombatSpells.has(id) || (this.sharedPathCasting && isDrawnSpell(id)) || this.sharedLinearExtSpells.has(id)
 
     const sharedPathActive = runtime?.hasActivePathCasts
     const action = game.playerAction
@@ -1139,8 +1148,8 @@ export class ArenaView {
     const visibleGen2 = runtime && (runtime.hasActiveCasts || (!!this.gen2Active && !overlay))
     if (this.gen2) this.gen2.canvas.hidden = !visibleGen2
     if (overlay && runtime) {
-      runtime.withCombatLights(this.scene, () => this.renderMainEffects(game, simulationDelta))
-    } else if (overlay || !visibleGen2) this.renderMainEffects(game, simulationDelta)
+      runtime.withCombatLights(this.scene, () => this.renderMainEffects(game, simulationDelta, hostileCasts))
+    } else if (overlay || !visibleGen2) this.renderMainEffects(game, simulationDelta, hostileCasts)
 
     if (visibleGen2) {
       const actors = this.enemies.filter((model, index) => {
@@ -1156,7 +1165,7 @@ export class ArenaView {
     this.camera.updateMatrixWorld()
   }
 
-  private renderMainEffects(game: Game, simulationDelta: number) {
+  private renderMainEffects(game: Game, simulationDelta: number, hostileCasts: readonly AbilityCast[]) {
     if (this.cinematics) {
       this.cinematics.update(game, simulationDelta)
       this.enemies.forEach((view, index) => {
@@ -1165,8 +1174,8 @@ export class ArenaView {
     }
     const paths = !this.sharedPathCasting && this.pathCasting
     const linear = this.linearExt && (this.linearExtActive || this.linearExt.hasEffects
-      || game.abilityBook.casts.some(cast => isLinearExtSpell(cast.id) && (!this.sharedFirePortal || cast.id !== 'firePortal')))
-    if (this.linearExt && linear) this.linearExt.update(game, simulationDelta, this.sharedFirePortal)
+      || [...game.abilityBook.casts, ...hostileCasts].some(cast => isLinearExtSpell(cast.id) && !this.sharedLinearExtSpells.has(cast.id)))
+    if (this.linearExt && linear) this.linearExt.update(game, simulationDelta, this.sharedLinearExtSpells, hostileCasts)
     if (paths) {
       paths.update(game, simulationDelta)
       const stage = linear ? this.linearExt?.stage : undefined

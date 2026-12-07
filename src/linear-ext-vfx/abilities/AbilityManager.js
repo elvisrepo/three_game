@@ -31,7 +31,7 @@ const MAX_CONCURRENT = 4;
  * `MAX_CONCURRENT` is shared across types, so mixing abilities retires the
  * oldest cast whichever element it was — with one exception. A **persistent**
  * cast (`Ability#isPersistent`) has no natural end, so it is never the one
- * retired to make room; instead only one of its element may stand at a time,
+ * retired to make room; instead only one of its element may stand per caster,
  * and casting it again asks the standing one to come apart. That is the whole
  * of "the gate stays open until you build another one", and it lives here
  * rather than in the ability because it is a question about the *set* of live
@@ -77,14 +77,14 @@ export class AbilityManager {
    * @param {number} distance          metres
    * @returns {import('./Ability.js').Ability|null}
    */
-  cast(origin, direction, distance, element = this.selected) {
+  cast(origin, direction, distance, element = this.selected, casterId) {
     if (!ABILITY_TYPES[element]) return null;
 
-    // One standing structure per element: the one already up is asked to wind
+    // One standing structure per caster and element: the one already up is asked to wind
     // itself up *before* the new one is spawned, so the two never overlap in
     // the pool and the old one still gets to play its collapse.
     for (const ability of this.active) {
-      if (ability.element === element && ability.isPersistent) ability.dismiss();
+      if (ability.element === element && ability.casterId === casterId && ability.isPersistent) ability.dismiss();
     }
 
     // Retire the oldest cast rather than letting the scene grow without bound.
@@ -100,6 +100,7 @@ export class AbilityManager {
     }
 
     const ability = this.pools.get(element).acquire();
+    ability.casterId = casterId;
     ability.spawn(origin, direction, distance);
     this.active.push(ability);
     return ability;

@@ -262,7 +262,7 @@ export class PortalAbility extends Ability {
     // the one thing that gives a procedural wall away; two is enough to break
     // it, and every record picks its variant once. The pair shares the material
     // because both are instanced and therefore compile the same program.
-    this.stoneMaterial = createRockMaterial(environment, 0.5);
+    this.stoneMaterial = (this.ctx.createRockMaterial ?? createRockMaterial)(environment, 0.5);
     this.stoneGeometries = STONE_SEEDS.map((seed, i) =>
       createBlockGeometry(seed, 0.13 + i * 0.05, 0.07 + i * 0.02)
     );
@@ -276,6 +276,7 @@ export class PortalAbility extends Ability {
       // Solid world geometry: the arch belongs in the depth prepass so that the
       // motes and the mist fade softly against it.
       mesh.layers.set(LAYER.WORLD);
+      if (this.ctx.rockInOverlay) mesh.layers.enable(LAYER.VFX);
       this.group.add(mesh);
       return mesh;
     });
@@ -346,7 +347,7 @@ export class PortalAbility extends Ability {
 
   /** @param {boolean} halo which half of the effect this material draws */
   _createSurfaceMaterial(halo) {
-    return new ShaderMaterial({
+    const options = {
       transparent: true,
       depthWrite: false,
       depthTest: true,
@@ -390,7 +391,8 @@ export class PortalAbility extends Ability {
       },
       vertexShader: PORTAL_VERTEX,
       fragmentShader: PORTAL_FRAGMENT
-    });
+    };
+    return this.ctx.createVerdantGateMaterial?.(options, halo) ?? new ShaderMaterial(options);
   }
 
   createParticles() {
@@ -544,7 +546,7 @@ export class PortalAbility extends Ability {
     _emit.lifeVariance = 0.5;
     _emit.spin = 0;
     _emit.tint = null;
-    _emit.time = frame.uTime.value;
+    _emit.time = (this.ctx.frame ?? frame).uTime.value;
     this.motes.emit(Math.round(26 * g.particleCount), _emit);
   }
 
@@ -715,7 +717,7 @@ export class PortalAbility extends Ability {
     _emit.lifeVariance = 0.5;
     _emit.spin = 8;
     _emit.tint = null;
-    _emit.time = frame.uTime.value;
+    _emit.time = (this.ctx.frame ?? frame).uTime.value;
     this.debris.emit(Math.round((keystone ? 26 : 5) * g.particleCount), _emit);
 
     _emit.speed = 0.9;
@@ -1006,7 +1008,7 @@ export class PortalAbility extends Ability {
 
     const c = settings.portal;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
 
     const count = Math.round(this.seamEmitter.tick(dt, 90) * g.particleCount);
     if (count > 0) {
@@ -1077,7 +1079,7 @@ export class PortalAbility extends Ability {
 
     /* dust along the whole footprint, not just its middle: the stones are
        coming through a line, not a point */
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
     const half = c.gateWidth * 0.5;
     for (let i = 0; i < 7; i++) {
       _local.set(randRange(-half - 0.6, half + 0.6), 0.1, randRange(-0.5, 0.5) * c.gateDepth);
@@ -1160,7 +1162,7 @@ export class PortalAbility extends Ability {
     _emit.lifeVariance = 0.5;
     _emit.spin = 0;
     _emit.tint = null;
-    _emit.time = frame.uTime.value;
+    _emit.time = (this.ctx.frame ?? frame).uTime.value;
     this.motes.emit(Math.round(150 * g.particleCount), _emit);
 
     this.ctx.flash.trigger(getColor(c.colorMid), c.explosionFlash * g.explosionIntensity);
@@ -1197,7 +1199,7 @@ export class PortalAbility extends Ability {
   _standingFx(dt) {
     const c = settings.portal;
     const g = settings.global;
-    const time = frame.uTime.value;
+    const time = (this.ctx.frame ?? frame).uTime.value;
     const aperture = this._aperture();
     if (aperture < 0.05) return;
 

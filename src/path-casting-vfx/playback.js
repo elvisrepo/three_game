@@ -63,7 +63,7 @@ export class PathCastPlayback {
       if (!record.ability.isFinished) continue
       record.tail += dt
       if (record.tail < 1.2) continue
-      game.finishDrawnSpell(cast)
+      game.finishLabSpell(cast)
       this.release(cast.id, record.ability)
       this.active.delete(cast)
     }
