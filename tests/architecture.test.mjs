@@ -777,6 +777,35 @@ test('G14: five sentries gate the bridge, and navigation keeps movement above th
   assert.equal(game.enemies.filter(enemy => enemy.kind === 'demon' && enemy.hp).length, 5)
 })
 
+test('G21: the Crucible entrance fire warns before damage and stops when the gate opens', async () => {
+  const { crucibleFireLane: lane } = await vite.ssrLoadModule('/src/crucible.ts')
+  const game = new Game(false, undefined, 'Mage')
+  const step = frames => { for (let i = 0; i < frames; i++) game.step(1 / 60) }
+  for (const enemy of game.enemies) enemy.stagger = 10
+  step(30)
+  assert.equal(game.crucibleFireAge, undefined)
+  game.player.position = { x: lane.x, z: lane.z }
+  step(60)
+  assert.ok(game.crucibleFireAge < lane.warning)
+  assert.match(game.notice, /Step off the marked lane/)
+  assert.equal(game.player.hp, game.player.maxHp)
+  game.move({ x: lane.x + lane.width, z: lane.z })
+  step(60)
+  assert.ok(game.crucibleFireAge >= lane.warning)
+  assert.equal(game.player.hp, game.player.maxHp)
+  game.move({ x: lane.x, z: lane.z })
+  step(50)
+  assert.ok(game.player.hp < game.player.maxHp)
+  for (const sentry of game.enemies.filter(enemy => enemy.kind === 'demon')) game.hurtEnemy(sentry, sentry.hp)
+  assert.equal(game.crucibleFireAge, undefined)
+  const hp = game.player.hp
+  step(30)
+  assert.equal(game.player.hp, hp)
+  game.returnToSpawn()
+  assert.equal(game.crucibleFireAge, undefined)
+  assert.equal(game.player.hp, game.player.maxHp)
+})
+
 test('G18: Storm Dragon earns fragments once per target per cast and scales the next cast', () => {
   const game = new Game(false, undefined, 'Mage')
   game.appearance = 'storm-dragon'

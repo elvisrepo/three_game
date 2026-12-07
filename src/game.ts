@@ -7,7 +7,7 @@ import { bossDungeons, cityPortal, crucibleClearSpawn, fieldCamps, fieldGuardian
   type EnemyDefinition, type LandmarkId, type Zone } from './world'
 import { guardianStrike, strikeContains, type Strike } from './guardian'
 import { dragonStrike, dragonTiming, flightPosition } from './dragon'
-import { beamContains, crucibleBeam, crucibleBeamWidth, crucibleBridge, crucibleDamage, crucibleMarkRadius, crucibleTiming, nearestCruciblePier } from './crucible'
+import { beamContains, crucibleBeam, crucibleBeamWidth, crucibleBridge, crucibleDamage, crucibleFireLane, crucibleMarkRadius, crucibleTiming, inCrucibleFireLane, nearestCruciblePier } from './crucible'
 import { campaignId, canEquipItem, equipmentForInventory, gearStats, isItemId, itemDefinition, lootClaimKey, rollDungeonLoot, ward, type Equipment, type GearSlot, type Inventory, type ItemId, type Loot } from './items'
 import { chooseHeatLanes, heat, laneContains, type HeatLane } from './pumpworks'
 import { contactDistance, deadeyeRange, direction, project, snare, travelDistance, type Projectile, type Trap } from './archery'
@@ -139,6 +139,8 @@ export class Game {
   heatLanes: HeatLane[] = []
   heatRemaining = 0
   crucibleSeal: { center: Point; remaining: number; nextPulse: number; source?: Enemy } | null = null
+  private crucibleFireTime = 0
+  private crucibleFirePulse = 0
   private crucibleArenaEntered = false
   masteryCooldown = 0
   private heatTick = 0
@@ -166,6 +168,10 @@ export class Game {
 
   get crucibleGateClosed() {
     return this.zone === 'crucible' && this.enemies.some(enemy => enemy.kind === 'demon' && enemy.hp > 0)
+  }
+  get crucibleFireAge() {
+    if (!this.crucibleGateClosed || this.phase !== 'fighting' || this.crucibleFireTime <= 0) return
+    if (this.crucibleFireTime < crucibleFireLane.warning + crucibleFireLane.burn) return this.crucibleFireTime
   }
   get region() { return this.playground?.region ?? (this.crucibleGateClosed ? sealedCrucible : regions[this.zone]) }
   get playgroundLane() {
@@ -748,6 +754,7 @@ export class Game {
     this.heatSource = undefined
     this.crucibleSeal = null
     this.crucibleArenaEntered = false
+    this.crucibleFireTime = this.crucibleFirePulse = 0
     this.heatRemaining = this.heatTick = this.masteryCooldown = 0
     this.specializationCooldown = this.riposteTime = this.riposteHealth = 0
     this.counterReady = false
@@ -1362,6 +1369,25 @@ export class Game {
     this.injurePlayer(12, this.playground.element === 'fire' ? 'The fire lane' : 'The water sweep')
   }
 
+  private updateCrucibleFire(dt: number) {
+    if (!this.crucibleGateClosed || this.phase !== 'fighting') return
+    const lane = crucibleFireLane
+    const inside = inCrucibleFireLane(this.player.position)
+    if (!this.crucibleFireTime) {
+      if (!inside) return
+      this.notice = 'The floor is heating up. Step off the marked lane.'
+    }
+    this.crucibleFireTime += dt
+    if (this.crucibleFireTime >= lane.warning + lane.burn + lane.recovery) {
+      this.crucibleFireTime = this.crucibleFirePulse = 0
+    } else if (this.crucibleFireTime >= lane.warning && this.crucibleFireTime < lane.warning + lane.burn) {
+      this.crucibleFirePulse -= dt
+      if (this.crucibleFirePulse > 0) return
+      this.crucibleFirePulse += lane.pulse
+      if (inside) this.injurePlayer(lane.damage, 'The fire lane')
+    }
+  }
+
   private updateHeat(dt: number) {
     if (!this.heatLanes.length) return
     this.heatRemaining = Math.max(0, this.heatRemaining - dt)
@@ -1487,6 +1513,7 @@ export class Game {
     for (const field of this.mageFields) this.applyMageField(field)
     this.updateTrap(dt)
     this.updateHeat(dt)
+    this.updateCrucibleFire(dt)
     this.updatePlaygroundHazard(dt)
     const seal = this.crucibleSeal
     if (seal) {

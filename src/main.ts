@@ -555,6 +555,7 @@ async function start() {
   html('open-combat-playground').hidden = !game.spellLab
   if (playground) {
     html('open-saves').hidden = true
+    html('playtest-task').hidden = false
     const controls = {
       playground: [html('playground-layout') as HTMLSelectElement, playground.layout],
       element: [html('playground-element') as HTMLSelectElement, playground.element],

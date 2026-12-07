@@ -1,4 +1,5 @@
-import { buildPlayground, playgroundCameraDepth } from './playground-view'
+import { buildPlayground } from './playground-view'
+import { bossRoomEntry, playgroundBounds } from './playground'
 import * as THREE from 'three'
 import { Game, playerMoves, type Effect, type MageEffectKind } from './game'
 import { loadCharacter, loadEnemyCharacter, type Character } from './characters'
@@ -737,8 +738,8 @@ export class ArenaView {
   }
 
   zoom(delta: number) {
-    const crucible = this.zone === 'crucible'
-    const zoom = THREE.MathUtils.clamp(this.camera.zoom * Math.exp(-delta * 0.0012), crucible ? 0.72 : 0.85, 1.7)
+    const followsPlayer = this.zone === 'crucible' || !!this.playgroundView
+    const zoom = THREE.MathUtils.clamp(this.camera.zoom * Math.exp(-delta * 0.0012), followsPlayer ? 0.72 : 0.85, 1.7)
     if (this.combatFraming && this.zone) this.combatZooms.set(this.zone, zoom)
     else this.zoomLevel = zoom
     this.camera.zoom = zoom
@@ -891,14 +892,19 @@ export class ArenaView {
     const crucible = game.zone === 'crucible'
     const blend = this.resetView ? 1 : game.spellLab || this.combatFraming ? 1 - Math.exp(-11 * elapsed) : 0.11
     this.priorViewTime = time
-    const sideFollow = game.player.position.z < crucibleBridge.far ? crucibleChamber.halfWidth * 0.34 : 3.2
+    const followsPlayer = crucible || !!game.playground
+    const bossEntry = game.playground ? bossRoomEntry : crucibleBridge.far
+    const bossWidth = game.playground?.bossHalfWidth ?? crucibleChamber.halfWidth
+    const { x, z } = game.player.position
+    const sideFollow = z < bossEntry ? bossWidth * 0.34 : 3.2
     const field = this.combatFraming && game.zone === 'field'
-    const focusX = crucible ? THREE.MathUtils.clamp(game.player.position.x * 0.38, -sideFollow, sideFollow)
-      : game.player.position.x * (field ? 0.65 : focus)
-    const focusZ = game.playground ? playgroundCameraDepth(game.player.position.z)
-      : crucible ? THREE.MathUtils.clamp(game.player.position.z - 3, crucibleChamber.back + 6, 32.4)
-      : field ? THREE.MathUtils.clamp(game.player.position.z - 3, fieldBounds.minZ + 6, fieldBounds.maxZ - 5)
-      : game.player.position.z * focus - (this.combatFraming && game.spellLab ? 2.5 : 0)
+    const focusX = followsPlayer ? THREE.MathUtils.clamp(x * 0.38, -sideFollow, sideFollow)
+      : x * (field ? 0.65 : focus)
+    const followNorth = game.playground ? playgroundBounds.minZ + 6 : crucibleChamber.back + 6
+    const followSouth = game.playground ? playgroundBounds.maxZ - 6 : 32.4
+    const focusZ = followsPlayer ? THREE.MathUtils.clamp(z - 3, followNorth, followSouth)
+      : field ? THREE.MathUtils.clamp(z - 3, fieldBounds.minZ + 6, fieldBounds.maxZ - 5)
+      : z * focus - (this.combatFraming && game.spellLab ? 2.5 : 0)
     this.cameraFocus.x += (focusX - this.cameraFocus.x) * blend
     this.cameraFocus.z += (focusZ - this.cameraFocus.z) * blend
     this.resetView = false

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { crucibleBeamWidth, crucibleMarkRadius, crucibleTiming } from './crucible'
+import { crucibleBeamWidth, crucibleFireLane, crucibleMarkRadius, crucibleTiming } from './crucible'
 import type { Effect, Game } from './game'
 import { noiseGLSL } from './spell-vfx/glslNoise'
 import { NovaBeam } from './spell-vfx/NovaBeam'
@@ -27,6 +27,23 @@ const beamLaneFragment = /* glsl */ `
     float alpha = rails * (0.53 + uPower * 0.26) + taper *
       (0.13 + chevron * 0.24 + spine * (0.12 + uPower * 0.28) + flare * 0.42);
     gl_FragColor = vec4(color, alpha * mix(1.0, uPower, uImpact));
+  }
+`
+
+const fireLaneFragment = /* glsl */ `
+  varying vec2 vUv;
+  uniform float uAge, uPower, uImpact;
+  ${noiseGLSL}
+  void main() {
+    vec2 edges = min(vUv, 1.0 - vUv);
+    float frame = 1.0 - smoothstep(0.012, 0.025, min(edges.x, edges.y * 2.8));
+    float stripe = step(0.67, fract(vUv.y * 13.0 + vUv.x * 3.0));
+    float noise = snoise(vec3(vUv * vec2(6.0, 18.0), uAge * 2.3));
+    float embers = exp(-abs(noise) * 8.0);
+    float hot = (0.20 + 0.58 * embers) * uImpact;
+    float marking = 0.12 + frame * 0.59 + stripe * 0.13;
+    vec3 color = mix(vec3(1.0, 0.17, 0.024), vec3(1.0, 0.74, 0.29), max(frame * 0.8, hot));
+    gl_FragColor = vec4(color, min(0.95, marking * uPower + hot));
   }
 `
 
@@ -137,6 +154,7 @@ export class CrucibleEffects {
   readonly group = new THREE.Group()
   private readonly beam = new NovaBeam(this.group, 'furnace')
   private readonly lane = floorEffect(beamLaneFragment)
+  private readonly entranceFire = floorEffect(fireLaneFragment)
   private readonly seal = floorEffect(sealFragment)
   private readonly charge = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), spellMaterial(flameFragment, true))
   private readonly flames = Array.from({ length: 6 }, () =>
@@ -153,6 +171,12 @@ export class CrucibleEffects {
   constructor() {
     this.group.name = 'Veyr spell effects'
     this.group.add(this.lane, this.seal, this.charge, ...this.flames, this.sealEmbers.mesh, this.impactEmbers.mesh, this.beamLight, this.sealLight)
+    this.entranceFire.name = 'Crucible entrance fire lane'
+    this.entranceFire.position.set(crucibleFireLane.x, 0.064, crucibleFireLane.z)
+    this.entranceFire.scale.set(crucibleFireLane.width, 1, crucibleFireLane.depth)
+    this.entranceFire.visible = false
+    this.entranceFire.renderOrder = 8
+    this.group.add(this.entranceFire)
     this.seal.scale.setScalar(crucibleMarkRadius * 2)
     for (const mesh of [this.lane, this.seal, this.charge, ...this.flames]) {
       mesh.visible = false
@@ -161,6 +185,16 @@ export class CrucibleEffects {
   }
 
   update(game: Game, camera: THREE.Camera) {
+    const entranceAge = game.crucibleFireAge
+    this.entranceFire.visible = entranceAge !== undefined
+    if (entranceAge !== undefined) {
+      const { warning, burn } = crucibleFireLane
+      this.entranceFire.material.uniforms.uAge.value = entranceAge
+      this.entranceFire.material.uniforms.uImpact.value = entranceAge >= warning
+        ? Math.min(1, (warning + burn - entranceAge) * 5) : 0
+      this.entranceFire.material.uniforms.uPower.value = entranceAge >= warning ? 0.7
+        : 0.58 + (entranceAge / warning) * (0.28 + Math.sin(entranceAge * 14) * 0.14)
+    }
     const veyr = game.enemies.find(enemy => enemy.kind === 'veyr')
     const strike = veyr?.hp ? veyr.strike : null
     const impact = game.effects.find(effect => effect.kind === 'crucible-beam')

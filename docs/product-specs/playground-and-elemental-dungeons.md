@@ -40,7 +40,13 @@ Choose Mage, Warrior, Archer, or Storm Dragon from the toolbar. The default is M
 
 If an attack feels fair in one room and cheap in the other, compare where players try to escape before spending time on terrain art. Ask players to describe what they did differently against Fire and Water.
 
-The camera pans toward each room as the player approaches its doorway. At the default zoom, the boss room frames the Guardian, far wall, and entrance between the HUD bars.
+The camera follows the player through doorways using the same smoothing and forward offset as Sunken Crucible. The playground keeps its wider starting zoom for reading both boss-room layouts.
+
+### Briefing playtesters
+
+The Playground heading asks the tester to defeat the Guardian in both layouts with the same class and hazard. For a separate first-time readability test, give the tester the gameplay objective and let them encounter the warning without additional coaching. After the fight, ask what they noticed, what they tried, and what they think hit them.
+
+In the latest owner playtest, the Water sweep could be dodged with the right timing and dealt damage when mistimed. The narrow room felt harder and was still beatable. Keep both layouts available for comparison.
 
 ## Experience goals and dungeon themes
 
@@ -48,11 +54,13 @@ The camera pans toward each room as the player approaches its doorway. At the de
 | --- | --- |
 | **Briarfields** | Learn how their class enters attack range, Dodge a clear warning, and use cover to choose which enemy to fight first. |
 | **Stone Guardian** | Recognize a familiar attack in a harder fight and learn to deal damage during recovery. After a loss, be able to say what they’ll do differently. |
-| **Sunken Crucible · Fire** | Use cover to survive Veyr’s beam, then move when Burning Seal makes that position dangerous. |
+| **Sunken Crucible · Fire** | Step off the marked floor in the sentry room. Use that lesson when Burning Seal makes a position dangerous, and use cover to survive Veyr’s beam. |
 | **Future elemental dungeons** | Learn one distinct response per element. Water could threaten lanes with sweeping currents. Ice could close off parts of the arena and make the player plan an escape early. |
 | **Final dungeon** | Recognize stronger versions of earlier dungeon bosses, then read and respond to attacks from any element during the final boss fight. |
 
 Each dungeon has a defining element such as Fire, Water, or Ice. The element shapes the way the room plays and the way it looks. Introduce the pattern in a simple situation during the approach, then use the boss to test it under pressure.
+
+In Sunken Crucible, stepping into the center lane while sentries are alive starts a 1.5-second warning. The floor outline shows the footprint and the existing combat feed briefly explains how to respond. The flanks stay open, and defeating the sentries shuts the hazard off.
 
 Keep one familiar signature attack per returning boss and give it one meaningful upgrade. The final boss can switch between recognizable elements and later combine familiar patterns. The goal is for the player to think, “I know what that attack does. Now I have to react while dealing with the other one.”
 
@@ -67,3 +75,5 @@ Keep one familiar signature attack per returning boss and give it one meaningful
 - The working tree based on `ecce108` passed all 33 tests, TypeScript checking, and the Vite production build. [G20 and B21](../../ARCHITECTURE.md#browser-verification)
 - A fresh headless Chrome profile on Linux with WebGL 2 verified the Spell Lab link, right-click movement, the three room titles, the fire warning, reset, the layout and hazard selectors, and the Storm Dragon hotbar. The production preview opened character creation with the playground controls hidden.
 - The camera follow-up in the same working tree passed all 33 tests, TypeScript checking, and the production build. Headless Chrome on Linux verified the boss-room framing and reset at 968 × 945 and 1280 × 600 for Wide, and 1366 × 650 and 640 × 800 for Narrow.
+- The entrance fire lane in the working tree based on `a46e4d3` passed all 34 tests, TypeScript checking, and the production build. Headless Chrome on Linux verified the warning and damage through right-click movement, plus hazard removal when the gate opens and reset on retry. [G21 and B22](../../ARCHITECTURE.md#browser-verification)
+- The playtest instructions and camera follow in the same working tree passed all 34 tests, TypeScript checking, and the production build. At 968 × 945, headless Chrome verified the task, continuous camera motion through both doorways, Guardian visibility, and reset in both layouts. The campaign kept the playtest task hidden. [B21](../../ARCHITECTURE.md#browser-verification)

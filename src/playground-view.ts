@@ -3,17 +3,6 @@ import { bossRoomEntry, coverRoomEntry, playgroundBounds, rangeMarks, rangeOrigi
 
 type Playground = ReturnType<typeof createPlayground>
 
-export function playgroundCameraDepth(playerZ: number) {
-  const { minZ, maxZ } = playgroundBounds
-  const yardCenter = (maxZ + coverRoomEntry) / 2
-  const coverCenter = (coverRoomEntry + bossRoomEntry) / 2
-  const bossCenter = (bossRoomEntry + minZ) / 2
-  const intoCover = 1 - THREE.MathUtils.smoothstep(playerZ, coverRoomEntry, coverRoomEntry + 5)
-  const intoBoss = 1 - THREE.MathUtils.smoothstep(playerZ, bossRoomEntry, bossRoomEntry + 5)
-  // Keep the near edge clear of the bottom combat bar.
-  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(yardCenter, coverCenter, intoCover), bossCenter, intoBoss) + 0.8
-}
-
 export function buildPlayground(playground: Playground) {
   const room = new THREE.Group()
   room.name = 'Combat Playground'

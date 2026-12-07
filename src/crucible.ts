@@ -9,6 +9,15 @@ export const crucibleBounds: WalkBounds = {
 }
 export const crucibleBridge = { near: 24, far: 10, halfWidth: 2.65 }
 export const crucibleGate: Obstacle = { x: 0, z: crucibleBridge.near, width: crucibleBridge.halfWidth * 2, depth: 0.46 }
+export const crucibleFireLane = {
+  x: 0, z: 32, width: 3.6, depth: 10,
+  warning: 1.5, burn: 2.05, pulse: 0.65, recovery: 3, damage: 10,
+}
+
+export function inCrucibleFireLane(point: Point) {
+  const lane = crucibleFireLane
+  return Math.abs(point.x - lane.x) <= lane.width / 2 && Math.abs(point.z - lane.z) <= lane.depth / 2
+}
 
 export const cruciblePiers: readonly Obstacle[] = [
   { x: -4.1, z: -0.4, width: 2.2, depth: 1.65 },
