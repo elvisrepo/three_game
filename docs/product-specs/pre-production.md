@@ -20,6 +20,8 @@ The first dungeon is the Sunken Crucible. The City Portal opens it after the Sto
 
 The [noun–verb diagram](noun-verb-diagram.md) maps the player’s combat and progression loop. The [combat playground and elemental dungeon notes](playground-and-elemental-dungeons.md) record the level experience goals and finale direction.
 
+Use the [level design guidelines](level-design-guidelines.md) to turn these decisions into a brief and pacing plan for each new map.
+
 ## Briarfields pacing, worldbuilding, and assets
 
 | Encounter | What the player should learn or do |
