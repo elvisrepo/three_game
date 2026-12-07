@@ -1,3 +1,4 @@
+import { bossRoomEntry, playgroundHazard, type createPlayground } from './playground'
 import { isDrawnSpell, type DrawnSpellId } from './path-casting'
 import { distance, type Point } from './navigation'
 import { dungeonXp, hasGuardianClear, kits, levelFor, mastery, masteryLevel, maxXp, firstDungeonXp,
@@ -158,13 +159,19 @@ export class Game {
   wardRemaining = 0
   private chaseRefresh = 0
   private retreatHold = 0
+  private playgroundClock = -1
+  private playgroundDamageCooldown = 0
   private guardianSequence = 0
   private defeatedField = new Set<string>()
 
   get crucibleGateClosed() {
     return this.zone === 'crucible' && this.enemies.some(enemy => enemy.kind === 'demon' && enemy.hp > 0)
   }
-  get region() { return this.crucibleGateClosed ? sealedCrucible : regions[this.zone] }
+  get region() { return this.playground?.region ?? (this.crucibleGateClosed ? sealedCrucible : regions[this.zone]) }
+  get playgroundLane() {
+    if (!this.playground || this.phase !== 'fighting') return
+    return playgroundHazard(this.playground.element, this.playgroundClock, this.playground.bossHalfWidth)
+  }
   get lootAtChest() {
     if (this.zone === 'field') return this.unclaimedLoot[0]
     if (this.zone === 'crucible' && this.phase === 'cleared') return this.unclaimedLoot.find(reward => reward.dungeon === 'crucible')
@@ -173,7 +180,7 @@ export class Game {
     return this.unclaimedLoot.find(reward => reward.clear === this.dungeonClears && reward.dungeon === dungeon)
   }
   get landmarks() {
-    if (this.spellLab) return []
+    if (this.spellLab || this.playground) return []
     return this.region.landmarks.filter(site => {
       if (site.id === 'loot') return !!this.lootAtChest
       if (site.id === 'return-portal') return this.phase === 'cleared'
@@ -214,7 +221,16 @@ export class Game {
   }
   get gearBonuses() { return gearStats(this.equipment) }
 
-  constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void, private readonly crucibleClass?: ClassName) {
+  constructor(readonly spellLab = false, private readonly playCue?: (cue: CampaignSoundCue) => void, private readonly crucibleClass?: ClassName,
+    readonly playground?: ReturnType<typeof createPlayground> & { className: ClassName; stormDragon?: boolean }) {
+    if (playground) {
+      this.className = playground.className
+      if (playground.stormDragon) this.appearance = 'storm-dragon'
+      this.xp = firstDungeonXp
+      this.player.maxHp = this.kit.maxHp
+      this.enter('yard')
+      return
+    }
     if (crucibleClass) {
       this.className = crucibleClass
       this.xp = firstDungeonXp
@@ -240,7 +256,7 @@ export class Game {
     this.enter('yard')
   }
 
-  get usesCampaignSaves() { return !this.spellLab && !this.crucibleClass }
+  get usesCampaignSaves() { return !this.spellLab && !this.crucibleClass && !this.playground }
 
   get labLineup() { return this.labEnemies.map(enemy => enemy.name) }
   get labRoster() { return this.labEnemies.map(({ name, maxHp, build }) => ({ name, maxHp, build })) }
@@ -696,7 +712,7 @@ export class Game {
       this.enter('crucible')
       return
     }
-    if (this.spellLab) {
+    if (this.spellLab || this.playground) {
       this.enter('yard')
       return
     }
@@ -706,7 +722,7 @@ export class Game {
 
   private enter(zone: Zone, roomCleared = false) {
     const previous = this.zone
-    if (this.spellLab || stormRun(zone) !== stormRun(previous)) this.starFragments = 0
+    if (this.spellLab || this.playground || stormRun(zone) !== stormRun(previous)) this.starFragments = 0
     this.stormCasts = []
     this.stormCooldowns = { q: 0, w: 0, e: 0, r: 0 }
     const arriving = this.phase !== 'defeated' && previous !== zone
@@ -724,6 +740,8 @@ export class Game {
       .filter(enemy => !roomCleared && (!resumeFirstFieldClear || !this.defeatedField.has(enemy.id)))
       .map(makeEnemy)
     this.phase = roomCleared ? 'cleared' : 'fighting'
+    this.playgroundClock = -1
+    this.playgroundDamageCooldown = 0
     this.guardianSequence = 0
     this.wardenWaves = 0
     this.heatLanes = []
@@ -756,7 +774,7 @@ export class Game {
         : roomCleared ? (isBossRoom(zone) ? this.lootAtChest
           ? 'Dungeon cleared. Collect the chest.' : 'Dungeon cleared. Return to Floodgate City.'
           : 'Passage opened. Continue through the north gate.')
-            : inDungeon(zone) || zone === 'crucible' ? this.region.subtitle : 'Approach an enemy to begin.'
+            : this.playground || inDungeon(zone) || zone === 'crucible' ? this.region.subtitle : 'Approach an enemy to begin.'
   }
 
   move(point: Point) {
@@ -1283,7 +1301,7 @@ export class Game {
       } else if (inDungeon(this.zone)) {
         this.notice = 'Passage opened. Continue through the north gate.'
         this.playCue?.('passage-open')
-      } else this.notice = 'Yard cleared. Restart the encounter or return to the city.'
+      } else this.notice = this.playground ? 'Playground clear. Press R to repeat the test.' : 'Yard cleared. Restart the encounter or return to the city.'
     }
   }
 
@@ -1325,6 +1343,23 @@ export class Game {
       this.enemies = [...this.enemies, ...summons]
       this.notice = 'The Furnace Warden summons Cinderlings.'
     }
+  }
+
+  private updatePlaygroundHazard(dt: number) {
+    if (!this.playground || this.phase !== 'fighting' || this.player.position.z >= bossRoomEntry) return
+    if (this.playgroundClock < 0) {
+      this.playgroundClock = 0
+      this.player.hp = this.player.maxHp
+      this.mana = manaRules.maximum
+    }
+    this.playgroundClock += dt
+    this.playgroundDamageCooldown -= dt
+    const lane = this.playgroundLane
+    if (!lane || lane.warning || this.playgroundDamageCooldown > 0 || this.dodging) return
+    const { x, z } = this.player.position
+    if (Math.abs(x - lane.x) > lane.width / 2 || Math.abs(z - lane.z) > lane.depth / 2) return
+    this.playgroundDamageCooldown = 0.65
+    this.injurePlayer(12, this.playground.element === 'fire' ? 'The fire lane' : 'The water sweep')
   }
 
   private updateHeat(dt: number) {
@@ -1452,6 +1487,7 @@ export class Game {
     for (const field of this.mageFields) this.applyMageField(field)
     this.updateTrap(dt)
     this.updateHeat(dt)
+    this.updatePlaygroundHazard(dt)
     const seal = this.crucibleSeal
     if (seal) {
       seal.remaining -= dt
@@ -1513,6 +1549,7 @@ export class Game {
       return
     }
     if (!enemy.active) {
+      if (this.playground && guardian && player.position.z >= bossRoomEntry) return
       if (gap > (dragon ? 10 : guardian ? 8 : caster ? 6.5 : demon ? 5.1 : 5.4) || !clearLine(enemy.position, player.position)) return
       enemy.active = true
       this.notice = enemy.name + ' is approaching.'

@@ -15,7 +15,7 @@
     }, { capture: true });
     const initialQuery = new URLSearchParams(location.search);
     const initialSpellBank = initialQuery.get("spell-lab");
-    if ("%DEV%" === "true" && initialSpellBank !== null && !initialQuery.has("renderer-benchmark")) {
+    if ("%DEV%" === "true" && initialSpellBank !== null && !initialQuery.has("renderer-benchmark") && !initialQuery.has("playground")) {
       document.documentElement.dataset.spellLoading = ["gen2", "gen2-vol2", "cinematic", "linear-ext", "path-casting"].includes(initialSpellBank)
         ? initialSpellBank : "combat";
     }
@@ -58,10 +58,20 @@
             <button id="open-test-loadout" class="reset" type="button" aria-haspopup="dialog" hidden>Test Loadout</button>
             <button id="open-lab-catalog" class="reset" type="button" aria-haspopup="dialog" hidden>Lab Catalog</button>
             <button id="open-lab-cooldowns" class="reset" type="button" aria-haspopup="dialog" hidden>Cooldowns</button>
+            <a id="open-combat-playground" class="reset" href="?playground=wide" hidden>Combat Playground</a>
             <a id="open-renderer-benchmark" class="reset" href="?spell-lab&amp;renderer-benchmark" target="_blank" rel="noopener" hidden>Renderer Benchmark</a>
             <button id="open-vfx-editor" class="reset" type="button" aria-haspopup="dialog" hidden>VFX Editor</button>
           </div>
         </details>
+        <select id="playground-class" class="reset" aria-label="Playground class" hidden>
+          <option>Warrior</option><option>Mage</option><option>Archer</option><option value="storm-dragon">Storm Dragon</option>
+        </select>
+        <select id="playground-layout" class="reset" aria-label="Boss room layout" hidden>
+          <option value="wide">Wide boss room</option><option value="narrow">Narrow boss room</option>
+        </select>
+        <select id="playground-element" class="reset" aria-label="Elemental hazard" hidden>
+          <option value="fire">Fire lane</option><option value="water">Water sweep</option>
+        </select>
         <button id="open-inventory" class="reset" type="button">Inventory</button>
         <button id="open-vault" class="reset" type="button" hidden>City Vault</button>
         <button id="open-specialization" class="reset" type="button" aria-haspopup="dialog" hidden>Specialization</button>

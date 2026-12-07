@@ -1,3 +1,4 @@
+import { createPlayground, playgroundRoom } from './playground'
 import { dodgeRules, Game, manaRules } from './game'
 import type { Point } from './navigation'
 import { ArenaView, usesCombatViewport, type AimIndicator } from './scene'
@@ -48,9 +49,17 @@ const hud = {
 }
 const labAvailable = import.meta.env.DEV
 const labQuery = new URLSearchParams(location.search)
-const spellLab = labAvailable && labQuery.has('spell-lab')
+const playgroundClass = labQuery.get('class')
+const playground = labAvailable && labQuery.has('playground')
+  ? {
+    ...createPlayground(labQuery.get('playground') === 'narrow' ? 'narrow' : 'wide',
+      labQuery.get('element') === 'water' ? 'water' : 'fire'),
+    className: (Object.keys(kits) as ClassName[]).find(name => name === playgroundClass) ?? 'Mage',
+    stormDragon: playgroundClass === 'storm-dragon',
+  } : undefined
+const spellLab = labAvailable && !playground && labQuery.has('spell-lab')
 const campaignAudio = spellLab ? undefined : createCampaignAudio()
-const game = new Game(spellLab, campaignAudio?.play)
+const game = new Game(spellLab, campaignAudio?.play, undefined, playground)
 const labSpells: Record<LabBank, readonly AbilityId[]> = {
   combat: combatAbilityIds, 'path-casting': drawnSpellIds, cinematic: cinematicSpellIds, 'linear-ext': linearExtSpellIds, gen2: gen2SpellIds, 'gen2-vol2': gen2Vol2SpellIds,
 }
@@ -374,8 +383,16 @@ function updateHud(testLoadout = false) {
     : isGen2Bank(labBank) ? 'Aim at the ground and press 1–9 or 0 to cast. Left-click to move.'
     : 'Left-click to move. Aim with the cursor and press 1–6 to cast. Right-click an enemy to auto-attack.')
     : game.zone === 'crucible' ? game.crucibleObjective : game.zone === 'field' ? game.fieldObjective : game.region.subtitle)
+  if (game.playground) {
+    const room = playgroundRoom(player.position)
+    const hazard = game.playground.element === 'fire' ? 'step outside the marked fire lane' : 'dodge through the water sweep'
+    const hint = room === 'Open yard' ? 'Use the distance marks to test attack range and Dodge.'
+      : room === 'Cover room' ? 'Use the pillar to block shots and choose a route.'
+        : 'Read the Guardian’s windup and ' + hazard + '.'
+    setText(hud.subtitle, room + ' · ' + hint)
+  }
   button('open-veyr-guide').hidden = game.zone !== 'crucible'
-  setText(hud.resetLabel, game.spellLab || game.zone === 'yard' ? 'Restart encounter'
+  setText(hud.resetLabel, game.playground ? 'Reset playground' : game.spellLab || game.zone === 'yard' ? 'Restart encounter'
     : game.zone === 'crucible' ? 'Restart Sunken Crucible' : game.zone === 'field' ? 'Restart Briarfields' : 'Return to spawn')
   setText(hud.kills, game.defeats + ' / ' + game.encounterSize)
   setText(hud.notice, game.notice)
@@ -535,6 +552,25 @@ async function start() {
   const canvas = view.canvas
   const labLink = html('spell-lab-link') as HTMLAnchorElement
   labLink.hidden = !labAvailable
+  html('open-combat-playground').hidden = !game.spellLab
+  if (playground) {
+    html('open-saves').hidden = true
+    const controls = {
+      playground: [html('playground-layout') as HTMLSelectElement, playground.layout],
+      element: [html('playground-element') as HTMLSelectElement, playground.element],
+      class: [html('playground-class') as HTMLSelectElement, playground.stormDragon ? 'storm-dragon' : playground.className],
+    } as const
+    for (const [key, [control, value]] of Object.entries(controls)) {
+      control.value = value
+      control.hidden = false
+      control.addEventListener('change', () => {
+        const destination = new URL(location.href)
+        destination.searchParams.delete('spell-lab')
+        destination.searchParams.set(key, control.value)
+        location.assign(destination)
+      })
+    }
+  }
   const lab = game.spellLab ? createSpellLab(labLink, testCharacter, roster) : null
   const cooldownDialog = game.spellLab ? createLabCooldownDialog() : null
   const catalog = import.meta.env.DEV && game.spellLab

@@ -1,3 +1,4 @@
+import { buildPlayground, playgroundCameraDepth } from './playground-view'
 import * as THREE from 'three'
 import { Game, playerMoves, type Effect, type MageEffectKind } from './game'
 import { loadCharacter, loadEnemyCharacter, type Character } from './characters'
@@ -32,9 +33,10 @@ type ArenaMap = { room: THREE.Group; update(time: number): void }
 const environmentSensitiveOverlaps = ['novaBeam', 'voltaicSnare', 'glacialCrown'] as const
 const sharedCombatIds = new Set<AbilityId>(['frostLance', 'stormLance', 'cinderFall', 'novaBeam', 'voltaicSnare', 'glacialCrown'] satisfies SharedCombatId[])
 const combatDefaultZoom = 1.18
+const playgroundDefaultZoom = 1.04
 
-export function usesCombatViewport(game: Pick<Game, 'zone' | 'spellLab'>) {
-  return game.zone === 'crucible' || game.zone === 'field' || game.spellLab && game.zone === 'yard'
+export function usesCombatViewport(game: Pick<Game, 'zone' | 'spellLab' | 'playground'>) {
+  return !!game.playground || game.zone === 'crucible' || game.zone === 'field' || game.spellLab && game.zone === 'yard'
 }
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
 const dark = material(0x272e27)
@@ -220,6 +222,7 @@ export class ArenaView {
   private maps: Record<'city' | 'field' | 'yard', ArenaMap> & Partial<Record<Zone, ArenaMap>> = {
     city: buildCity(), field: buildField(), yard: buildCourtyard(),
   }
+  private playgroundView?: ReturnType<typeof buildPlayground>
   private portal = buildPortal()
   private crucibleExitPortal?: ReturnType<typeof buildPortal>
   private crucibleEntranceMarker?: THREE.Group
@@ -268,6 +271,10 @@ export class ArenaView {
   readonly canvas: HTMLCanvasElement
 
   constructor(private host: HTMLElement, game: Game, private readonly useCombatFraming = true) {
+    if (game.playground) {
+      this.playgroundView = buildPlayground(game.playground)
+      this.maps.yard = this.playgroundView
+    }
     this.scene.add(this.mageEffects.group, this.abilityEffects.group, this.facing)
     if (game.spellLab) {
       this.labEnemySpellView = new LabEnemySpellView()
@@ -337,7 +344,8 @@ export class ArenaView {
       }
       this.zone = game.zone
       this.combatFraming = this.useCombatFraming && usesCombatViewport(game)
-      this.camera.zoom = this.combatFraming ? this.combatZooms.get(game.zone) ?? combatDefaultZoom : this.zoomLevel
+      const defaultZoom = game.playground ? playgroundDefaultZoom : combatDefaultZoom
+      this.camera.zoom = this.combatFraming ? this.combatZooms.get(game.zone) ?? defaultZoom : this.zoomLevel
       this.camera.updateProjectionMatrix()
       for (const [zone, map] of Object.entries(this.maps)) map.room.visible = zone === game.zone
       this.scene.background = new THREE.Color(game.zone === 'crucible' ? 0x131a26 : game.zone === 'field' ? 0x252f27 : 0x182025)
@@ -887,7 +895,8 @@ export class ArenaView {
     const field = this.combatFraming && game.zone === 'field'
     const focusX = crucible ? THREE.MathUtils.clamp(game.player.position.x * 0.38, -sideFollow, sideFollow)
       : game.player.position.x * (field ? 0.65 : focus)
-    const focusZ = crucible ? THREE.MathUtils.clamp(game.player.position.z - 3, crucibleChamber.back + 6, 32.4)
+    const focusZ = game.playground ? playgroundCameraDepth(game.player.position.z)
+      : crucible ? THREE.MathUtils.clamp(game.player.position.z - 3, crucibleChamber.back + 6, 32.4)
       : field ? THREE.MathUtils.clamp(game.player.position.z - 3, fieldBounds.minZ + 6, fieldBounds.maxZ - 5)
       : game.player.position.z * focus - (this.combatFraming && game.spellLab ? 2.5 : 0)
     this.cameraFocus.x += (focusX - this.cameraFocus.x) * blend
@@ -1022,6 +1031,7 @@ export class ArenaView {
     this.breath.group.visible = false
     this.sigils.forEach(item => { item.group.visible = false })
     const warming = game.enemies.find(enemy => enemy.strike?.pattern === 'heat')?.strike
+    this.playgroundView?.updateHazard(game.playgroundLane, time)
     this.renderHeat(warming?.lanes ?? game.heatLanes, !!warming, time)
     game.enemies.forEach(({ strike, kind }, index) => {
       const item = this.strikes[index]

@@ -897,3 +897,47 @@ test('Spell Lab keeps the copied class kit and showcase spells independent', () 
   assert.equal(lab.canUseStormSkill('r'), true)
   assert.equal(lab.usesCampaignSaves, false)
 })
+
+test('G20: the playground connects three rooms and isolates its hazard and reset from campaign progression', async () => {
+  const { createPlayground, playgroundHazard } = await vite.ssrLoadModule('/src/playground.ts')
+  for (const layout of ['wide', 'narrow']) {
+    const playground = createPlayground(layout, 'fire')
+    const game = new Game(false, undefined, undefined, { ...playground, className: 'Archer' })
+    const navigation = game.region.navigation
+    const corner = { x: 7, z: -17 }
+    assert.equal(navigation.clearLine(corner, corner), layout === 'wide')
+    assert.equal(navigation.clearShot({ x: 0, z: 2 }, { x: 0, z: -4 }), false)
+    assert.equal(navigation.clearShot({ x: 4, z: 2 }, { x: 4, z: -4 }), true)
+    const bossPosition = game.enemies.find(enemy => enemy.kind === 'guardian').position
+    assert.ok(navigation.findPath(game.player.position, bossPosition).length > 1)
+    assert.equal(game.usesCampaignSaves, false)
+    assert.equal(game.playgroundLane, undefined)
+    assert.equal(game.className, 'Archer')
+
+    game.player.position = { x: 0, z: -10 }
+    game.step(1 / 60)
+    assert.equal(game.playgroundLane.warning, true)
+    const hp = game.player.hp
+    for (let frame = 0; frame < 80; frame++) game.step(1 / 60)
+    assert.equal(game.playgroundLane.warning, false)
+    assert.ok(game.player.hp < hp)
+    const xp = game.xp
+    for (const enemy of game.enemies) game.hurtEnemy(enemy, enemy.hp)
+    assert.equal(game.phase, 'cleared')
+    assert.equal(game.playgroundLane, undefined)
+    assert.equal(game.xp, xp)
+    assert.deepEqual(game.unclaimedLoot, [])
+    game.returnToSpawn()
+    assert.deepEqual(game.player.position, playground.region.spawn)
+    assert.equal(game.player.hp, game.player.maxHp)
+    assert.equal(game.playgroundLane, undefined)
+  }
+  assert.ok(playgroundHazard('water', 2.8, 4).z > playgroundHazard('water', 1.6, 4).z)
+  assert.equal(playgroundHazard('fire', 2.8, 4).z, playgroundHazard('fire', 1.6, 4).z)
+  const dragon = new Game(false, undefined, undefined,
+    { ...createPlayground('wide', 'water'), className: 'Mage', stormDragon: true })
+  assert.equal(dragon.canUseStormSkill('q'), true)
+  dragon.starFragments = 3
+  dragon.returnToSpawn()
+  assert.equal(dragon.starFragments, 0)
+})
