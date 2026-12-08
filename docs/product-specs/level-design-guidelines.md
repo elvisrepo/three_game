@@ -185,3 +185,38 @@ Floodgate’s campaign is single-player PvE. The player should be able to read a
 Use the Spell Lab to isolate one enemy or attack. Then build the encounter in the Playground or a level graybox. Compare one change at a time, such as lane width, cover position, or a cast delay. Keep the class, gear, and the rest of the encounter fixed for each comparison. [Combat playground and elemental dungeons](playground-and-elemental-dungeons.md)
 
 Watch an uncoached first attempt and a repeat with both a melee and a ranged character. The player should be able to identify what hit them, try a different response, and land an attack during a real opening. Check that the warning remains visible under player spell effects and that the layout supports a meaningful choice of target, route, or timing. If a check fails, identify whether to change the enemy behavior, telegraph, timing, or layout, then replay the same setup.
+
+## 7. Enemy design
+
+Enemy design is the work of prototyping hostile NPCs with distinct behaviors, strengths, and weaknesses. A finished enemy takes collaboration across design, programming, character art, animation, and sound. The level designer defines what the enemy asks the player to do and finds the terrain and enemy combinations that make that decision interesting.
+
+### Build and balance the roster
+
+An enemy roster is the set of enemy types and the combat roles they fill. Use relative ratings to compare early concepts. Damage per hit and sustained damage can differ. A swarm attacker can hit hard on contact and still deal low sustained damage on its own.
+
+| Role | Speed | Health | Range | Sustained damage | Behavior and opening |
+| --- | --- | --- | --- | --- | --- |
+| **Grunt** | Medium | Low | Close | Medium | Chases directly and commits to a melee swing. Easy to draw away from the pack and punish during recovery. |
+| **Squad** | Medium | Average | Mid | Low | Attacks from range and takes turns with allies. Break line of sight or close in while its next attack is pending. |
+| **Leader** | Medium | Average | Mid | Medium | Buffs nearby allies and survives long enough for that behavior to matter. Focus the leader or draw allies out of buff range. |
+| **Tank** | Slow | High | Close | High | A large, durable enemy with heavy melee attacks. Its size and slow movement make it easy to hit or outmaneuver. |
+| **Swarm** | Fast | Low | Close | Low individually | Small attackers close quickly and do dangerous damage together. Create space or group them for an area attack. |
+| **Sniper** | Slow | Low | Long | High | Threatens exposed routes from a distance. Use cover to approach and exploit its vulnerability when isolated. |
+
+Treat the matrix as a way to ask questions. If Squad and Leader feel alike, try a faster Leader and see whether that changes who the player targets first. An empty cell, such as high damage at mid-range, is worth exploring when it gives the player a distinct decision. Add columns for size, durability mechanics, or attack behavior when they help explain how a fight plays.
+
+- **Diversity and hierarchy.** Give each type a distinct response and make differences in threat readable on approach. At Floodgate’s default combat zoom, check that silhouettes distinguish roles at the distance where the player starts choosing a route or target. Use stance, animation, and sound to communicate intent, attack commitment, and vulnerability.
+- **Longevity and combinations.** Reuse early enemies in new terrain or alongside threats that change the best response. In the north Briarfields camp, the Sentinel can pressure a player who stays behind the rock, while the Hexers punish an exposed approach. When studying another game’s roster, compare several levels and record which placements and pairings recur and what decisions they create. [First playable chapter](first-playable-chapter.md)
+- **Intelligence and consistency.** Give an enemy that retreats, coordinates, or supports allies enough time to show that behavior. Keep the conditions and cues consistent so players can recognize the pattern and exploit it on a retry.
+
+### Prototype and tune an enemy
+
+1. **Define the core behavior.** Estimate health, speed relative to the player, damage, and preferred attack range. Describe what armor, shields, stun, or stagger would change about the opening. For ranged attacks, record projectile speed and path, how cover affects the shot, and what the enemy does when the player closes in.
+2. **Block out a small test arena.** Start in a simple room with space to move. For ranged enemies, add one feature at a time, such as a pillar, raised ledge, or gap. Use the Playground cover room to compare a direct approach with a flank. Put the same enemy on open ground and behind cover to see whether the placement changes the fight. [Combat Playground and elemental dungeons](playground-and-elemental-dungeons.md)
+3. **Build the simplest playable version.** Use a capsule or an existing model with a distinct silhouette. Script the movement and attack cycle, then test the enemy alone. Use a repeatable spawn or reset to compare it with a mixed group. Check that the player can read the warning, respond, and get back in range during the opening.
+4. **Tune in large steps, then narrow the range.** Change one value per comparison while holding the class, gear, and setup fixed. If 100 health feels too low, try 200. If 200 feels too high, try 150. If 200 still feels low, raise it again until you find an upper bound. Record what changed in the fight, such as whether the enemy survived long enough to use its signature move.
+5. **Revisit the enemy as the game changes.** Replay it after changes to player skills, progression, or encounter layouts. A former boss may work as a recurring elite, and a previously useful enemy may need a different placement or partner as players gain new tools.
+
+### Boss design
+
+A boss is a climactic encounter built around a threat the player can read and learn. It can use a new enemy, an existing enemy with a scripted sequence, or a puzzle built around an NPC. Iterate on the arena alongside the boss. The layout determines where the player sees a warning, how they reach safety, and how much of the recovery window remains when they get back into range. In the Water Dungeon graybox, the hall introduces the sweep and the Tide Warden repeats it in a wider arena. Check whether players carry over the response they learned in the hall and can use the boss’s recovery to attack. [Combat Playground and elemental dungeons](playground-and-elemental-dungeons.md)
