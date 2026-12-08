@@ -160,3 +160,28 @@ Give each prototype a question and an observable result. A sketch can test a rou
 Use **Floodgate City → Briarfields → Stone Guardian → Sunken Crucible → Floodgate City** as the proposed first slice. Start from class selection. Follow the campaign route, defeat Veyr, claim and equip eligible loot, return through the victory portal, then reload and confirm progress and gear persisted. The Crucible’s fire lane, bridge, and Veyr fight give us one dungeon to bring up to representative quality. The Water Dungeon can continue answering design questions in graybox while we learn how much work one finished dungeon takes. The stronger boss rematches and the multi-element finale belong to later campaign scope. [First playable chapter](first-playable-chapter.md) · [Sunken Crucible](sunken-crucible.md) · [Combat playground and elemental dungeons](playground-and-elemental-dungeons.md)
 
 The route already exists. The slice playtest should show that a new player can follow it, learn from a failed attempt, use an opening to win, and understand why the reward matters. Run a fresh save at standard XP and use melee and ranged characters to check that the boss’s recovery gives both a usable opening. Record the time spent on the graybox, art, animation, effects, sound, and playtest fixes. Estimate the next dungeon from the parts we can reuse and the work its element or boss adds.
+
+## 6. Combat design
+
+Floodgate’s campaign is single-player PvE. The player should be able to read a threat, choose how to respond, and use the opening they create. Movement and spacing carry much of the fight, timed Dodge handles committed attacks, and cover creates chances to break line of sight or approach from another angle. Bosses can punish mistakes. A retry should give the player a chance to act on what they learned. [Campaign mechanics](campaign-mechanics.md)
+
+### Start with the combat systems
+
+| System | What to account for in the level |
+| --- | --- |
+| **Combat mechanics** | Test right-click movement and basic attacks, cursor-aimed skills, Dodge, and positioning around hazards. Show a windup early enough for the intended response. Give players a reason to change targets or hold a skill for a recovery window. |
+| **Weapons and class skills** | Account for attack range, damage, cadence, and how long the character commits to an animation or cast. A Warrior needs time to close the gap. An Archer needs a useful angle. Give each a credible way to use their kit, and sync visible hits with damage. |
+| **Combat economy** | During a fight, health, mana, cooldowns, and time in range shape what the player can afford to do. Across fights, XP, skill unlocks, and gear change what options they bring. Test at the expected level with ordinary gear, then check whether a reward creates a meaningful new choice. |
+
+### Design enemies, encounters, cover, and balance in that order
+
+1. **Enemy roles.** Give each enemy a preferred range, a threat, a readable tell, and an opening. A simple cycle is **position → windup → attack → recovery → reposition**. For a ranged enemy, pick a position at useful distance with line of sight. Decide what it does if the player closes in or steps behind cover. Test that behavior alone before adding it to a pack.
+2. **Encounter.** Combine enemies that ask different questions. Decide what the player sees on entry, when threats can overlap, and which choices could change the fight. In the north Briarfields camp, the Sentinel pressures the approach while the two Hexers make line of sight matter. The player can use the rock to draw the Sentinel or take the exposed lane to pressure the Hexers first. [First playable chapter](first-playable-chapter.md)
+3. **Cover.** Decide which attacks an obstacle blocks and where the player can safely reach it from. Check whether the escape path and the enemy’s next angle are readable at default zoom. In Sunken Crucible, a pier stops Veyr’s beam, then Burning Seal can force the player out of that safe position. [Sunken Crucible](sunken-crucible.md)
+4. **PvE balance.** Give melee and ranged characters usable responses with the gear and skills available on arrival. Count travel time back into range as part of the recovery window. Check for unavoidable overlaps, for safe spots that remove the encounter’s decisions, and for damage that feels disconnected from its warning.
+
+### When a combat graybox is ready for an art pass
+
+Use the Spell Lab to isolate one enemy or attack. Then build the encounter in the Playground or a level graybox. Compare one change at a time, such as lane width, cover position, or a cast delay. Keep the class, gear, and the rest of the encounter fixed for each comparison. [Combat playground and elemental dungeons](playground-and-elemental-dungeons.md)
+
+Watch an uncoached first attempt and a repeat with both a melee and a ranged character. The player should be able to identify what hit them, try a different response, and land an attack during a real opening. Check that the warning remains visible under player spell effects and that the layout supports a meaningful choice of target, route, or timing. If a check fails, identify whether to change the enemy behavior, telegraph, timing, or layout, then replay the same setup.
