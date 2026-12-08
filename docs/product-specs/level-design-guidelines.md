@@ -127,3 +127,36 @@ When a place has an unusual feature, follow its consequences. Ask who benefits, 
 - **Future.** Defeating the sentries opens the portcullis and stops the entrance fire lane. Defeating Veyr reveals the reward and opens the return portal to Floodgate City. The player sees what each victory changes as they move through the level. [Sunken Crucible](sunken-crucible.md) · [Combat playground and elemental dungeons](playground-and-elemental-dungeons.md)
 
 In a first-time playtest, ask what the player thinks the place was for and what changed when they won. Use the answer to check whether the layout and its cues convey the intended setting.
+
+## 5. Scope
+
+Scope is the amount of content we commit to and the complexity of making it work together. Before polishing a level, write down its shortest complete route, its signature encounter, the assets and systems it depends on, and the question most likely to force a redesign. If the plan feels too large, try outlining a version with roughly half the new content and see whether it still delivers the intended experience. Protect the beats that serve a pillar, such as learning Veyr’s warning or making a meaningful gear choice after the fight.
+
+### Feasibility and pipelines
+
+Use the existing Three.js browser game as the starting point. Check whether the design fits the current camera, navigation, targeting, and encounter tools. Estimate who will build and maintain each part, which assets or tools we depend on, and what needs work outside the level itself. A new room with existing enemies has a different cost from a boss that needs its own rig, attack timing, audio, effects, and reward.
+
+Prove one complete example of each pipeline the level depends on. Record the input, the steps, and what to check in the browser.
+
+| Pipeline | First example to verify |
+| --- | --- |
+| **Layout** | Turn a beat sheet into a graybox with walkable routes, cover, and gates. Play it at normal camera zoom before adding terrain detail. |
+| **Characters and props** | Bring one rigged model through GLB export and into a live encounter. Check its scale, silhouette, collision or targeting, and that the animation connects on the damage beat. |
+| **Combat cues** | Tune an attack’s visual and audio cues, then check whether the player can still read the warning when their own spells overlap it. |
+| **Browser build** | Run the production build on a representative desktop or laptop. Record cold load, first-cast delay, and frame times in the busiest encounter before deciding how much more the level can carry. |
+
+### Prototype the riskiest question first
+
+Give each prototype a question and an observable result. A sketch can test a route, a graybox can test a fight, and a focused technical demo can test a costly effect.
+
+| What to learn | Floodgate example |
+| --- | --- |
+| **Role** | Does the approach prepare the player for the boss? In the Water Dungeon graybox, watch whether the player uses what they learned from the hall sweep when the Tide Warden repeats it. |
+| **Implementation** | Can the game run the encounter as designed? Test the warning, damage, and Dodge timing at the edge of the sweep, then check frame times while other effects are active. |
+| **Look and feel** | Can the player read and respond in time? Compare the wide and narrow Playground rooms with the same class and hazard, and watch where players try to get clear. |
+
+### Worked example · Floodgate’s first vertical slice
+
+Use **Floodgate City → Briarfields → Stone Guardian → Sunken Crucible → Floodgate City** as the proposed first slice. Start from class selection. Follow the campaign route, defeat Veyr, claim and equip eligible loot, return through the victory portal, then reload and confirm progress and gear persisted. The Crucible’s fire lane, bridge, and Veyr fight give us one dungeon to bring up to representative quality. The Water Dungeon can continue answering design questions in graybox while we learn how much work one finished dungeon takes. The stronger boss rematches and the multi-element finale belong to later campaign scope. [First playable chapter](first-playable-chapter.md) · [Sunken Crucible](sunken-crucible.md) · [Combat playground and elemental dungeons](playground-and-elemental-dungeons.md)
+
+The route already exists. The slice playtest should show that a new player can follow it, learn from a failed attempt, use an opening to win, and understand why the reward matters. Run a fresh save at standard XP and use melee and ranged characters to check that the boss’s recovery gives both a usable opening. Record the time spent on the graybox, art, animation, effects, sound, and playtest fixes. Estimate the next dungeon from the parts we can reuse and the work its element or boss adds.
