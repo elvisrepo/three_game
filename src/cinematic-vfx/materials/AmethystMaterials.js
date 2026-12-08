@@ -64,6 +64,7 @@ export function createCrystalMaterial({ shard = false } = {}) {
     uSeed: { value: 0 }
   };
   material.userData.uniforms = uniforms;
+  material.userData.sharedSurface = { kind: 'amethyst', uniforms };
 
   patchOnBeforeCompile(
     material,

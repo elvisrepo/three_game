@@ -218,6 +218,7 @@ class Runtime {
         const drawn = new Set()
         let firstFrame = true
         while (preview.abilityBook.casts.length) {
+          let drawComplete
           floorHoles.uniform.value = previewHoles
           try {
             this.update(preview, tick)
@@ -230,7 +231,7 @@ class Runtime {
             if (draw) {
               scene.add(this.stage)
               try {
-                if (this.shared) this.shared.preview(this)
+                if (this.shared) drawComplete = this.shared.preview(this)
                 else this.render(false)
               } finally {
                 this.stage.removeFromParent()
@@ -240,6 +241,7 @@ class Runtime {
           } finally {
             floorHoles.uniform.value = liveHoles
           }
+          if (drawComplete) await drawComplete
           if (performance.now() - lastYield >= 12) {
             await new Promise(resolve => setTimeout(resolve, 0))
             lastYield = performance.now()

@@ -1,12 +1,13 @@
 // Adapts the authored unlit GLSL passes to the shared Three.js node renderer.
 // The shader input comes only from the effects bundled with Floodgate.
-import { DataTexture, DynamicDrawUsage, InterleavedBufferAttribute, MeshBasicNodeMaterial, Node } from 'three/webgpu'
+import { DataTexture, DynamicDrawUsage, InterleavedBufferAttribute, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Node } from 'three/webgpu'
 import * as TSL from 'three/tsl'
 import { LAYER } from '../gen2-vol2-vfx/core/Layers.js'
+import { cinematicSurface } from './cinematic-surfaces.js'
 
 const attributes = /\battribute\s+(\w+)\s+(\w+)\s*;/g
 const varying = /\bvarying\s+(\w+)\s+(\w+)\s*;/g
-const uniforms = /\buniform\s+(\w+)\s+(\w+)(?:\s*\[\s*\w+\s*\])?\s*;/g
+const uniforms = /\buniform\s+(\w+)\s+(\w+)(?:\s*\[\s*(\w+)\s*\])?\s*;/g
 const emptyTexture = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
 emptyTexture.needsUpdate = true
 
@@ -71,10 +72,68 @@ function uniformBinding(name, type, entry, sceneFrame) {
   if (!entry) return TSL[type](0)
   if (type === 'sampler2D') return TSL.texture(entry.value ?? emptyTexture).onRenderUpdate(() => entry.value ?? emptyTexture)
   if (type === 'samplerCube') return TSL.reference('value', 'cubeTexture', entry)
-  return TSL.reference('value', type, entry)
+  // Color uniforms are packed from r/g/b. A vec3 binding reads x/y/z.
+  return TSL.reference('value', entry.value?.isColor ? 'color' : type, entry)
 }
 
-function adaptMaterial(source, mesh, sceneFrame) {
+class AuthoredWGSLPass extends Node {
+  constructor(shader, bindings) {
+    super('vec4')
+    this.shader = shader
+    this.bindings = bindings
+  }
+
+  generate(builder) {
+    const { values, textures, varyingOutputs } = this.shader
+    let code = this.shader.code
+    let needsNearestSample = false
+    for (const { name, global } of textures) {
+      const node = this.bindings[name]
+      const texture = node.build(builder, 'property')
+      if (builder.isUnfilterable(node.value)) {
+        const before = code
+        code = code.replace(new RegExp(`textureSample\\(${global}, ${global}_sampler,`, 'g'), `fg_loadNearest(${global},`)
+        if (name === 'uSceneDepth') {
+          code = code.replace(/textureSample\(sceneDepth, sceneDepth_sampler,/g, 'fg_loadNearest(sceneDepth,')
+            .replace(/\bfg_uSceneDepth_value, fg_uSceneDepth_value_sampler(?=[,)])/g, global)
+            .replace(/, sceneDepth_sampler: sampler/g, '')
+        }
+        needsNearestSample ||= code !== before
+      }
+      code = code.replace(new RegExp(`\\b${global}(_sampler)?\\b`, 'g'), (_, sampler) => texture + (sampler ?? ''))
+    }
+    if (needsNearestSample) code += '\nfn fg_loadNearest(tex: texture_2d<f32>, uv: vec2f) -> vec4f {\n' +
+      '  let size = vec2i(textureDimensions(tex));\n' +
+      '  return textureLoad(tex, clamp(vec2i(uv * vec2f(size)), vec2i(0), size - vec2i(1)), 0);\n}\n'
+    const entry = builder.getCodeFromNode(this, 'vec4')
+    entry.code = code
+    for (const { name, global, count } of values) {
+      const node = this.bindings[name]
+      if (count) {
+        for (let index = 0; index < count; index++) {
+          builder.addLineFlowCode(`${global}[${index}] = ${node.element(index).build(builder)}`, this)
+        }
+      } else {
+        builder.addLineFlowCode(`${global} = ${node.build(builder)}`, this)
+      }
+    }
+    builder.addLineFlowCode('fg_applyPass()', this)
+    for (const { name, global } of varyingOutputs) {
+      const varying = this.bindings[name].build(builder, 'property')
+      builder.addLineFlowCode(`${varying} = ${global}`, this)
+    }
+    return 'fg_result'
+  }
+}
+
+function shaderPass(source, bindings, output, defines, inputs, compiler) {
+  if (!compiler) return new NativeGLSLPass(source, bindings, output, defines)
+  const clean = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+    .replace(attributes, '').replace(varying, '').replace(uniforms, '')
+  return new AuthoredWGSLPass(compiler(clean, inputs, output, defines, output === 'gl_Position'), bindings)
+}
+
+function adaptMaterial(source, mesh, sceneFrame, compiler) {
   const vertexInputs = {
     position: TSL.attribute('position', 'vec3'),
     normal: TSL.attribute('normal', 'vec3'),
@@ -96,17 +155,39 @@ function adaptMaterial(source, mesh, sceneFrame) {
       .replace('#include <begin_vertex>', 'vec3 transformed = authoredPosition;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = authoredNormal;')
   }
-  for (const [, type, name] of source.vertexShader.matchAll(attributes)) vertexInputs[name] = TSL.attribute(name, type)
+  const vertexTypes = {
+    position: 'vec3', normal: 'vec3', uv: 'vec2', modelMatrix: 'mat4', modelViewMatrix: 'mat4',
+    projectionMatrix: 'mat4', normalMatrix: 'mat3', instanceMatrix: 'mat4', authoredPosition: 'vec3', authoredNormal: 'vec3',
+  }
+  for (const [, type, name] of source.vertexShader.matchAll(attributes)) {
+    vertexInputs[name] = TSL.attribute(name, type)
+    vertexTypes[name] = type
+  }
+  const vertexMetadata = Object.fromEntries(Object.entries(vertexTypes).map(([name, type]) => [name, { type }]))
   const both = source.vertexShader + '\n' + source.fragmentShader
   const sharedInputs = { cameraPosition: TSL.cameraPosition, viewMatrix: TSL.cameraViewMatrix }
-  for (const [, type, name] of both.matchAll(varying)) sharedInputs[name] ??= TSL.varying(TSL[type]())
-  for (const [, type, name] of both.matchAll(uniforms)) {
-    sharedInputs[name] ??= uniformBinding(name, type, source.uniforms[name], sceneFrame)
+  const sharedMetadata = { cameraPosition: { type: 'vec3' }, viewMatrix: { type: 'mat4' } }
+  for (const [, type, name] of both.matchAll(varying)) {
+    sharedInputs[name] ??= TSL.varying(TSL[type]())
+    sharedMetadata[name] = { type, varying: true }
+  }
+  for (const [, type, name, length] of both.matchAll(uniforms)) {
+    const entry = source.uniforms[name]
+    const count = length && entry?.value?.length
+    sharedInputs[name] ??= count ? TSL.uniformArray(entry.value, type) : uniformBinding(name, type, entry, sceneFrame)
+    sharedMetadata[name] = { type, count }
   }
   Object.assign(vertexInputs, sharedInputs)
   const fragmentInputs = { ...sharedInputs }
   const defines = { ...source.defines }
   if (mesh.isInstancedMesh) defines.USE_INSTANCING = 1
+  const fragmentMetadata = { ...sharedMetadata }
+  if (compiler) {
+    fragmentInputs.gl_FragCoord = TSL.vec4(TSL.screenCoordinate.x, TSL.screenSize.y.sub(TSL.screenCoordinate.y), 0, 1)
+    fragmentInputs.gl_FrontFacing = TSL.frontFacing
+    fragmentMetadata.gl_FragCoord = { type: 'vec4' }
+    fragmentMetadata.gl_FrontFacing = { type: 'bool' }
+  }
   const fragment = depthUniformSource(source.fragmentShader)
   const material = new MeshBasicNodeMaterial({
     side: source.side, transparent: source.transparent, blending: source.blending,
@@ -118,14 +199,66 @@ function adaptMaterial(source, mesh, sceneFrame) {
     polygonOffsetFactor: source.polygonOffsetFactor, polygonOffsetUnits: source.polygonOffsetUnits,
   })
   material.name = source.name || 'Authored effect (shared)'
-  material.vertexNode = new NativeGLSLPass(vertex, vertexInputs, 'gl_Position', defines)
-  material.fragmentNode = new NativeGLSLPass(fragment, fragmentInputs, 'gl_FragColor', defines)
+  material.vertexNode = shaderPass(vertex, vertexInputs, 'gl_Position', defines, { ...vertexMetadata, ...sharedMetadata }, compiler)
+  material.fragmentNode = shaderPass(fragment, fragmentInputs, 'gl_FragColor', defines, fragmentMetadata, compiler)
+  return material
+}
+
+function adaptReliquaryPlacement(source, sceneFrame, compiler) {
+  const { source: body, place } = source.userData.sharedPlacement
+  const code = `${body}\n varying vec3 vPlacedNormal;
+    void main() {
+      vec3 point; vec3 surfaceNormal;
+      ${place}(point, surfaceNormal);
+      vPlacedNormal = surfaceNormal;
+      gl_Position = vec4(point, 1.0);
+    }`
+  const inputs = { position: { type: 'vec3' } }
+  const bindings = { position: TSL.attribute('position', 'vec3') }
+  for (const [, type, name] of code.matchAll(attributes)) {
+    inputs[name] = { type }
+    bindings[name] = TSL.attribute(name, type)
+  }
+  for (const [, type, name] of code.matchAll(varying)) {
+    inputs[name] = { type, varying: true }
+    bindings[name] = TSL.varying(TSL[type]())
+  }
+  const uniformsSource = source.userData.uniforms
+  const ref = (name, type) => uniformBinding(name, type, uniformsSource[name], sceneFrame)
+  for (const [, type, name, length] of code.matchAll(uniforms)) {
+    const entry = uniformsSource[name]
+    const count = length && entry?.value?.length
+    inputs[name] = { type, count }
+    bindings[name] = count ? TSL.uniformArray(entry.value, type) : uniformBinding(name, type, entry, sceneFrame)
+  }
+  const material = new MeshStandardNodeMaterial({ name: source.name, roughness: source.roughness, side: source.side })
+  material.positionNode = shaderPass(code, bindings, 'gl_Position', {}, inputs, compiler).xyz
+  material.normalNode = TSL.transformNormalToView(bindings.vPlacedNormal).normalize().mul(TSL.faceDirection)
+  if (place === 'rootPlace') {
+    const root = bindings.vRoot
+    const state = bindings.vRoot2
+    const grain = root.x.mul(7).add(root.y.sin().mul(2)).add(state.x).sin().mul(0.5).add(0.5)
+    const bark = TSL.mix(ref('uBarkDark', 'vec3'), ref('uBarkLight', 'vec3'), grain)
+    const moss = TSL.smoothstep(0.25, 0.85, bindings.vRootUp).mul(ref('uMossAmount', 'float')).mul(0.65)
+    material.colorNode = TSL.mix(TSL.mix(bark, ref('uMoss', 'vec3'), moss), ref('uDry', 'vec3'), state.z)
+    const tip = root.z.max(0).mul(-5).exp().mul(state.y).mul(ref('uTipGlow', 'float'))
+    material.emissiveNode = ref('uVein', 'vec3').mul(state.w.mul(grain)).add(ref('uTip', 'vec3').mul(tip))
+      .mul(TSL.oneMinus(state.z)).mul(ref('uGlobalGlow', 'float'))
+  } else {
+    const leaf = bindings.vLeaf
+    const pigment = leaf.x.mul(0.7).add(leaf.z.mul(0.5)).add(leaf.y.abs().mul(0.2)).clamp()
+    const color = TSL.mix(ref('uLeafDark', 'vec3'), ref('uLeafLight', 'vec3'), pigment)
+    material.colorNode = TSL.mix(color, ref('uDry', 'vec3'), leaf.w.clamp())
+    material.emissiveNode = ref('uLeafEdge', 'vec3').mul(TSL.smoothstep(0.75, 1, leaf.x)).mul(0.21)
+      .mul(TSL.oneMinus(leaf.w.clamp())).mul(ref('uGlobalGlow', 'float'))
+  }
   return material
 }
 
 export class AuthoredShaderPasses {
-  constructor(sceneFrame) {
+  constructor(sceneFrame, compiler) {
     this.frame = sceneFrame
+    this.compiler = compiler
     this.meshes = new WeakMap()
     this.materials = new Set()
   }
@@ -136,7 +269,10 @@ export class AuthoredShaderPasses {
       stage.traverseVisible(mesh => {
         if (!mesh.isMesh || (mesh.isInstancedMesh && !mesh.count)) return
         const shaped = shapedLayer !== undefined && mesh.layers.isEnabled(shapedLayer)
-        if (!mesh.material?.isShaderMaterial) {
+        const procedural = mesh.material?.userData?.sharedPlacement
+        const surface = mesh.material?.userData?.sharedSurface
+        const authored = mesh.material?.isShaderMaterial
+        if (!authored && !procedural && !surface) {
           if (shaped) {
             swaps.push([mesh, mesh.material, mesh.layers.mask, mesh.castShadow])
             mesh.layers.set(LAYER.VFX)
@@ -145,7 +281,8 @@ export class AuthoredShaderPasses {
         }
         let entry = this.meshes.get(mesh)
         if (entry?.source !== mesh.material) {
-          const material = adaptMaterial(mesh.material, mesh, this.frame)
+          const material = procedural ? adaptReliquaryPlacement(mesh.material, this.frame, this.compiler)
+            : surface ? cinematicSurface(mesh.material) : adaptMaterial(mesh.material, mesh, this.frame, this.compiler)
           if (entry) {
             entry.material.dispose()
             this.materials.delete(entry.material)
@@ -155,11 +292,17 @@ export class AuthoredShaderPasses {
           this.materials.add(material)
         }
         swaps.push([mesh, mesh.material, mesh.layers.mask, mesh.castShadow])
+        if (procedural || surface) entry.material.envMapIntensity = mesh.material.envMapIntensity
+        if (surface) {
+          entry.material.roughness = mesh.material.roughness
+          entry.material.metalness = mesh.material.metalness
+          entry.material.opacity = mesh.material.opacity
+        }
         mesh.material = entry.material
         // The shared opaque depth override does not read authored vertex
         // attributes. The normal VFX pass still depth-tests and writes depth.
-        if (shaped || mesh.layers.isEnabled(LAYER.WORLD)) mesh.layers.set(LAYER.VFX)
-        mesh.castShadow = false
+        if (shaped || (authored || entry.material.maskNode) && mesh.layers.isEnabled(LAYER.WORLD)) mesh.layers.set(LAYER.VFX)
+        if (authored) mesh.castShadow = false
       })
       draw()
     } finally {

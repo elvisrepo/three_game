@@ -1,4 +1,4 @@
-import { Group, MeshBasicNodeMaterial, Vector3 } from 'three/webgpu'
+import { Group, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, Vector3 } from 'three/webgpu'
 import { Discard, Fn, If, atan, float, mix, select, smoothstep, step, uniform, uv, vec2, vec4 } from 'three/tsl'
 import { linearExtSpells } from '../linear-ext-spells'
 import { AuthoredShaderPasses } from './legacy-shader.js'
@@ -9,7 +9,8 @@ import { frame as authoredFrame } from '../linear-ext-vfx/core/FrameUniforms.js'
 import { AbilityManager } from '../linear-ext-vfx/abilities/AbilityManager.js'
 import { settings } from '../linear-ext-vfx/config/settings.js'
 import { getColor } from '../linear-ext-vfx/utils/color.js'
-import { createSharedRockMaterial } from './rock-material.js'
+import { addRockSurface, createSharedRockMaterial } from './rock-material.js'
+import { createGlassMaterial } from '../linear-ext-vfx/materials/GlassMaterial.js'
 import { verdantGateMaterial } from './verdant-gate.js'
 import { frame } from '../gen2-vol2-vfx/core/FrameUniforms.js'
 import { BurstSystem } from '../gen2-vol2-vfx/effects/BurstSphere.js'
@@ -25,6 +26,20 @@ const boostTypes = { electricBoost: ElectricBoost, magicBoost: MagicBoost, fireB
 const tau = Math.PI * 2
 const nextTask = () => new Promise(resolve => setTimeout(resolve, 0))
 const postSettings = { ...settings.post, grain: 0, distortion: 0.045 }
+
+function syncRockSurface(material, palette, glow) {
+  const u = material.userData.uniforms
+  u.uColorRock.value.copy(getColor(palette.colorRock))
+  u.uColorDark.value.copy(getColor(palette.colorRockDark))
+  u.uColorMoss.value.copy(getColor(palette.colorMoss))
+  u.uGlowColor.value.copy(getColor(palette.lightColor))
+  u.uGlow.value = glow * palette.glow * settings.global.glow
+}
+
+function sharedGlassMaterial(environment) {
+  const material = createGlassMaterial(environment, MeshPhysicalNodeMaterial)
+  return addRockSurface(material, { mossAmount: 0.4 / 0.65, references: material.userData.uniforms })
+}
 
 function firePortalMaterial({ uniforms, vertexShader, fragmentShader, ...options }, ring) {
   const material = new MeshBasicNodeMaterial({ ...options, forceSinglePass: true })
@@ -67,7 +82,7 @@ function firePortalMaterial({ uniforms, vertexShader, fragmentShader, ...options
 }
 
 export class SharedLinearExt {
-  constructor(scene, camera) {
+  constructor(scene, camera, authoredWGSL) {
     this.suite = { frame }
     this.stage = new Group()
     this.stage.name = 'Linear Ext spell effects (shared)'
@@ -83,7 +98,7 @@ export class SharedLinearExt {
     this.decals = new DecalSystem(this.stage)
     this.bursts = new BurstSystem(this.stage)
     this.prepared = new Set()
-    this.shaderPasses = new AuthoredShaderPasses(frame)
+    this.shaderPasses = new AuthoredShaderPasses(frame, authoredWGSL)
     this.characterGroup = new Group()
     const character = {
       position: this.characterGroup.position,
@@ -99,9 +114,12 @@ export class SharedLinearExt {
       createVerdantGateMaterial: verdantGateMaterial,
       rockInOverlay: true, character,
       environment: { registerShadowCasterWithPatch: material => material },
-      createRockMaterial: (_environment, mossAmount) => createSharedRockMaterial({
-        name: 'Verdant Gate stone (TSL)', palette: settings.portal, getColor, mossAmount,
-      }),
+      createGlassMaterial: sharedGlassMaterial,
+      createRockMaterial: (_environment, mossAmount, palette = settings.portal) => {
+        const material = createSharedRockMaterial({ name: 'Linear Ext stone (TSL)', palette, getColor, mossAmount })
+        material.userData.sync = glow => syncRockSurface(material, palette, glow)
+        return material
+      },
     }
     this.manager = new AbilityManager(context)
     this.context = context
@@ -219,7 +237,7 @@ export class SharedLinearExt {
           drawn.add(node)
           needsDraw = true
         })
-        if (needsDraw) draw()
+        if (needsDraw) await draw()
         if (performance.now() - lastYield < 12) continue
         await nextTask()
         lastYield = performance.now()

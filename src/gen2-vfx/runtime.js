@@ -137,8 +137,18 @@ async function loadEnvironment(scene) {
   scene.environment = hdr
 }
 
-function drawChecked(renderer, draw) {
-  if (!renderer.backend.isWebGLBackend) return draw()
+async function drawChecked(renderer, draw) {
+  if (renderer.backend.isWebGPUBackend) {
+    const device = renderer.backend.device
+    device.pushErrorScope('validation')
+    try {
+      draw()
+    } finally {
+      const error = await device.popErrorScope()
+      if (error) throw new Error(error.message)
+    }
+    return
+  }
   const previous = renderer.debug.onShaderError
   renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
     throw new Error([gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)]
@@ -196,6 +206,12 @@ class LiveRuntime {
     this.pathCasting = undefined
     this.warmedCombatOverlaps = new Map()
     this.elapsed = 0
+  }
+
+  async authoredCompiler() {
+    if (!this.primary.renderer.backend.isWebGPUBackend) return undefined
+    this.authoredWGSL ??= import('./authored-wgsl.js').then(({ createAuthoredWGSL }) => createAuthoredWGSL())
+    return this.authoredWGSL
   }
 
   async prepare(bank, camera, onProgress, spells) {
@@ -262,7 +278,7 @@ class LiveRuntime {
     if (!this.primary.scene.environment) await loadEnvironment(this.primary.scene)
     this.primary.syncLiveFrame()
     const { SharedLinearExt } = await import('./linear-ext.js')
-    const runtime = this.linearExt ?? new SharedLinearExt(this.primary.scene, this.primary.camera)
+    const runtime = this.linearExt ?? new SharedLinearExt(this.primary.scene, this.primary.camera, await this.authoredCompiler())
     const { frame } = this.primary.suite
     const time = frame.uTime.value
     const delta = frame.uDelta.value
@@ -271,9 +287,8 @@ class LiveRuntime {
     const scale = Math.min(1, 480 / width, 300 / height)
     if (scale < 1) this.setSize(Math.round(width * scale), Math.round(height * scale))
     try {
-      await runtime.prepare(id, () => {
-        drawChecked(this.primary.renderer, () => this.primary.render(camera, actors, false, [runtime], previewTime))
-      }, tick => {
+      await runtime.prepare(id, () =>
+        drawChecked(this.primary.renderer, () => this.primary.render(camera, actors, false, [runtime], previewTime)), tick => {
         previewTime += tick
         frame.uTime.value = previewTime
         frame.uDelta.value = tick
@@ -302,9 +317,7 @@ class LiveRuntime {
         cinematicFrame.uEnvMap.value = scene.environment
         cinematicFrame.uLightDir.value.copy(frame.uLightDir.value)
       },
-      preview: bank => {
-        drawChecked(renderer, () => this.primary.render(camera, actors, false, [bank], this.elapsed))
-      },
+      preview: bank => drawChecked(renderer, () => this.primary.render(camera, actors, false, [bank], this.elapsed)),
     }
     const [{ createCinematicRuntime }, { frame: cinematicFrame }, { AuthoredShaderPasses }, { installCinematicFloorHoles }] = await Promise.all([
       import('../cinematic-vfx/runtime.js'), import('../cinematic-vfx/core/FrameUniforms.js'), import('./legacy-shader.js'),
@@ -325,7 +338,7 @@ class LiveRuntime {
         shared.preparing = false
       }
     } else {
-      const shaderPasses = new AuthoredShaderPasses(frame)
+      const shaderPasses = new AuthoredShaderPasses(frame, await this.authoredCompiler())
       const shared = { ...settings, shaderPasses, preparing: true }
       try {
         this.cinematic = await createCinematicRuntime({

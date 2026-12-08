@@ -407,6 +407,7 @@ export function patchGyroscopeBody(material) {
     uCharge: { value: 0 }
   };
   material.userData.gyroUniforms = uniforms;
+  material.userData.sharedSurface = { kind: 'gyroscope', uniforms };
 
   patchOnBeforeCompile(
     material,

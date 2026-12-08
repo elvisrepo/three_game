@@ -22,8 +22,8 @@ import { getColor } from '../utils/color.js';
  *   the scene's environment (calls `registerShadowCasterWithPatch` to
  *   compose the CSM shadow injection with this shader patch)
  */
-export function createGlassMaterial(environment) {
-  const material = new MeshPhysicalMaterial({
+export function createGlassMaterial(environment, Material = MeshPhysicalMaterial) {
+  const material = new Material({
     color: 0xffffff,
     metalness: 0.0,
     roughness: 0.08,

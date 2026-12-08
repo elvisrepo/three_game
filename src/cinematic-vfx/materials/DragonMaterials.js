@@ -218,6 +218,7 @@ export function patchDragonMaterial(material, { membrane = false } = {}) {
   );
 
   material.userData.dragon = uniforms;
+  material.userData.sharedSurface = { kind: 'dragon', uniforms };
   return material;
 }
 

@@ -758,6 +758,7 @@ export function patchSharkMaterial(material) {
     uColorRim: { value: new Color() },
     uTime: frame.uTime
   };
+  material.userData.sharedSurface = { kind: 'shark', uniforms };
 
   patchOnBeforeCompile(
     material,

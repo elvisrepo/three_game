@@ -677,7 +677,6 @@ export class ArenaView {
         await this.queueSharedVfx(async (runtime, camera) => {
           const actors = [this.player, ...this.enemies]
           await Promise.all(actors.map(actor => actor.ready))
-          if (runtime.backend !== 'WebGL 2' && id !== 'firePortal' && id !== 'verdantGate') return
           await runtime.prepareLinearExt(id, camera, actors.map(actor => actor.group))
           this.sharedLinearExtSpells.add(id)
           await this.refreshEnvironmentOverlaps(runtime, camera)
@@ -734,7 +733,6 @@ export class ArenaView {
     if (!pending.length) return
     try {
       await this.queueSharedVfx(async (runtime, camera) => {
-        if (runtime.backend !== 'WebGL 2') return
         const actors = [this.player, ...this.enemies]
         await Promise.all(actors.map(actor => actor.ready))
         await runtime.prepareCinematic(camera, onProgress, pending, actors.map(actor => actor.group), handsPoint)

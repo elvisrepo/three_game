@@ -21,7 +21,7 @@ Fire Trail, Water Surge, and Fault Line use the same shared renderer and keep th
 
 The shared renderer draws Fire Portal’s tracing spark and depth-writing opening and Verdant Gate’s assembled stone arch and moving wisps on both backends. Each can stand while the other builds or closes. The existing Linear Ext driver owns placement, recast, and collapse timing. The original effects remain available as fallbacks.
 
-All ten Linear Ext effects and the nine Cinematic spells can also use the shared WebGL 2 renderer. The GLSL bridge binds each effect’s original shader code to the shared scene, including the linear depth texture for soft particles. Cinematic keeps its authored cast driver and target binding. The shared path cuts openings in the yard for Abyssal Maw. The WebGPU route keeps the previous render path for the GLSL effects. Use `spell-backend=webgl` on the Lab URL when comparing all six banks on one effect renderer.
+All ten Linear Ext effects and the nine Cinematic spells prepare on both shared backends. The shader bridge binds the authored stages to the shared scene and its linear depth texture for soft particles. The development Lab loads the [Naga translator](https://github.com/kekkon-nexus/naga-wasm) on demand for WGSL on WebGPU. WebGL 2 uses the GLSL stages directly. Cinematic retains its cast driver and target binding, including the ground openings for Abyssal Maw. The new node materials apply the reveal masks to the dragon, tome, and gyroscope and use Wildroot Reliquary’s curved root and leaf positions for the light and shadow passes. Use `spell-backend=webgl` to compare the two backends.
 
 
 ## Viewport and render resolution

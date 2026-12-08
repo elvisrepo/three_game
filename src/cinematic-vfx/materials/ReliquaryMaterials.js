@@ -238,6 +238,7 @@ export function createBarkMaterial(bank) {
     uRim: { value: 0.4 }
   };
   material.userData.uniforms = uniforms;
+  material.userData.sharedPlacement = { source: noiseGLSL + ROOT_DECL, place: 'rootPlace' };
 
   patchOnBeforeCompile(
     material,
@@ -401,6 +402,7 @@ export function createLeafMaterial(bank) {
     uTranslucency: { value: 1 }
   };
   material.userData.uniforms = uniforms;
+  material.userData.sharedPlacement = { source: LEAF_DECL, place: 'leafPlace' };
 
   patchOnBeforeCompile(
     material,

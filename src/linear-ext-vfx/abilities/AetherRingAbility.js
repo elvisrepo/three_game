@@ -288,7 +288,7 @@ export class AetherRingAbility extends Ability {
     // into the rock, which was wrong for a doorway somebody built out of a
     // quarry. On a ring that came out of a mould it is exactly right, and it is
     // where the light along the segments comes from.
-    this.segmentMaterial = createRockMaterial(environment, 0);
+    this.segmentMaterial = (this.ctx.createRockMaterial ?? createRockMaterial)(environment, 0, settings.earth);
     this.segmentGeometries = SEGMENT_SEEDS.map((seed, i) =>
       createBlockGeometry(seed, 0.16 + i * 0.04, 0.05 + i * 0.02)
     );

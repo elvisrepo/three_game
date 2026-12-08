@@ -81,6 +81,7 @@ export function createChainMaterial({ hook = false } = {}) {
     uCrackScale: { value: 9 },
     uHook: { value: hook ? 1 : 0 }
   };
+  material.userData.sharedSurface = { kind: 'chains', uniforms };
 
   patchOnBeforeCompile(
     material,

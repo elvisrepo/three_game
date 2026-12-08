@@ -1,6 +1,7 @@
 import {
   InstancedBufferGeometry,
-  InstancedBufferAttribute,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
   BufferAttribute,
   Mesh,
   ShaderMaterial,
@@ -41,6 +42,7 @@ const FLOATS = {
   seed: 1,
   spin: 1
 };
+const stride = Object.values(FLOATS).reduce((sum, size) => sum + size, 0);
 
 const _tmpColor = new Color();
 const _tmpVec = new Vector3();
@@ -97,17 +99,18 @@ export class ParticleSystem {
     );
     geometry.setIndex(new BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1));
 
-    this.data = {};
+    // All per-particle fields share one vertex buffer so the same layout
+    // fits WebGL and the minimum WebGPU vertex-buffer limit.
+    this.buffer = new InstancedInterleavedBuffer(new Float32Array(capacity * stride), stride).setUsage(DynamicDrawUsage);
     this.attributes = {};
+    let offset = 0;
     for (const [key, itemSize] of Object.entries(FLOATS)) {
-      const array = new Float32Array(capacity * itemSize);
-      const attribute = new InstancedBufferAttribute(array, itemSize).setUsage(DynamicDrawUsage);
-      this.data[key] = array;
+      const attribute = new InterleavedBufferAttribute(this.buffer, itemSize, offset);
+      offset += itemSize;
       this.attributes[key] = attribute;
       geometry.setAttribute(`a${key[0].toUpperCase()}${key.slice(1)}`, attribute);
     }
     // Everything starts dead (spawn time far in the past, zero life).
-    this.data.life.fill(0);
     geometry.instanceCount = capacity;
     geometry.boundingSphere = new Sphere(new Vector3(), 1e4);
     this.geometry = geometry;
@@ -231,7 +234,7 @@ export class ParticleSystem {
       time = 0
     } = p;
 
-    const d = this.data;
+    const attributes = this.attributes;
 
     // Upper bound on when this batch can still be on screen (see the liveness
     // note in the constructor).
@@ -241,8 +244,6 @@ export class ParticleSystem {
       const i = this.cursor;
       this.cursor = (this.cursor + 1) % this.capacity;
       this._markDirty(i);
-
-      const i3 = i * 3;
 
       // --- position -------------------------------------------------
       let ox = 0;
@@ -259,14 +260,10 @@ export class ParticleSystem {
         oy = r * Math.cos(phi);
         oz = r * s * Math.sin(theta);
       }
-      d.start[i3 + 0] = position.x + ox;
-      d.start[i3 + 1] = position.y + oy;
-      d.start[i3 + 2] = position.z + oz;
+      attributes.start.setXYZ(i, position.x + ox, position.y + oy, position.z + oz);
 
       const a = anchor ?? position;
-      d.origin[i3 + 0] = a.x;
-      d.origin[i3 + 1] = a.y;
-      d.origin[i3 + 2] = a.z;
+      attributes.origin.setXYZ(i, a.x, a.y, a.z);
 
       // --- velocity -------------------------------------------------
       if (direction) {
@@ -282,28 +279,19 @@ export class ParticleSystem {
       _tmpVec.normalize().multiplyScalar(speed * (1 + (Math.random() - 0.5) * 2 * speedVariance));
       if (inherit) _tmpVec.add(inherit);
 
-      d.velocity[i3 + 0] = _tmpVec.x;
-      d.velocity[i3 + 1] = _tmpVec.y;
-      d.velocity[i3 + 2] = _tmpVec.z;
+      attributes.velocity.setXYZ(i, _tmpVec.x, _tmpVec.y, _tmpVec.z);
 
       // --- scalars --------------------------------------------------
-      d.spawn[i] = time;
-      d.life[i] = Math.max(0.05, life * (1 + (Math.random() - 0.5) * 2 * lifeVariance));
-      this._maxLife = Math.max(this._maxLife, d.life[i]);
-      d.size[i] = Math.max(0.001, size * (1 + (Math.random() - 0.5) * 2 * sizeVariance));
-      d.seed[i] = Math.random();
-      d.spin[i] = (Math.random() - 0.5) * 2 * spin;
+      attributes.spawn.setX(i, time);
+      const lifespan = Math.max(0.05, life * (1 + (Math.random() - 0.5) * 2 * lifeVariance));
+      attributes.life.setX(i, lifespan);
+      this._maxLife = Math.max(this._maxLife, lifespan);
+      attributes.size.setX(i, Math.max(0.001, size * (1 + (Math.random() - 0.5) * 2 * sizeVariance)));
+      attributes.seed.setX(i, Math.random());
+      attributes.spin.setX(i, (Math.random() - 0.5) * 2 * spin);
 
       // --- tint -----------------------------------------------------
-      if (tint) {
-        d.color[i3 + 0] = tint.r;
-        d.color[i3 + 1] = tint.g;
-        d.color[i3 + 2] = tint.b;
-      } else {
-        d.color[i3 + 0] = 1;
-        d.color[i3 + 1] = 1;
-        d.color[i3 + 2] = 1;
-      }
+      attributes.color.setXYZ(i, tint?.r ?? 1, tint?.g ?? 1, tint?.b ?? 1);
     }
 
   }
@@ -352,12 +340,12 @@ export class ParticleSystem {
    * than every frame — the simulation itself never needs this.
    */
   countLive(time) {
-    const { spawn, life } = this.data;
+    const { spawn, life } = this.attributes;
     const lifeScale = this.uniforms.uLifeScale.value;
     let live = 0;
     for (let i = 0; i < this.capacity; i++) {
-      const age = time - spawn[i];
-      if (age >= 0 && age <= life[i] * lifeScale) live++;
+      const age = time - spawn.getX(i);
+      if (age >= 0 && age <= life.getX(i) * lifeScale) live++;
     }
     return live;
   }
@@ -382,14 +370,10 @@ export class ParticleSystem {
    */
   flush() {
     if (!this._dirty) return false;
-    for (const [key, itemSize] of Object.entries(FLOATS)) {
-      const attribute = this.attributes[key];
-      attribute.needsUpdate = true;
-      attribute.clearUpdateRanges?.();
-      for (const [start, count] of this._ranges) {
-        attribute.addUpdateRange?.(start * itemSize, count * itemSize);
-      }
+    for (const [start, count] of this._ranges) {
+      this.buffer.addUpdateRange(start * stride, count * stride);
     }
+    this.buffer.needsUpdate = true;
     this._ranges.length = 0;
     this._dirty = false;
     return true;
@@ -405,9 +389,9 @@ export class ParticleSystem {
   }
 
   reset() {
-    this.data.life.fill(0);
-    this.data.spawn.fill(-1e4);
-    for (const key of Object.keys(FLOATS)) this.attributes[key].needsUpdate = true;
+    this.buffer.array.fill(0);
+    this.buffer.clearUpdateRanges();
+    this.buffer.needsUpdate = true;
     this._ranges.length = 0;
     this._dirty = false;
     this.cursor = 0;

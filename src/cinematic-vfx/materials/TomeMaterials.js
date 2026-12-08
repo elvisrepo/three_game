@@ -382,6 +382,7 @@ export function createTomeBodyUniforms() {
  * Run it backwards to unmake it.
  */
 export function patchTomeBody(material, uniforms) {
+  material.userData.sharedSurface = { kind: 'tome', uniforms };
   patchOnBeforeCompile(
     material,
     (shader) => {

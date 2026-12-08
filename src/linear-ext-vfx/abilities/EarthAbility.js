@@ -92,7 +92,8 @@ export class EarthAbility extends Ability {
     // A dedicated material instance per mesh: the same material used by both an
     // InstancedMesh and a plain Mesh would compile two program variants, and
     // CSM only tracks the uniforms of the last one it saw.
-    this.plateMaterial = createRockMaterial(environment, 0.06);
+    const makeRock = this.ctx.createRockMaterial ?? createRockMaterial;
+    this.plateMaterial = makeRock(environment, 0.06, settings.earth);
     this.plateGeometry = createSlabGeometry(Math.random() * 100, 7);
     this.plates = new InstancedMesh(this.plateGeometry, this.plateMaterial, MAX_PLATES);
     this.plates.castShadow = true;
@@ -102,7 +103,7 @@ export class EarthAbility extends Ability {
     this.plates.layers.set(LAYER.WORLD);
     this.group.add(this.plates);
 
-    this.rockMaterial = createRockMaterial(environment, 0.3);
+    this.rockMaterial = makeRock(environment, 0.3, settings.earth);
     this.rockGeometry = createRockGeometry(Math.random() * 100, 1);
     this.rocks = new InstancedMesh(this.rockGeometry, this.rockMaterial, MAX_ROCKS);
     this.rocks.castShadow = true;
@@ -114,7 +115,7 @@ export class EarthAbility extends Ability {
     this.rocks.layers.set(LAYER.WORLD);
     this.group.add(this.rocks);
 
-    this.towerMaterial = createGlassMaterial(environment);
+    this.towerMaterial = (this.ctx.createGlassMaterial ?? createGlassMaterial)(environment);
     this.towerGeometry = createTowerGeometry(Math.random() * 50);
     this.tower = new Mesh(this.towerGeometry, this.towerMaterial);
     this.tower.castShadow = false;
