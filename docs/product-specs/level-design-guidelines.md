@@ -220,3 +220,61 @@ Treat the matrix as a way to ask questions. If Squad and Leader feel alike, try 
 ### Boss design
 
 A boss is a climactic encounter built around a threat the player can read and learn. It can use a new enemy, an existing enemy with a scripted sequence, or a puzzle built around an NPC. Iterate on the arena alongside the boss. The layout determines where the player sees a warning, how they reach safety, and how much of the recovery window remains when they get back into range. In the Water Dungeon graybox, the hall introduces the sweep and the Tide Warden repeats it in a wider arena. Check whether players carry over the response they learned in the hall and can use the boss’s recovery to attack. [Combat Playground and elemental dungeons](playground-and-elemental-dungeons.md)
+
+## 8. Encounter design
+
+An encounter is a sequence of challenges built from familiar game rules that supports several short-term tactics. In Floodgate, that usually means a PvE fight with choices about routes, targets, cover, and timing. A single fight can have several beats as enemies arrive, space opens up, or the player changes tactics.
+
+### Plot the fight
+
+| Beat | What to decide |
+| --- | --- |
+| **Beginning** | What can the player see before fighting? Decide whether enemies are unaware, already engaged, or approaching, and whether the player can choose when and where to commit. |
+| **Middle** | Decide when the current threat changes, what causes the change, and what response the arena supports. A new angle of attack, a reinforcement wave, or a hazard can make the player move or reconsider their target. |
+| **Ending** | Define what completes the fight and how the player sees the result. A gate opening, a hazard shutting off, or a return portal appearing can connect the clear to the next action. If multiple outcomes are possible, give each a distinct signal. |
+
+In Sunken Crucible, clearing the sentries shuts off the entrance hazard and opens the bridge. Crossing the bridge gives the player time to see Veyr’s arena before engaging. His beam makes the piers useful, then Burning Seal can force the player to leave cover. The return portal marks the clear. [Sunken Crucible](sunken-crucible.md)
+
+### Give the player a foothold
+
+A foothold is a place to read the room, pick a first move, and see where to go if the fight turns. If players keep fighting from the doorway, check what they can see from there and what they gain by moving inside.
+
+| Opening | How to use it |
+| --- | --- |
+| **Player ambush** | Show unaware enemies from the approach so players can choose a route, an opening target, and when to attack. Reinforcements can change the situation once the fight starts. Give arriving enemies a readable entrance. |
+| **Enemy ambush** | Start with a quiet arena and trigger enemies when the player crosses a threshold. Resources can draw players farther in. Give the player a visible escape direction and time to respond, since surprise wears off after the first attempt. |
+| **Vista and one-way entry** | Offer a view from beyond attack range, then commit the player through a gate or drop after they have had time to look. If testers walk past the view, align it with the approach or place a useful pickup where the room is visible. |
+
+### Choose the enemy palette and support different tactics
+
+The **enemy palette** is the selection of enemy types in one encounter. One type works for teaching or a breather. Two complementary types can create a clear decision, such as drawing a melee enemy into cover or crossing an exposed lane to reach a caster. Three types add more simultaneous relationships. Larger brawls can work when their fronts or factions are readable. Watch whether players engage with the mix or focus on a small part of the fight because the rest is hard to parse. [Enemy design](#7-enemy-design)
+
+A player persona describes a longer-term preference, such as staying at range, closing aggressively, or controlling space. A tactic is what a player does in this fight. Decide which approaches the encounter supports and what might prompt a player to try a different one. For example, a pillar can give a Warrior a covered approach, an Archer a reason to find a new firing angle, and a Mage a place to draw enemies into a group. Test with the available skills and gear for that point in the campaign.
+
+### Shape the arena and pace the waves
+
+Use the following patterns from Simon O’Callaghan’s *Gameplay Builder* diagrams as graybox options. Judge them with Floodgate’s fixed camera, click-to-move navigation, and Dodge.
+
+| Arena pattern | What to test |
+| --- | --- |
+| **Flat floor** | Use an open floor as a baseline for spacing, swarms, or melee. Check whether routes differ once enemies and cover are in place. |
+| **Varied floor** | Use walkable changes in level to give routes different exposure, travel times, or sight lines. Check how movement and Dodge behave at the transitions. |
+| **Advantageous position** | Give a position a clear benefit, such as a firing angle or a useful pickup. Check what it takes to reach it and what might make the player leave. |
+| **Ledges and high ground** | Use ledges for ranged threats or a vantage point. Check visibility, targeting, and whether a melee character can reach an attacker. |
+| **Steps** | Use stairs or ramps to show which levels connect and orient players toward the next route. Check that the entrance and landing read from the combat camera. |
+| **Bottlenecks** | Use narrow crossings to control where pressure builds. Check whether the player can turn, retreat, or respond to a warning before committing. |
+
+| Encounter pattern | What to test |
+| --- | --- |
+| **Simultaneous attack** | Use all-at-once pressure deliberately. Check whether players can identify the main threat and find an escape route when attacked from several directions. |
+| **Location trigger** | Activate a group when the player enters a marked part of the encounter. Check whether entering from different routes produces a readable first contact. |
+| **Mixed roles** | Pair threats with different movement or range, such as a chasing guard and a caster covering an open lane. Check whether the pairing changes movement or target priority. |
+| **Sight-line delay** | Use turns, pillars, or walls to delay contact with later enemies. Check whether moving through the room lets the player influence when the next threat joins. |
+| **Event-driven wave** | Tie the next beat to a defeat count, objective, or timer. Check how much pressure remains when the next wave arrives on both fast and slow clears. |
+| **Crescendo** | Change the roles, spacing, or timing as the fight builds. Give the final beat a recognizable peak and a clear finish. |
+
+### Reuse patterns with purpose
+
+The Valkyries in *God of War* (2018) reuse character art, animations, and attacks while changing when and how those attacks appear. In combat designer Jason de Heras’s breakdown, Gunnr offers consistent timing for learning a parry or evasion, Kara adds pressure from other enemies, and Geirdriful can use a familiar swipe outside its usual sequence. In Floodgate, establish the tell and response in a simple fight, then change the lead-in or surrounding pressure in a later one. Check that players can still recognize the attack when its timing in the sequence changes.
+
+In a graybox, sketch the entry view, the first two viable positions, the trigger for each new beat, and the clear signal. Watch an uncoached first attempt and a retry with melee and ranged characters. Record where they commit, what makes them move, and when they know the fight is over. If they repeat the same move throughout, change one variable in the layout, palette, or timing and run the same test again. [Combat Playground and elemental dungeons](playground-and-elemental-dungeons.md)
